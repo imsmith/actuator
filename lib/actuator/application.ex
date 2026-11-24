@@ -1,13 +1,10 @@
 defmodule Actuator.Application do
   @moduledoc """
   OTP application. Children, in order: telemetry, repo, DNS cluster, PubSub,
-  the transducer registry and dynamic supervisor, the boot task that starts
-  every enabled transducer, and the endpoint.
+  the job worker pool, and the endpoint.
   """
 
   use Application
-
-  alias Actuator.Transducers.Instances
 
   @impl true
   def start(_type, _args) do
@@ -17,7 +14,7 @@ defmodule Actuator.Application do
         Actuator.Repo,
         {DNSCluster, query: Application.get_env(:actuator, :dns_cluster_query) || :ignore},
         {Phoenix.PubSub, name: Actuator.PubSub}
-      ] ++ Instances.children() ++ [ActuatorWeb.Endpoint]
+      ] ++ [Actuator.Jobs.Pool, ActuatorWeb.Endpoint]
 
     # See https://elixir.hexdocs.pm/Supervisor.html
     # for other strategies and supported options

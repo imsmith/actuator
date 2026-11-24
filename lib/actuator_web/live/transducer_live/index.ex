@@ -1,9 +1,8 @@
 defmodule ActuatorWeb.TransducerLive.Index do
-  @moduledoc "Admin list of transducers with each instance's live state."
+  @moduledoc "Admin list of transducers."
   use ActuatorWeb, :live_view
 
   alias Actuator.Transducers
-  alias Actuator.Transducers.Instances
 
   @impl true
   def render(assigns) do
@@ -11,7 +10,7 @@ defmodule ActuatorWeb.TransducerLive.Index do
     <Layouts.app flash={@flash} section={:transducers}>
       <.header>
         Transducers
-        <:subtitle>One running net per enabled definition. A row opens the live marking.</:subtitle>
+        <:subtitle>One POST per enabled definition. A row opens its jobs.</:subtitle>
         <:actions>
           <.button variant={:primary} icon="m-add" navigate={~p"/admin/transducers/new"}>
             New transducer
@@ -28,7 +27,7 @@ defmodule ActuatorWeb.TransducerLive.Index do
         <:col :let={{_id, transducer}} label="Entry">{transducer.entry_place}</:col>
         <:col :let={{_id, transducer}} label="Listener">POST /t/{transducer.name}</:col>
         <:col :let={{_id, transducer}} label="State">
-          <.state_tag state={transducer.state} />
+          <.state_tag state={if transducer.enabled, do: :enabled, else: :disabled} />
         </:col>
         <:action :let={{_id, transducer}}>
           <.button size={:sm} icon="m-edit" navigate={~p"/admin/transducers/#{transducer}/edit"}>
@@ -61,7 +60,7 @@ defmodule ActuatorWeb.TransducerLive.Index do
       <.delete_modal
         :if={@deleting}
         name={@deleting.name}
-        consequence="Its instance stops and its bindings are removed."
+        consequence="Its jobs and bindings are removed."
         typed={@typed}
       />
     </Layouts.app>
@@ -73,7 +72,7 @@ defmodule ActuatorWeb.TransducerLive.Index do
     {:ok,
      socket
      |> assign(page_title: "Transducers", deleting: nil, typed: "")
-     |> stream(:transducers, list_transducers())}
+     |> stream(:transducers, Transducers.list_transducers())}
   end
 
   @impl true
@@ -104,10 +103,4 @@ defmodule ActuatorWeb.TransducerLive.Index do
   end
 
   def handle_event("delete", _params, socket), do: {:noreply, socket}
-
-  defp list_transducers do
-    Enum.map(Transducers.list_transducers(), fn t ->
-      Map.put(t, :state, with(%{state: s} <- Instances.status(t.name), do: s))
-    end)
-  end
 end

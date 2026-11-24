@@ -1,0 +1,47 @@
+defmodule Actuator.Jobs.Job do
+  @moduledoc """
+  One request to a transducer, from `queued` through `running` to `succeeded`
+  or `failed`. `code` is the HTTP status the final response carries and
+  `result` its body: the final marking on success, the downstream response or
+  error otherwise.
+  """
+
+  use Ecto.Schema
+
+  @type t :: %__MODULE__{}
+
+  @statuses ~w(queued running succeeded failed)
+
+  schema "jobs" do
+    belongs_to :transducer_ref, Actuator.Transducers.Transducer, foreign_key: :transducer_id
+    field :transducer, :string
+    field :status, :string, default: "queued"
+    field :token, :map
+    field :code, :integer
+    field :result, :map
+    field :started_at, :utc_datetime
+    field :finished_at, :utc_datetime
+
+    timestamps(type: :utc_datetime)
+  end
+
+  @doc "The lifecycle, in order."
+  @spec statuses() :: [String.t()]
+  def statuses, do: @statuses
+
+  @doc "The public view of a job, as the listener API returns it."
+  @spec view(t) :: map
+  def view(%__MODULE__{} = job) do
+    %{
+      id: job.id,
+      transducer: job.transducer,
+      status: job.status,
+      code: job.code,
+      token: job.token,
+      result: job.result,
+      queued_at: job.inserted_at,
+      started_at: job.started_at,
+      finished_at: job.finished_at
+    }
+  end
+end

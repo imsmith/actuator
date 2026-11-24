@@ -11,23 +11,30 @@ against them, but request bodies are not yet checked against them. Gherkin
 and Anemos are not wired in yet.
 
 ```text
-HTTPS request ──▶ POST /t/<name> ──▶ token on the entry place
+HTTPS request ──▶ POST /t/<name> ──▶ job row (queued) ──▶ 202 + job id
                                           │
-                       ExCpn.Instance (one gen_statem per transducer)
-                                          │ transition fires
+                       Actuator.Jobs.Worker claims the oldest queued job
+                                          │ one token on the entry place of a
+                                          │ fresh ExCpn.Instance, which dies with the job
                        bound? ──▶ Actuator.Transducers.Action ──▶ Req ──▶ third-party API
-                                          │ response merged into the token
-                                     downstream places
+                                          │ 2xx: response merged into the token
+                                          │ else: job fails with that status
+                       GET /t/<name>/jobs/<id> ──▶ status, code, result
 ```
 
 * **Definitions** are `cpn-spec 1.0` nets, stored with a name and an entry
   place and validated with [`ex_cpn`](https://github.com/imsmith/ex_cpn) on
   every change. `Actuator.Transducers`.
-* **Instances** run under a `DynamicSupervisor`, one per enabled definition,
-  found by name in a `Registry`. Create starts, update restarts, disable and
-  delete stop. `Actuator.Transducers.Instances`.
-* **Listener** `POST /t/<name>` puts the JSON body on the entry place and
-  replies `202`. `ActuatorWeb.TransducerController`.
+* **Jobs** are the queue. A request is a row; `:workers` (default 4) claim
+  rows one at a time and run each in its own `ExCpn.Instance`, so no process
+  holds a backlog. The outcome code follows the downstream request: `200`
+  with the final marking, the downstream status when it refused, `504` when
+  the downstream request timed out, `502` on any other transport failure.
+  `Actuator.Jobs`.
+* **Listener** `POST /t/<name>` queues the JSON body as a job and replies
+  `202` with the job id and `href`. `GET /t/<name>/jobs/<id>` reports it.
+  Status changes also broadcast on PubSub topic `jobs:<name>`.
+  `ActuatorWeb.TransducerController`.
 * **API specs** are OpenAPI 3 documents, JSON or YAML, with a base URL and an
   optional auth header. `Actuator.ApiSpecs`.
 * **YANG modules** are stored as given, name and prefix read from the source.
@@ -37,8 +44,7 @@ HTTPS request ──▶ POST /t/<name> ──▶ token on the entry place
 * **Bindings** attach one transition to one operation. When it fires, the
   consumed token becomes the request and the response becomes the produced
   token. `Actuator.Transducers.Action`.
-* **Admin UI** under `/admin`: transducers with live markings and journal
-  events, API specs with their operations, YANG modules, bindings, and the
+* **Admin UI** under `/admin`: transducers with their live job list, API specs with their operations, YANG modules, bindings, and the
   listener API doc. Every source form takes a pasted document or a dropped
   file. Built on [gos-ui](https://github.com/imsmith/gos-ui), the Phoenix
   consumer of the GRID·OPS design system; one theme per deployment via

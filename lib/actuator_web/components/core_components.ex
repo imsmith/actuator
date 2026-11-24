@@ -326,21 +326,30 @@ defmodule ActuatorWeb.CoreComponents do
   not a severity, so this is not the status badge; `<.status_badge>` is for
   health.
   """
-  attr :state, :atom, required: true, doc: ":running | :busy | :quiescent | nil"
+  attr :state, :any,
+    required: true,
+    doc: "instance lifecycle atom, :enabled | :disabled, a job status string, or nil"
+
+  # state => {icon, accent?}
+  @tags %{
+    "queued" => {"m-system", true},
+    "running" => {"m-run", true},
+    "succeeded" => {"m-check", false},
+    "failed" => {"m-critical", false},
+    running: {"m-run", true},
+    busy: {"m-refresh", true},
+    quiescent: {"m-check", false},
+    enabled: {"m-run", true},
+    disabled: {"m-system", false}
+  }
 
   def state_tag(assigns) do
-    {icon, word} =
-      case assigns.state do
-        :running -> {"m-run", "running"}
-        :busy -> {"m-refresh", "busy"}
-        :quiescent -> {"m-check", "quiescent"}
-        nil -> {"m-system", "stopped"}
-      end
-
-    assigns = assign(assigns, icon: icon, word: word)
+    {icon, accent} = Map.get(@tags, assigns.state, {"m-system", false})
+    word = to_string(assigns.state || "stopped")
+    assigns = assign(assigns, icon: icon, word: word, accent: accent)
 
     ~H"""
-    <span class={["ds-tag", @state in [:running, :busy] && "ds-tag--accent"]} data-role="status">
+    <span class={["ds-tag", @accent && "ds-tag--accent"]} data-role="status">
       <.mark name={@icon} size={12} />
       <span>{@word}</span>
     </span>

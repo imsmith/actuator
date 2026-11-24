@@ -16,8 +16,8 @@ config :actuator, api_token: "dev-token"
 # Outbound API calls are stubbed with Req.Test.
 config :actuator, req_options: [plug: {Req.Test, Actuator.Transducers.Action}]
 
-# Instances are started explicitly by tests, not from the table at boot.
-config :actuator, start_transducers: false
+# No queue workers: tests run jobs with Actuator.Jobs.work/0 inside the sandbox.
+config :actuator, workers: 0
 
 # We don't run a server during test. If one is required,
 # you can enable the server option below.

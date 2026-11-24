@@ -5,8 +5,8 @@ defmodule Actuator.Transducers.ActionTest do
   import Actuator.ApiSpecsFixtures
   import Actuator.TransducersFixtures
   alias Actuator.ApiSpecs.ApiSpec
-  alias Actuator.Transducers
-  alias Actuator.Transducers.{Action, Instances}
+  alias Actuator.{Jobs, Transducers}
+  alias Actuator.Transducers.Action
 
   setup do
     Req.Test.set_req_test_to_shared(%{})
@@ -64,23 +64,21 @@ defmodule Actuator.Transducers.ActionTest do
   test "a bound transition calls the API when it fires and the response lands downstream" do
     spec = api_spec_fixture()
     t = transducer_fixture()
-    on_exit(fn -> Instances.stop(t.name) end)
 
     Req.Test.stub(Action, fn conn -> Req.Test.json(conn, %{"applied" => true}) end)
     assert {:ok, _} = Transducers.bind(t, "handle", spec, "setState")
 
-    pid = Instances.lookup(t.name)
-    :ok = ExCpn.Instance.put_token(pid, "inbox", %{"id" => "lamp-9"})
-    marking = ExCpn.Instance.await_quiescent(pid)
+    job = Jobs.enqueue(t, %{"id" => "lamp-9"})
+    :ok = Jobs.work()
+    marking = Jobs.get(t.name, job.id).result["marking"]
 
     assert [%{"id" => "lamp-9", "status" => 200, "response" => %{"applied" => true}}] =
              marking["done"]
   end
 
-  test "binding validates transition and operation; unbind restarts without the action" do
+  test "binding validates transition and operation; unbind removes the action" do
     spec = api_spec_fixture()
     t = transducer_fixture()
-    on_exit(fn -> Instances.stop(t.name) end)
 
     assert {:error, cs} = Transducers.bind(t, "nope", spec, "setState")
     assert %{transition: ["is not in the net"]} = errors_on(cs)
@@ -94,6 +92,6 @@ defmodule Actuator.Transducers.ActionTest do
     assert [%{transition: "handle", api_spec: %{id: _}}] = Transducers.list_bindings(t)
     {:ok, _} = Transducers.unbind(binding)
     assert Transducers.list_bindings(t) == []
-    assert Instances.lookup(t.name)
+    assert Transducers.actions(t, Transducers.Transducer.net(t)) == %{}
   end
 end

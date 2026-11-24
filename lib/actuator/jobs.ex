@@ -1,0 +1,186 @@
+defmodule Actuator.Jobs do
+  @moduledoc """
+  The queue between the listener and the transducers.
+
+  A request becomes a `Job` row in `queued`. Workers (`Actuator.Jobs.Worker`)
+  claim one row at a time, run the transducer on that one token in a fresh
+  `ExCpn.Instance` that dies with the job, and record the outcome. No process
+  holds a backlog: the table is the queue and the only state.
+
+  Outcome codes follow the downstream request. A 2xx run is `200` with the
+  final marking. A downstream non-2xx passes its status and body through. A
+  downstream timeout is `504`, any other transport failure `502`, and
+  anything else `500`.
+
+  Status changes broadcast `{:job, name, job}` on `topic(name)`.
+  """
+
+  import Ecto.Query, warn: false
+
+  alias Actuator.Jobs.Job
+  alias Actuator.Repo
+  alias Actuator.Transducers
+  alias Actuator.Transducers.{Telemetry, Transducer}
+
+  @wake "jobs"
+
+  @doc "PubSub topic that wakes workers."
+  @spec wake_topic() :: String.t()
+  def wake_topic, do: @wake
+
+  @doc "PubSub topic carrying `{:job, name, job}` for one transducer."
+  @spec topic(String.t()) :: String.t()
+  def topic(name), do: "jobs:" <> name
+
+  @doc "Queues one token for a transducer and wakes the workers."
+  @spec enqueue(Transducer.t(), map) :: Job.t()
+  def enqueue(%Transducer{} = t, token) when is_map(token) do
+    job =
+      Repo.insert!(%Job{transducer_id: t.id, transducer: t.name, token: token, status: "queued"})
+
+    broadcast(job)
+    Phoenix.PubSub.broadcast(Actuator.PubSub, @wake, :enqueued)
+    job
+  end
+
+  @doc "A job by transducer name and id, or `nil`."
+  @spec get(String.t(), integer | String.t()) :: Job.t() | nil
+  def get(name, id) when is_binary(id) do
+    case Integer.parse(id) do
+      {n, ""} -> get(name, n)
+      _ -> nil
+    end
+  end
+
+  def get(name, id) when is_integer(id), do: Repo.get_by(Job, id: id, transducer: name)
+
+  @doc "Most recent jobs for a transducer, newest first."
+  @spec recent(Transducer.t(), pos_integer) :: [Job.t()]
+  def recent(%Transducer{id: id}, limit \\ 50) do
+    Repo.all(from j in Job, where: j.transducer_id == ^id, order_by: [desc: j.id], limit: ^limit)
+  end
+
+  @doc """
+  Claims the oldest queued job, or `nil`. The claim is one conditional update,
+  so two workers never take the same row; the loser reads again.
+  """
+  @spec claim() :: Job.t() | nil
+  def claim do
+    case Repo.one(from j in Job, where: j.status == "queued", order_by: j.id, limit: 1) do
+      nil ->
+        nil
+
+      %Job{id: id} = job ->
+        now = now()
+
+        case Repo.update_all(
+               from(j in Job, where: j.id == ^id and j.status == "queued"),
+               set: [status: "running", started_at: now, updated_at: now]
+             ) do
+          {1, _} -> %{job | status: "running", started_at: now}
+          {0, _} -> claim()
+        end
+    end
+  end
+
+  @doc "Claims and runs jobs until the queue is empty."
+  @spec work() :: :ok
+  def work do
+    case claim() do
+      nil ->
+        :ok
+
+      job ->
+        run(job)
+        work()
+    end
+  end
+
+  @doc "Puts jobs left `running` by a crashed worker back on the queue."
+  @spec recover() :: non_neg_integer
+  def recover do
+    {n, _} =
+      Repo.update_all(from(j in Job, where: j.status == "running"),
+        set: [status: "queued", started_at: nil, updated_at: now()]
+      )
+
+    n
+  end
+
+  @doc "Runs one claimed job to its end and records the outcome."
+  @spec run(Job.t()) :: Job.t()
+  def run(%Job{} = job) do
+    t = Transducers.get_transducer!(job.transducer_id)
+    net = Transducer.net(t)
+    me = self()
+
+    journal = fn event ->
+      Telemetry.journal(t.name, event)
+      send(me, {:journal, job.id, event})
+    end
+
+    {code, result} = execute(net, Transducers.actions(t, net), t.entry_place, job, journal)
+    flush(job.id)
+    finish(job, code, result)
+  end
+
+  defp execute(net, actions, entry, job, journal) do
+    {:ok, pid} = ExCpn.Instance.start_link(net: net, actions: actions, journal: journal)
+
+    try do
+      :ok = ExCpn.Instance.put_token(pid, entry, job.token)
+      marking = ExCpn.Instance.await_quiescent(pid, :infinity)
+
+      case ExCpn.Instance.state(pid) do
+        :failed -> failure(job.id)
+        _ -> {200, %{"marking" => marking}}
+      end
+    after
+      Process.unlink(pid)
+      Process.exit(pid, :shutdown)
+    end
+  end
+
+  defp failure(job_id) do
+    receive do
+      {:journal, ^job_id, {:failed, transition, _binding, reason}} -> outcome(reason, transition)
+    after
+      0 -> {500, %{"error" => "failed without a journal entry"}}
+    end
+  end
+
+  defp outcome({:http, status, body}, t), do: {status, %{"transition" => t, "response" => body}}
+
+  defp outcome({:transport, %{reason: :timeout} = why}, t),
+    do: {504, %{"transition" => t, "error" => inspect(why)}}
+
+  defp outcome({:transport, why}, t), do: {502, %{"transition" => t, "error" => inspect(why)}}
+  defp outcome(other, t), do: {500, %{"transition" => t, "error" => inspect(other)}}
+
+  defp flush(job_id) do
+    receive do
+      {:journal, ^job_id, _} -> flush(job_id)
+    after
+      0 -> :ok
+    end
+  end
+
+  defp finish(%Job{} = job, code, result) do
+    status = if code in 200..299, do: "succeeded", else: "failed"
+
+    job =
+      job
+      |> Ecto.Changeset.change(status: status, code: code, result: result, finished_at: now())
+      |> Repo.update!()
+
+    Telemetry.job(:finished, %{transducer: job.transducer, status: status, code: code})
+    broadcast(job)
+  end
+
+  defp broadcast(%Job{} = job) do
+    Phoenix.PubSub.broadcast(Actuator.PubSub, topic(job.transducer), {:job, job.transducer, job})
+    job
+  end
+
+  defp now, do: DateTime.utc_now(:second)
+end

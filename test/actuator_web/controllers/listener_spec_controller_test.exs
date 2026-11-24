@@ -2,12 +2,10 @@ defmodule ActuatorWeb.ListenerSpecControllerTest do
   use ActuatorWeb.ConnCase, async: true
 
   import Actuator.TransducersFixtures
-  alias Actuator.Transducers.Instances
 
   setup %{conn: conn} do
     t = transducer_fixture(%{name: "lights"})
     off = transducer_fixture(%{name: "dark", enabled: false})
-    on_exit(fn -> Instances.stop(t.name) end)
 
     %{
       conn: put_req_header(conn, "authorization", "Bearer dev-token"),
@@ -27,6 +25,7 @@ defmodule ActuatorWeb.ListenerSpecControllerTest do
     refute Map.has_key?(doc["paths"], "/t/dark")
     assert op["requestBody"]["content"]["application/json"]["schema"]["title"] == "m:request"
     assert op["responses"]["202"]["$ref"] == "#/components/responses/Accepted"
+    assert %{"get" => %{"operationId" => "job-lights"}} = doc["paths"]["/t/lights/jobs/{id}"]
     assert doc["security"] == [%{"bearer" => []}]
     assert [%{"url" => "http://" <> _}] = doc["servers"]
   end

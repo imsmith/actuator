@@ -63,7 +63,7 @@ defmodule Actuator.MixProject do
       {:dns_cluster, "~> 0.2.0"},
       {:bandit, "~> 1.5"},
       {:comn, "~> 0.7.0", github: "imsmith/comn"},
-      {:ex_cpn, github: "imsmith/ex_cpn", tag: "v0.1.0"},
+      {:ex_cpn, github: "imsmith/ex_cpn", ref: "0cbef88b9a7153eecea444fc2c45a33625be6bfb"},
       {:ex_yang, github: "imsmith/ex_yang", tag: "v0.3.0"},
       {:yaml_elixir, "~> 2.11"},
       {:busybody_client, "~> 0.1.0", github: "imsmith/busybody-client", only: :dev},
