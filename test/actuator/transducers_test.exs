@@ -42,6 +42,13 @@ defmodule Actuator.TransducersTest do
 
     assert t.entry_place == "done"
 
+    seeded =
+      "cpn-spec 1.0\nplace cfg -type m:n\nplace in -type m:n\ninit cfg {}\n" <>
+        "transition t {\n  in {in x} {cfg c}\n}\n"
+
+    {:ok, t} = Transducers.create_transducer(%{name: "w", source: seeded})
+    assert t.entry_place == "in"
+
     no_entry = "cpn-spec 1.0\nplace a -type m:n\ntransition t {\n  in {a x}\n  out {a $x}\n}\n"
     assert {:error, cs} = Transducers.create_transducer(%{name: "z", source: no_entry})
     assert %{entry_place: ["can't be blank"]} = errors_on(cs)

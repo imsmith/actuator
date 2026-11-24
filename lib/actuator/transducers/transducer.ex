@@ -43,18 +43,20 @@ defmodule Actuator.Transducers.Transducer do
   end
 
   @doc """
-  Places the net consumes but never produces, in source order: where a request
-  can enter. A net with one such place has an obvious entry.
+  Places the net consumes but never produces and does not seed with `init`,
+  in source order: where a request can enter. A seeded place already has its
+  token, so it is not an entry.
 
       iex> {:ok, net} = ExCpn.parse("cpn-spec 1.0\\nplace a -type m:n\\nplace b -type m:n\\ntransition t {\\n  in {a x}\\n  out {b $x}\\n}\\n")
       iex> Actuator.Transducers.Transducer.entry_candidates(net)
       ["a"]
   """
   @spec entry_candidates(ExCpn.Net.t()) :: [String.t()]
-  def entry_candidates(%ExCpn.Net{transitions: ts, places: ps}) do
+  def entry_candidates(%ExCpn.Net{transitions: ts, places: ps, init: init}) do
     produced = for t <- ts, a <- t.out, into: MapSet.new(), do: a.place
     consumed = for t <- ts, a <- t.in, into: MapSet.new(), do: a.place
-    for p <- ps, p.name in consumed, p.name not in produced, do: p.name
+    seeded = MapSet.new(Map.keys(init))
+    for p <- ps, p.name in consumed, p.name not in produced, p.name not in seeded, do: p.name
   end
 
   defp default_entry_place(changeset) do

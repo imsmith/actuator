@@ -88,6 +88,8 @@ transition handle {
 
 Entry place `inbox`. Bind `handle` to an operation on the transducer page
 once an API spec exists, and the request body is sent to that operation.
+[Writing transducers](guides/writing-transducers.md) explains the notation
+and what a net can and cannot do.
 
 ## Demo: a lamp to transduce
 

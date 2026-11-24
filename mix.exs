@@ -80,7 +80,7 @@ defmodule Actuator.MixProject do
     [
       main: "readme",
       # IrisUI.md is an empty placeholder; `mix docs` (alias of iris.docs) fills irisui.html.
-      extras: ["README.md", "ISSUES.md", "IrisUI.md"],
+      extras: ["README.md", "guides/writing-transducers.md", "ISSUES.md", "IrisUI.md"],
       groups_for_modules: [
         Transducers: [
           Actuator.Transducers,
