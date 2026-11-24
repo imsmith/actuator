@@ -6,4 +6,5 @@ defmodule Actuator.DoctestTest do
 
   doctest ApiSpec
   doctest ListenerSpec
+  doctest Transducer
 end
