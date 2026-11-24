@@ -7,6 +7,9 @@ defmodule ActuatorWeb.ListenerSpecController do
 
   @doc "GET /t/openapi.json"
   def show(conn, _params) do
-    json(conn, ListenerSpec.document(Transducers.list_enabled(), ActuatorWeb.Endpoint.url()))
+    json(
+      conn,
+      ListenerSpec.document(Transducers.list_enabled(), ActuatorWeb.Endpoint.public_url())
+    )
   end
 end

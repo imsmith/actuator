@@ -50,7 +50,7 @@ defmodule ActuatorWeb.ListenerDocLive do
     {:ok,
      socket
      |> assign(:page_title, "Listener API")
-     |> assign(:base_url, ActuatorWeb.Endpoint.url())
+     |> assign(:base_url, ActuatorWeb.Endpoint.public_url())
      |> assign(:transducers, transducers)}
   end
 end

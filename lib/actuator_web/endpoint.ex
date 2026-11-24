@@ -2,6 +2,21 @@ defmodule ActuatorWeb.Endpoint do
   @moduledoc "Phoenix endpoint. Bandit serves the listener API under `/t` and the admin UI under `/admin`."
   use Phoenix.Endpoint, otp_app: :actuator
 
+  @doc """
+  The URL clients should use. The port is the one actually bound, since the
+  OS assigns it (`port: 0`), unless `:url` config pins one. Falls back to the
+  configured URL when no server is running (tests, `mix run`).
+  """
+  @spec public_url() :: String.t()
+  def public_url do
+    uri = struct_url()
+
+    case {config(:url)[:port], server_info(:http)} do
+      {nil, {:ok, {_ip, port}}} -> URI.to_string(%{uri | port: port})
+      _ -> URI.to_string(uri)
+    end
+  end
+
   # The session will be stored in the cookie and signed,
   # this means its contents can be read but not tampered with.
   # Set :encryption_salt if you would also like to encrypt it.

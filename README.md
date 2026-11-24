@@ -126,6 +126,13 @@ the lamp's response lands on `done` with the token.
 
 ## Development
 
+The endpoint binds every interface on a port the OS assigns; nothing in the
+app or its config pins an interface, host, or port. In dev,
+[busybody-client](https://github.com/imsmith/busybody-client) reads the bound
+port and registers `actuator` with the Busybody directory on `localhost:5150`,
+so look it up there rather than guessing. `PORT=4000 mix phx.server` pins a
+port on purpose; `PHX_HOST` overrides the hostname in generated URLs.
+
 ```sh
 mix precommit   # compile --warnings-as-errors, unused deps, format, test
 mix quality     # credo --strict, sobelow --skip --exit, dialyzer

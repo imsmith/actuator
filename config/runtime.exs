@@ -20,8 +20,15 @@ if System.get_env("PHX_SERVER") do
   config :actuator, ActuatorWeb.Endpoint, server: true
 end
 
+# The one place interface, port, and host are set. Every interface, and
+# port 0 so the OS assigns one; Busybody.Client reads the bound port and
+# registers it with the directory. PHX_HOST overrides the system hostname
+# in generated URLs. Set PORT only to pin a port on purpose.
+{:ok, hostname} = :inet.gethostname()
+
 config :actuator, ActuatorWeb.Endpoint,
-  http: [port: String.to_integer(System.get_env("PORT", "4000"))]
+  url: [host: System.get_env("PHX_HOST") || to_string(hostname)],
+  http: [ip: {0, 0, 0, 0}, port: String.to_integer(System.get_env("PORT", "0"))]
 
 if config_env() == :dev do
   # Reload browser tabs when matching files change.
@@ -69,20 +76,10 @@ if config_env() == :prod do
       You can generate one by calling: mix phx.gen.secret
       """
 
-  host = System.get_env("PHX_HOST") || "example.com"
-
   config :actuator, :dns_cluster_query, System.get_env("DNS_CLUSTER_QUERY")
 
-  config :actuator, ActuatorWeb.Endpoint,
-    url: [host: host, port: 443, scheme: "https"],
-    http: [
-      # Enable IPv6 and bind on all interfaces.
-      # Set it to  {0, 0, 0, 0, 0, 0, 0, 1} for local network only access.
-      # See the documentation on https://bandit.hexdocs.pm/Bandit.html#t:options/0
-      # for details about using IPv6 vs IPv4 and loopback vs public addresses.
-      ip: {0, 0, 0, 0, 0, 0, 0, 0}
-    ],
-    secret_key_base: secret_key_base
+  # Interface, port, and host come from the block above; nothing is pinned here.
+  config :actuator, ActuatorWeb.Endpoint, secret_key_base: secret_key_base
 
   # ## SSL Support
   #

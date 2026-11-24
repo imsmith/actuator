@@ -14,8 +14,8 @@ config :actuator,
   workers: 4
 
 # Configure the endpoint
+# No `url:` or `http:` here: host, interface, and port are set once, in config/runtime.exs.
 config :actuator, ActuatorWeb.Endpoint,
-  url: [host: "localhost"],
   adapter: Bandit.PhoenixAdapter,
   render_errors: [
     formats: [html: ActuatorWeb.ErrorHTML, json: ActuatorWeb.ErrorJSON],
