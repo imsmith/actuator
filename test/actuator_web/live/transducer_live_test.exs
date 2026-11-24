@@ -11,16 +11,7 @@ defmodule ActuatorWeb.TransducerLiveTest do
   @update_attrs %{enabled: false, entry_place: "done"}
   @invalid_attrs %{name: "Bad Name", source: "cpn-spec 1.0\nplace a\n", entry_place: "a"}
 
-  setup %{conn: conn} do
-    transducer = transducer_fixture()
-    auth = "Basic " <> Base.encode64("admin:dev-token")
-    %{conn: put_req_header(conn, "authorization", auth), transducer: transducer}
-  end
-
-  test "admin pages need basic auth", %{transducer: transducer} do
-    conn = get(build_conn(), ~p"/admin/transducers/#{transducer}")
-    assert conn.status == 401
-  end
+  setup %{conn: conn}, do: %{conn: conn, transducer: transducer_fixture()}
 
   describe "Index" do
     test "lists transducers with status", %{conn: conn, transducer: transducer} do

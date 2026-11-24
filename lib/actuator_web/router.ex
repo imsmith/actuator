@@ -3,9 +3,12 @@ defmodule ActuatorWeb.Router do
   Routes.
 
     * `/t/:name` (POST), `/t/:name/jobs/:id` (GET) and `/t/openapi.json` (GET): the
-      listener API, bearer token
-    * `/admin/*`: the admin UI, HTTP basic auth with user `admin` and the same token
+      listener API
+    * `/admin/*`: the admin UI
     * `/dev/dashboard`: LiveDashboard in dev
+
+  No authentication. Reaching the port is the credential; who may reach it is
+  decided by the network in front of this service.
   """
   use ActuatorWeb, :router
 
@@ -23,19 +26,8 @@ defmodule ActuatorWeb.Router do
     }
   end
 
-  pipeline :admin do
-    plug :admin_auth
-  end
-
-  defp admin_auth(conn, _opts) do
-    Plug.BasicAuth.basic_auth(conn,
-      username: "admin",
-      password: Application.fetch_env!(:actuator, :api_token)
-    )
-  end
-
   scope "/admin", ActuatorWeb do
-    pipe_through [:browser, :admin]
+    pipe_through :browser
 
     live "/transducers", TransducerLive.Index, :index
     live "/transducers/new", TransducerLive.Form, :new
@@ -57,7 +49,6 @@ defmodule ActuatorWeb.Router do
 
   pipeline :api do
     plug :accepts, ["json"]
-    plug ActuatorWeb.Plugs.ApiAuth
   end
 
   scope "/t", ActuatorWeb do

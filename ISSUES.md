@@ -45,11 +45,12 @@ stand and are not yet met on this branch:
 - **Optional local dev deps.** `vet_cli` should be included only when
   `ACTUATOR_VET_CLI_PATH` is set, so a clone without the vet repo builds.
 
-### One shared bearer token
+### No authentication
 
-`ActuatorWeb.Plugs.ApiAuth` compares every request against the single
-`:api_token`. Prototype assumption: the only user is the admin. Upgrade:
-per-transducer tokens stored with the definition, then real principals.
+Removed 2026-11-24 on Ian's instruction: no bearer token on `/t`, no basic
+auth on `/admin`. Reaching the port is the credential; the network in front
+decides who reaches it. Per-caller identity, when it comes, is a requirement
+below, not a token to put back.
 
 ### Listener token is the raw JSON body
 
@@ -118,7 +119,7 @@ duplicate detection id is open: dedupe is either the thing's own idempotency
 (set lamp on twice is one state) or a place in the net the author adds.
 Verdict: **requirement**, either drop PR-06 or restate it as a net pattern.
 
-### One shared bearer token
+### No credential per caller
 
 See the shortcut above. PR-01 and §8 require a credential per caller per
 transducer. Verdict: **rewrite**. PR-07 counts corroboration by distinct
@@ -126,10 +127,10 @@ callers, and corroboration is a join written in the net, so the listener
 must also stamp the authenticated caller onto the request it enqueues or the
 net has nothing to join on. Same rewrite, one more field.
 
-### Admin is one HTTP basic user
+### Admin has no principals
 
-`Router` guards `/admin` with `Plug.BasicAuth` and the same `:api_token`.
-PRD §8 needs named principals with `author` and `approver` roles so PR-13 can
+`/admin` is open. PRD §8 needs named principals with `author` and
+`approver` roles so PR-13 can
 refuse self-approval. Why: "the only user of the multi-user system is the
 admin" was the stated prototype assumption. Verdict: **rewrite**. Note the
 review finding that run-time relax approval (PR-07) and version approval

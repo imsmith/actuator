@@ -16,8 +16,7 @@ defmodule ActuatorWeb.ListenerDocLive do
             id="openapi-link"
             href={~p"/t/openapi.json"}
             class="ds-link"
-          >/t/openapi.json</a>,
-          bearer token.
+          >/t/openapi.json</a>.
         </:subtitle>
       </.header>
 

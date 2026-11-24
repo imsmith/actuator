@@ -62,13 +62,12 @@ mix phx.server
 
 Then:
 
-* Admin UI: <http://localhost:4000/admin/transducers>, HTTP basic auth, user
-  `admin`, password `dev-token`.
-* Listener: bearer token `dev-token`.
+* Admin UI: `/admin/transducers` on the port the directory shows.
+* Listener: `/t/<name>` on the same port. No authentication anywhere; the
+  network in front of the service decides who reaches it.
 
 ```sh
-curl -X POST http://localhost:4000/t/lights \
-  -H "Authorization: Bearer dev-token" \
+curl -X POST http://localhost:$PORT/t/lights \
   -H "Content-Type: application/json" \
   -d '{"device": "lamp-1", "state": "on"}'
 ```
@@ -106,8 +105,7 @@ Then, in the admin UI:
 Now a listener request changes the lamp, and the lamp says so:
 
 ```sh
-curl -X POST http://localhost:4000/t/lights \
-  -H "Authorization: Bearer dev-token" \
+curl -X POST http://localhost:$PORT/t/lights \
   -H "Content-Type: application/json" \
   -d '{"id": "lamp-2", "state": "on"}'
 # lamp terminal:  14:03:21  lamp-2: off -> on
@@ -120,7 +118,6 @@ the lamp's response lands on `done` with the token.
 
 | Setting | Dev and test | Prod |
 |---|---|---|
-| API token (listener bearer, admin password) | `dev-token` | `ACTUATOR_API_TOKEN` |
 | Database | `actuator_dev.db` beside the project | `DATABASE_PATH` |
 | Outbound HTTP options | `Req.Test` stub in test | none |
 

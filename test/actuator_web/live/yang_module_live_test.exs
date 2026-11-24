@@ -4,10 +4,7 @@ defmodule ActuatorWeb.YangModuleLiveTest do
   import Phoenix.LiveViewTest
   import Actuator.YangModulesFixtures
 
-  setup %{conn: conn} do
-    auth = "Basic " <> Base.encode64("admin:dev-token")
-    %{conn: put_req_header(conn, "authorization", auth), yang_module: yang_module_fixture()}
-  end
+  setup %{conn: conn}, do: %{conn: conn, yang_module: yang_module_fixture()}
 
   test "lists modules", %{conn: conn, yang_module: m} do
     {:ok, view, _html} = live(conn, ~p"/admin/yang_modules")

@@ -32,9 +32,7 @@ defmodule Actuator.Transducers.ListenerSpec do
           "Each transducer is one POST. The JSON body becomes a queued job; poll the job for the outcome."
       },
       "servers" => [%{"url" => base_url}],
-      "security" => [%{"bearer" => []}],
       "components" => %{
-        "securitySchemes" => %{"bearer" => %{"type" => "http", "scheme" => "bearer"}},
         "responses" => %{
           "Accepted" => %{
             "description" => "Job queued; poll `href` for the outcome",
@@ -44,7 +42,6 @@ defmodule Actuator.Transducers.ListenerSpec do
             "description" => "The job's status and, once finished, its code and result",
             "content" => %{"application/json" => %{"schema" => job_schema()}}
           },
-          "Unauthorized" => %{"description" => "Missing or wrong bearer token"},
           "NotFound" => %{
             "description" => "No enabled transducer under that name, or no such job"
           }
@@ -64,7 +61,7 @@ defmodule Actuator.Transducers.ListenerSpec do
   """
   @spec curl(Transducer.t(), String.t()) :: String.t()
   def curl(%Transducer{name: name}, base_url) do
-    ~s|curl -X POST #{base_url}/t/#{name} \\\n  -H "Authorization: Bearer $ACTUATOR_API_TOKEN" \\\n  -H "Content-Type: application/json" \\\n  -d '{"example": "value"}'|
+    ~s|curl -X POST #{base_url}/t/#{name} \\\n  -H "Content-Type: application/json" \\\n  -d '{"example": "value"}'|
   end
 
   defp path_item(%Transducer{} = t) do
@@ -92,7 +89,6 @@ defmodule Actuator.Transducers.ListenerSpec do
         },
         "responses" => %{
           "202" => %{"$ref" => "#/components/responses/Accepted"},
-          "401" => %{"$ref" => "#/components/responses/Unauthorized"},
           "404" => %{"$ref" => "#/components/responses/NotFound"}
         }
       }
@@ -115,7 +111,6 @@ defmodule Actuator.Transducers.ListenerSpec do
          ],
          "responses" => %{
            "200" => %{"$ref" => "#/components/responses/Job"},
-           "401" => %{"$ref" => "#/components/responses/Unauthorized"},
            "404" => %{"$ref" => "#/components/responses/NotFound"}
          }
        }

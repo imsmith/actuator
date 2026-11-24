@@ -10,9 +10,6 @@ config :actuator, Actuator.Repo,
   pool: Ecto.Adapters.SQL.Sandbox,
   pool_size: 5
 
-# Single admin bearer token for the listener API.
-config :actuator, api_token: "dev-token"
-
 # Outbound API calls are stubbed with Req.Test.
 config :actuator, req_options: [plug: {Req.Test, Actuator.Transducers.Action}]
 

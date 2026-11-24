@@ -7,10 +7,7 @@ defmodule ActuatorWeb.ApiSpecLiveTest do
   @create_attrs %{name: "ping", source: valid_json(), base_url: "http://ping.local"}
   @invalid_attrs %{name: "Bad", source: "{\"swagger\": \"2.0\"}"}
 
-  setup %{conn: conn} do
-    auth = "Basic " <> Base.encode64("admin:dev-token")
-    %{conn: put_req_header(conn, "authorization", auth), api_spec: api_spec_fixture()}
-  end
+  setup %{conn: conn}, do: %{conn: conn, api_spec: api_spec_fixture()}
 
   test "lists specs with operation counts", %{conn: conn, api_spec: spec} do
     {:ok, view, _} = live(conn, ~p"/admin/api_specs")

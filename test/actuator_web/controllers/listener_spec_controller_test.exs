@@ -7,15 +7,7 @@ defmodule ActuatorWeb.ListenerSpecControllerTest do
     t = transducer_fixture(%{name: "lights"})
     off = transducer_fixture(%{name: "dark", enabled: false})
 
-    %{
-      conn: put_req_header(conn, "authorization", "Bearer dev-token"),
-      transducer: t,
-      disabled: off
-    }
-  end
-
-  test "needs the bearer token" do
-    assert get(build_conn(), ~p"/t/openapi.json").status == 401
+    %{conn: conn, transducer: t, disabled: off}
   end
 
   test "describes every enabled transducer as a POST path", %{conn: conn} do
@@ -26,7 +18,7 @@ defmodule ActuatorWeb.ListenerSpecControllerTest do
     assert op["requestBody"]["content"]["application/json"]["schema"]["title"] == "m:request"
     assert op["responses"]["202"]["$ref"] == "#/components/responses/Accepted"
     assert %{"get" => %{"operationId" => "job-lights"}} = doc["paths"]["/t/lights/jobs/{id}"]
-    assert doc["security"] == [%{"bearer" => []}]
+    refute Map.has_key?(doc, "security")
     assert [%{"url" => "http://" <> _}] = doc["servers"]
   end
 end

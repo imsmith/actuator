@@ -4,24 +4,7 @@ defmodule ActuatorWeb.TransducerControllerTest do
   import Actuator.TransducersFixtures
   alias Actuator.Jobs
 
-  setup %{conn: conn} do
-    %{
-      conn: put_req_header(conn, "authorization", "Bearer dev-token"),
-      transducer: transducer_fixture()
-    }
-  end
-
-  test "rejects a missing or wrong token", %{transducer: t} do
-    conn = post(build_conn(), ~p"/t/#{t.name}", %{})
-    assert json_response(conn, 401)["error"] == "unauthorized"
-
-    conn =
-      build_conn()
-      |> put_req_header("authorization", "Bearer nope")
-      |> post(~p"/t/#{t.name}", %{})
-
-    assert json_response(conn, 401)
-  end
+  setup %{conn: conn}, do: %{conn: conn, transducer: transducer_fixture()}
 
   test "404 for a transducer that is missing or disabled", %{conn: conn} do
     assert json_response(post(conn, ~p"/t/ghost", %{}), 404)["error"] =~ "ghost"

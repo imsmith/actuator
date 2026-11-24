@@ -94,8 +94,7 @@ defmodule Actuator.MixProject do
         "API specs": [Actuator.ApiSpecs, Actuator.ApiSpecs.ApiSpec],
         "Web: listener": [
           ActuatorWeb.TransducerController,
-          ActuatorWeb.ListenerSpecController,
-          ActuatorWeb.Plugs.ApiAuth
+          ActuatorWeb.ListenerSpecController
         ],
         "Web: admin": [
           ActuatorWeb.TransducerLive.Index,

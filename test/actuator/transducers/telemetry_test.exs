@@ -24,7 +24,7 @@ defmodule Actuator.Transducers.TelemetryTest do
     )
 
     on_exit(fn -> :telemetry.detach(handler) end)
-    %{conn: put_req_header(conn, "authorization", "Bearer dev-token"), transducer: t}
+    %{conn: conn, transducer: t}
   end
 
   test "listener, firing, and job outcome emit events", %{conn: conn, transducer: t} do
