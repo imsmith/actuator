@@ -24,12 +24,15 @@ defmodule Actuator.Transducers.Transducer do
   @doc """
   Validates name, source (parse + `ExCpn.validate/1`), that place types resolve
   against imported YANG modules (`Actuator.YangModules.resolve/1`), and that
-  `entry_place` exists in the net.
+  `entry_place` exists in the net. A blank `entry_place` defaults to the first
+  place the net reads but never writes (see `entry_candidates/1`), so a source
+  alone is enough to create a transducer.
   """
   @spec changeset(t, map) :: Ecto.Changeset.t()
   def changeset(transducer, attrs) do
     transducer
     |> cast(attrs, [:name, :source, :entry_place, :enabled])
+    |> default_entry_place()
     |> validate_required([:name, :source, :entry_place])
     |> validate_format(:name, @name_format,
       message: "must be lowercase letters, digits, and dashes"
@@ -37,6 +40,32 @@ defmodule Actuator.Transducers.Transducer do
     |> validate_length(:name, max: 64)
     |> validate_net()
     |> unique_constraint(:name)
+  end
+
+  @doc """
+  Places the net consumes but never produces, in source order: where a request
+  can enter. A net with one such place has an obvious entry.
+
+      iex> {:ok, net} = ExCpn.parse("cpn-spec 1.0\\nplace a -type m:n\\nplace b -type m:n\\ntransition t {\\n  in {a x}\\n  out {b $x}\\n}\\n")
+      iex> Actuator.Transducers.Transducer.entry_candidates(net)
+      ["a"]
+  """
+  @spec entry_candidates(ExCpn.Net.t()) :: [String.t()]
+  def entry_candidates(%ExCpn.Net{transitions: ts, places: ps}) do
+    produced = for t <- ts, a <- t.out, into: MapSet.new(), do: a.place
+    consumed = for t <- ts, a <- t.in, into: MapSet.new(), do: a.place
+    for p <- ps, p.name in consumed, p.name not in produced, do: p.name
+  end
+
+  defp default_entry_place(changeset) do
+    with nil <- get_field(changeset, :entry_place),
+         source when is_binary(source) <- get_field(changeset, :source),
+         {:ok, net} <- ExCpn.parse(source),
+         [place | _] <- entry_candidates(net) do
+      put_change(changeset, :entry_place, place)
+    else
+      _ -> changeset
+    end
   end
 
   @doc "Parses the stored source. Raises if it does not parse; the changeset guarantees it does."

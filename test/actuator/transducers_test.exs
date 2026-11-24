@@ -33,6 +33,20 @@ defmodule Actuator.TransducersTest do
     assert msg =~ "unknown place 'ghost'"
   end
 
+  test "entry place defaults to the place the net reads but never writes" do
+    {:ok, t} = Transducers.create_transducer(%{name: "x", source: valid_source()})
+    assert t.entry_place == "inbox"
+
+    {:ok, t} =
+      Transducers.create_transducer(%{name: "y", source: valid_source(), entry_place: "done"})
+
+    assert t.entry_place == "done"
+
+    no_entry = "cpn-spec 1.0\nplace a -type m:n\ntransition t {\n  in {a x}\n  out {a $x}\n}\n"
+    assert {:error, cs} = Transducers.create_transducer(%{name: "z", source: no_entry})
+    assert %{entry_place: ["can't be blank"]} = errors_on(cs)
+  end
+
   test "rejects an entry place that is not in the net" do
     assert {:error, cs} =
              Transducers.create_transducer(%{

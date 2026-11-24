@@ -24,7 +24,9 @@ HTTPS request ──▶ POST /t/<name> ──▶ job row (queued) ──▶ 202 
 
 * **Definitions** are `cpn-spec 1.0` nets, stored with a name and an entry
   place and validated with [`ex_cpn`](https://github.com/imsmith/ex_cpn) on
-  every change. `Actuator.Transducers`.
+  every change. Dropping a `.cpn.tcl` file on the new-transducer form creates
+  one: the name comes from the filename and the entry place is the place the
+  net reads but never writes. `Actuator.Transducers`.
 * **Jobs** are the queue. A request is a row; `:workers` (default 4) claim
   rows one at a time and run each in its own `ExCpn.Instance`, so no process
   holds a backlog. The outcome code follows the downstream request: `200`

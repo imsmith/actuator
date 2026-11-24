@@ -1,5 +1,10 @@
 defmodule ActuatorWeb.TransducerLive.Form do
-  @moduledoc "Admin create/edit form. The net is validated on every change."
+  @moduledoc """
+  Admin create/edit form. The net is validated on every change. Dropping a
+  `.cpn.tcl` file on the new-transducer form creates the transducer at once
+  when the file alone is enough: name from the filename, entry place inferred
+  from the net. Otherwise the form shows what is missing.
+  """
   use ActuatorWeb, :live_view
 
   alias Actuator.Transducers
@@ -24,7 +29,7 @@ defmodule ActuatorWeb.TransducerLive.Form do
       >
         <.fieldset
           legend="Definition"
-          hint="A cpn-spec 1.0 net. Parsed and validated on every change."
+          hint="A cpn-spec 1.0 net. Parsed and validated on every change. A dropped file that validates is created as-is."
         >
           <.input field={@form[:name]} type="text" label="Name" />
           <.file_drop
@@ -33,7 +38,12 @@ defmodule ActuatorWeb.TransducerLive.Form do
             hint="tcl · cpn · up to 2 MB"
           />
           <.input field={@form[:source]} type="textarea" label="Source" rows="18" spellcheck="false" />
-          <.input field={@form[:entry_place]} type="text" label="Entry place" />
+          <.input
+            field={@form[:entry_place]}
+            type="text"
+            label="Entry place"
+            placeholder="defaults to the place the net reads but never writes"
+          />
           <.input field={@form[:enabled]} type="checkbox" label="Enabled" />
         </.fieldset>
         <footer class="mt-4 flex justify-end gap-2">
@@ -95,7 +105,10 @@ defmodule ActuatorWeb.TransducerLive.Form do
       |> Map.update("name", name_from(entry.client_name), &blank_or(&1, entry.client_name))
 
     changeset = Transducers.change_transducer(socket.assigns.transducer, params)
-    {:noreply, assign(socket, form: to_form(changeset, action: :validate))}
+
+    if socket.assigns.live_action == :new and changeset.valid?,
+      do: save_transducer(socket, :new, params),
+      else: {:noreply, assign(socket, form: to_form(changeset, action: :validate))}
   end
 
   defp handle_progress(:file, _entry, socket), do: {:noreply, socket}

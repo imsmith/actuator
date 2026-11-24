@@ -43,15 +43,31 @@ defmodule ActuatorWeb.TransducerLiveTest do
       assert Transducers.get_enabled("new-one")
     end
 
-    test "uploading a file fills source and name", %{conn: conn} do
+    test "dropping a valid file creates the transducer", %{conn: conn} do
       {:ok, form_live, _html} = live(conn, ~p"/admin/transducers/new")
 
       form_live
       |> file_input("#transducer-form", :file, [%{name: "Lights 2.tcl", content: valid_source()}])
       |> render_upload("Lights 2.tcl")
 
-      assert has_element?(form_live, "#transducer_source", "place inbox")
-      assert has_element?(form_live, "#transducer_name[value=lights-2]")
+      assert %{name: "lights-2", entry_place: "inbox", enabled: true} =
+               Transducers.get_by_name("lights-2")
+
+      {path, %{"info" => "Created lights-2."}} = assert_redirect(form_live)
+      assert path == ~p"/admin/transducers"
+    end
+
+    test "dropping a file that does not validate fills the form instead", %{conn: conn} do
+      {:ok, form_live, _html} = live(conn, ~p"/admin/transducers/new")
+      broken = "cpn-spec 1.0\nplace a\n"
+
+      form_live
+      |> file_input("#transducer-form", :file, [%{name: "broken.tcl", content: broken}])
+      |> render_upload("broken.tcl")
+
+      assert has_element?(form_live, "#transducer_name[value=broken]")
+      assert render(form_live) =~ "missing -type"
+      assert Transducers.get_by_name("broken") == nil
     end
 
     test "updates and deletes", %{conn: conn, transducer: transducer} do
