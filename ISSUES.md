@@ -5,20 +5,45 @@ path. Remove the entry when the shortcut is gone.
 
 ## Shortcuts
 
-### Instance restart drops in-flight tokens
+### Clients cannot register a websocket for updates
 
-`Actuator.Transducers.Instances.restart/1` stops and starts the `ExCpn.Instance`
-on every definition update. Any tokens in the marking are lost. Fine while a
-transducer is pass-through; wrong once an action is mid-flight.
-Upgrade: drain to quiescence before stopping, or carry the marking across when
-the place set is unchanged.
+Requirement (Ian, 2026-11-24): a client registers *their* websocket, and
+Actuator sends job status updates to it. Today `POST /t/<name>` replies `202`
+with a job id and the caller polls `GET /t/<name>/jobs/<id>`. Status changes
+are already broadcast on PubSub `jobs:<name>`; the missing piece is the
+registration (a websocket URL the client owns, per job or per transducer)
+and an outbound connection that relays those broadcasts.
 
-### `Instances.stop/1` depends on Registry internals
+## Requirements carried from the discarded admission-control branch
 
-To return only after the name is unregistered, `stop/1` makes a call to the
-Registry's partition process by its internal name `<registry>.PIDPartition0`.
-Works with the default single partition. Upgrade: track liveness ourselves
-(monitor from the caller) instead of relying on Registry cleanup ordering.
+Worktree `t3-d3a8a805` (uncommitted, discarded 2026-11-24) bundled the
+rejected admission-control runtime with other work. The runtime is gone by
+design (see the queue model in README). These requirements it addressed
+stand and are not yet met on this branch:
+
+- **Bound API specs are immutable where it matters.** While any binding
+  references a spec, its source, base URL, and auth header cannot change in
+  ways that alter calls, and it cannot be deleted. Today
+  `bindings.api_spec_id` is `on_delete: :delete_all` (see the shortcut
+  above).
+- **Approved versions pin their inputs.** Release 1: every approved
+  transducer version pins the specs and bindings it was approved with, even
+  while inactive.
+- **Delete by typed name, tolerant of stale rows.** All admin indexes confirm
+  deletion by typing the name, and a row deleted elsewhere is removed from
+  the list with a notice instead of raising. Transducers have this;
+  API specs and YANG modules do not.
+- **One source-upload path for every admin form.** Transducers, API specs,
+  and YANG modules each take a pasted document or a dropped file through the
+  same handling, with name inference from the filename.
+- **A rename retires the previous endpoint.** Renaming a transducer must stop
+  serving `POST /t/<old-name>`.
+- **Edits never drop in-flight work.** Met by the queue model: a running job
+  finishes on the source it started with; the next job runs the new one.
+- **No mailer.** Swoosh and `Actuator.Mailer` are scaffold leftovers with no
+  use. Remove them.
+- **Optional local dev deps.** `vet_cli` should be included only when
+  `ACTUATOR_VET_CLI_PATH` is set, so a clone without the vet repo builds.
 
 ### One shared bearer token
 
@@ -49,10 +74,10 @@ time.
 
 ### Deleting an API spec silently drops its bindings
 
-`bindings.api_spec_id` is `on_delete: :delete_all`, and the affected
-transducers are not restarted, so their running instances keep the old action
-until the next sync. Upgrade: restrict the delete while bindings exist, or
-restart affected transducers.
+`bindings.api_spec_id` is `on_delete: :delete_all`, so the next job for an
+affected transducer runs the transition unbound, moving tokens as the arcs say
+with no API call and no warning. Upgrade: restrict the delete while bindings
+exist.
 
 ### Action response fan-out is uniform
 
@@ -80,21 +105,18 @@ request is processed and answered on its own, as in any web server. Any
 coupling between requests is written into the net by its author. The journal
 is the record of what each request did.
 
-### Listener returns no run id and does no intake checks
+### Listener does no intake checks
 
-`TransducerController.actuate/2` replies `202 {status, transducer, place}`.
-The web-server part of PR-01 is plain intake and stands: `422` on schema
-violation, `401` per caller credential, `503` with `Retry-After` on a full
-mailbox, a bounded body size. Verdict: **rewrite**, after D3. The code's
-`404` for a transducer that is not running is right and missing from PR-01.
-Verdict: **requirement**, add it. The rest of PR-01 and PR-06 assume a
-run object: a run id in the reply, `200` with the existing run id on a
-duplicate detection id. There is no run. The request is the unit, `202` is
-its answer, and the journal entries carrying its detection id are its
-history. Dedupe is either the thing's own idempotency (set lamp on twice is
-one state) or a place in the net the author adds. Verdict: **requirement**,
-drop the run id from PR-01 and either drop PR-06 or restate it as a net
-pattern.
+`TransducerController.actuate/2` replies `202 {status, job, transducer, place,
+href}`; the job is the run object PR-01 asks for. The web-server part of
+PR-01 is plain intake and stands: `422` on schema violation, `401` per caller
+credential, a bounded body size. `503` on a full mailbox does not apply: the
+queue is the table, not a process. Verdict: **rewrite**, after D3. The code's
+`404` for a transducer that is not enabled is right and missing from PR-01.
+Verdict: **requirement**, add it. PR-06's `200` with the existing job id on a
+duplicate detection id is open: dedupe is either the thing's own idempotency
+(set lamp on twice is one state) or a place in the net the author adds.
+Verdict: **requirement**, either drop PR-06 or restate it as a net pattern.
 
 ### One shared bearer token
 
@@ -152,13 +174,13 @@ the expression language.
 
 ### Timeouts and retries are implicit and global
 
-`Action` passes `retry: false` and inherits Req's default receive timeout;
-`ExCpn.Instance` has one `max_retries` per instance. PR-03 and NFR-02 want a
-declared timeout and retry budget on every step. A step is one HTTP call to
-the thing, so its timeout and retry budget are properties of the binding,
-not of the net. Verdict: **rewrite**, now: two columns on `Binding`, passed
-to Req as `receive_timeout` and `retry`. No `cpn-spec 1.1` dependency. D1
-is only needed for net-level time (corroboration expiry).
+`Action` passes `retry: false` and inherits Req's default receive timeout.
+PR-03 and NFR-02 want a declared timeout on every step. A step is one HTTP call to the thing, so its
+timeout is a property of the binding, not of the net; there is no retry in
+the net by design (a failed call fails the job, and the caller decides).
+Verdict: **rewrite**, now: a `receive_timeout` column on `Binding`. No
+`cpn-spec 1.1` dependency. D1 is only needed for net-level time
+(corroboration expiry).
 
 ### Credential in the row, not the broker
 
@@ -168,11 +190,11 @@ the spec stores a secret name, `Action.auth/1` resolves it per call.
 
 ### Journal is in-memory telemetry
 
-`Instances.start/1` wires the `ExCpn.Instance` journal to
-`Telemetry.journal/2` and a PubSub broadcast for the admin page. Nothing is
-written to SQLite, nothing is hash-chained, and the `{:fired, transition,
-binding, marking}` event carries no request or response body, so even a
-persisted copy would not satisfy PR-08. Under this lens the journal is the
+`Jobs.run/1` wires the `ExCpn.Instance` journal to `Telemetry.journal/2`;
+the job row keeps only the outcome. Nothing per transition is written to
+SQLite, nothing is hash-chained, and the `{:fired, transition, binding,
+marking}` event carries no request or response body, so even a persisted
+copy would not satisfy PR-08. Under this lens the journal is the
 only record of what a request did, so it carries more weight, not less.
 Verdict: **rewrite**. `Action` must emit request and response events itself,
 since ex_cpn does not see HTTP, and each entry must carry the detection id

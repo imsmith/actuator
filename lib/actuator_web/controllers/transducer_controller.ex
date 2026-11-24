@@ -1,23 +1,39 @@
 defmodule ActuatorWeb.TransducerController do
-  @moduledoc "Listener: turns a request into a token on a transducer's entry place."
+  @moduledoc """
+  Listener. A request becomes a queued job; the reply is `202` with the job id
+  and where to poll it. The job's final `code` and `result` are the response
+  the transducer produced.
+  """
   use ActuatorWeb, :controller
 
-  alias Actuator.Transducers.{Instances, Telemetry}
+  alias Actuator.{Jobs, Transducers}
+  alias Actuator.Jobs.Job
+  alias Actuator.Transducers.Telemetry
 
-  @doc "POST /t/:name — the JSON body becomes the token. 202 on acceptance, 404 if not running."
+  @doc "POST /t/:name — the JSON body becomes the job's token. 202 queued, 404 if not enabled."
   def actuate(conn, %{"name" => name} = params) do
-    case Instances.lookup_meta(name) do
-      {pid, %{entry_place: place}} ->
-        :ok = ExCpn.Instance.put_token(pid, place, Map.delete(params, "name"))
+    case Transducers.get_enabled(name) do
+      %{entry_place: place} = t ->
+        job = Jobs.enqueue(t, Map.delete(params, "name"))
         Telemetry.listener(:accepted, %{transducer: name, place: place})
+        href = ~p"/t/#{name}/jobs/#{job.id}"
 
         conn
         |> put_status(:accepted)
-        |> json(%{status: "accepted", transducer: name, place: place})
+        |> put_resp_header("location", href)
+        |> json(%{status: "queued", job: job.id, transducer: name, place: place, href: href})
 
       nil ->
-        Telemetry.listener(:rejected, %{transducer: name, reason: :not_running})
-        conn |> put_status(:not_found) |> json(%{error: "no running transducer named #{name}"})
+        Telemetry.listener(:rejected, %{transducer: name, reason: :not_enabled})
+        conn |> put_status(:not_found) |> json(%{error: "no enabled transducer named #{name}"})
+    end
+  end
+
+  @doc "GET /t/:name/jobs/:id — the job's status, code, and result."
+  def job(conn, %{"name" => name, "id" => id}) do
+    case Jobs.get(name, id) do
+      %Job{} = job -> json(conn, Job.view(job))
+      nil -> conn |> put_status(:not_found) |> json(%{error: "no job #{id} for #{name}"})
     end
   end
 end

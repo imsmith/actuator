@@ -1,12 +1,11 @@
 defmodule ActuatorWeb.TransducerLive.Show do
   @moduledoc """
-  Admin view of one transducer: live marking, journal events over PubSub, token
-  injection, transition bindings, and the source.
+  Admin view of one transducer: its jobs (live over PubSub), a form to queue
+  one, transition bindings, and the source.
   """
   use ActuatorWeb, :live_view
 
-  alias Actuator.{ApiSpecs, Transducers}
-  alias Actuator.Transducers.Instances
+  alias Actuator.{ApiSpecs, Jobs, Transducers}
 
   @impl true
   def render(assigns) do
@@ -38,63 +37,49 @@ defmodule ActuatorWeb.TransducerLive.Show do
         <.net
           id="net-diagram"
           net={@net}
-          marking={(@status && @status.marking) || %{}}
-          enabled={enabled_names(@net, @status)}
           bindings={Map.new(@bindings, fn {t, b} -> {t, "#{b.api_spec.name}:#{b.operation_id}"} end)}
         />
-        <p class="ds-label mt-2">
-          count = tokens held · accent fill = enabled · ⇄ bound to an operation
-        </p>
+        <p class="ds-label mt-2">⇄ bound to an operation</p>
       </.card>
 
-      <div class="mb-4 grid gap-4 lg:grid-cols-2">
-        <.card id="marking" title="Marking" density={:compact} flush>
-          <:actions><.state_tag state={@status && @status.state} /></:actions>
-          <table :if={@status} class="ds-table ds-table--dense">
-            <thead>
-              <tr>
-                <th scope="col" class="ds-table__th">Place</th>
-                <th scope="col" class="ds-table__th">Tokens</th>
-              </tr>
-            </thead>
-            <tbody>
-              <tr
-                :for={{place, tokens} <- Enum.sort(@status.marking)}
-                id={"place-#{place}"}
-                class="ds-table__row"
-              >
-                <td class="ds-table__td" style="white-space:nowrap">
-                  {place} <span class="ds-data" style="color:var(--accent)">{length(tokens)}</span>
-                </td>
-                <td class="ds-table__td" style="word-break:break-all">
-                  <span :if={tokens == []} style="color:var(--muted)">—</span>
-                  <div :for={token <- tokens}>{Jason.encode!(token)}</div>
-                </td>
-              </tr>
-            </tbody>
-          </table>
-          <.state_panel :if={!@status} title="Not running.">
-            Enable the transducer to start it.
-            <:action>
-              <.button navigate={~p"/admin/transducers/#{@transducer}/edit?return_to=show"}>Edit</.button>
-            </:action>
-          </.state_panel>
-        </.card>
+      <.card id="jobs" title="Jobs" density={:compact} flush class="mb-4">
+        <:actions>
+          <.state_tag state={if @transducer.enabled, do: :enabled, else: :disabled} />
+        </:actions>
+        <table :if={@jobs != []} class="ds-table ds-table--dense">
+          <thead>
+            <tr>
+              <th scope="col" class="ds-table__th">Job</th>
+              <th scope="col" class="ds-table__th">Status</th>
+              <th scope="col" class="ds-table__th">Code</th>
+              <th scope="col" class="ds-table__th">Token</th>
+              <th scope="col" class="ds-table__th">Result</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr :for={job <- @jobs} id={"job-#{job.id}"} class="ds-table__row">
+              <td class="ds-table__td ds-data">{job.id}</td>
+              <td class="ds-table__td"><.state_tag state={job.status} /></td>
+              <td class="ds-table__td ds-data">{job.code}</td>
+              <td class="ds-table__td" style="word-break:break-all">{Jason.encode!(job.token)}</td>
+              <td class="ds-table__td" style="word-break:break-all">
+                <span :if={is_nil(job.result)} style="color:var(--muted)">—</span>
+                <span :if={job.result}>{Jason.encode!(job.result)}</span>
+              </td>
+            </tr>
+          </tbody>
+        </table>
+        <.state_panel :if={@jobs == []} title="No jobs yet.">
+          Every POST to the listener appears here as it is queued, run, and finished.
+        </.state_panel>
+      </.card>
 
-        <.card id="events" title="Events" density={:compact} flush>
-          <.log_view :if={@events != []} id="event-log" lines={@events} height="16rem" />
-          <.state_panel :if={@events == []} title="No events yet.">
-            Fired and failed transitions appear here as they happen.
-          </.state_panel>
-        </.card>
-      </div>
-
-      <.card :if={@status} id="inject" title="Inject a token" density={:compact} class="mb-4">
+      <.card :if={@transducer.enabled} id="inject" title="Queue a job" density={:compact} class="mb-4">
         <.form for={@inject} id="inject-form" phx-submit="inject" class="flex items-end gap-2">
           <div class="grow">
             <.input field={@inject[:json]} type="text" placeholder={~s({"device": "lamp-1"})} />
           </div>
-          <.button type="submit" variant={:primary} icon="m-send">Put on {@transducer.entry_place}</.button>
+          <.button type="submit" variant={:primary} icon="m-send">Queue on {@transducer.entry_place}</.button>
         </.form>
       </.card>
 
@@ -149,28 +134,21 @@ defmodule ActuatorWeb.TransducerLive.Show do
     transducer = Transducers.get_transducer!(id)
 
     if connected?(socket),
-      do: Phoenix.PubSub.subscribe(Actuator.PubSub, Instances.topic(transducer.name))
+      do: Phoenix.PubSub.subscribe(Actuator.PubSub, Jobs.topic(transducer.name))
 
     {:ok,
      socket
      |> assign(:page_title, transducer.name)
      |> assign(:transducer, transducer)
-     |> assign(:status, Instances.status(transducer.name))
+     |> assign(:jobs, Jobs.recent(transducer))
      |> assign(:inject, to_form(%{"json" => ""}, as: :inject))
      |> assign(:net, Transducers.Transducer.net(transducer))
      |> assign(:transitions, Transducers.Transducer.net(transducer).transitions)
-     |> assign_bindings(transducer)
-     |> assign(:events, [])}
+     |> assign_bindings(transducer)}
   end
 
   defp entry_type(net, place) do
     Enum.find_value(net.places, "untyped", fn p -> p.name == place && p.type end)
-  end
-
-  defp enabled_names(_net, nil), do: []
-
-  defp enabled_names(net, %{marking: marking}) do
-    for {t, _} <- ExCpn.Marking.enabled(net, marking), do: t.name
   end
 
   defp assign_bindings(socket, transducer) do
@@ -198,7 +176,6 @@ defmodule ActuatorWeb.TransducerLive.Show do
             {:noreply,
              socket
              |> assign_bindings(transducer)
-             |> assign(:status, Instances.status(transducer.name))
              |> put_flash(:info, "Bound #{transition}.")}
 
           {:error, %Ecto.Changeset{} = cs} ->
@@ -218,49 +195,28 @@ defmodule ActuatorWeb.TransducerLive.Show do
     {:noreply,
      socket
      |> assign_bindings(transducer)
-     |> assign(:status, Instances.status(transducer.name))
      |> put_flash(:info, "Unbound #{binding.transition}.")}
   end
 
   def handle_event("inject", %{"inject" => %{"json" => json}}, socket) do
-    name = socket.assigns.transducer.name
+    transducer = socket.assigns.transducer
 
-    with {:ok, token} when is_map(token) <- Jason.decode(json),
-         pid when is_pid(pid) <- Instances.lookup(name) do
-      :ok = ExCpn.Instance.put_token(pid, socket.assigns.transducer.entry_place, token)
+    case Jason.decode(json) do
+      {:ok, token} when is_map(token) ->
+        job = Jobs.enqueue(transducer, token)
 
-      {:noreply,
-       socket
-       |> assign(:status, Instances.status(name))
-       |> put_flash(:info, "Put on #{socket.assigns.transducer.entry_place}.")}
-    else
-      nil -> {:noreply, put_flash(socket, :error, "Transducer is not running")}
-      _ -> {:noreply, put_flash(socket, :error, "Token must be a JSON object.")}
+        {:noreply,
+         socket
+         |> assign(:jobs, Jobs.recent(transducer))
+         |> put_flash(:info, "Queued job #{job.id}.")}
+
+      _ ->
+        {:noreply, put_flash(socket, :error, "Token must be a JSON object.")}
     end
   end
 
   @impl true
-  def handle_info({:transducer, name, event}, socket) do
-    {:noreply,
-     socket
-     |> assign(:status, Instances.status(name))
-     |> update(:events, &Enum.take([describe(event) | &1], 50))}
-  end
-
-  # ponytail: events are kept in the LiveView, newest first, 50 deep; the
-  # journal store replaces this when it exists.
-  defp describe({:fired, t, binding, _marking}),
-    do: line(:low, "fired #{t} #{Jason.encode!(binding)}")
-
-  defp describe({:failed, t, reason, n}),
-    do: line(:critical, "failed #{t} (#{n}) #{inspect(reason)}")
-
-  defp line(severity, msg) do
-    %{
-      id: System.unique_integer([:positive]),
-      ts: Time.utc_now() |> Time.truncate(:second) |> Time.to_string(),
-      severity: severity,
-      msg: msg
-    }
+  def handle_info({:job, _name, _job}, socket) do
+    {:noreply, assign(socket, :jobs, Jobs.recent(socket.assigns.transducer))}
   end
 end

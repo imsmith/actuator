@@ -9,7 +9,9 @@ import Config
 
 config :actuator,
   ecto_repos: [Actuator.Repo],
-  generators: [timestamp_type: :utc_datetime]
+  generators: [timestamp_type: :utc_datetime],
+  # Queue workers running transducer jobs.
+  workers: 4
 
 # Configure the endpoint
 config :actuator, ActuatorWeb.Endpoint,

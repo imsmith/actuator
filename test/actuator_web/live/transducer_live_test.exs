@@ -5,7 +5,7 @@ defmodule ActuatorWeb.TransducerLiveTest do
   import Actuator.ApiSpecsFixtures
   import Actuator.TransducersFixtures
 
-  alias Actuator.Transducers.Instances
+  alias Actuator.{Jobs, Transducers}
 
   @create_attrs %{enabled: true, name: "new-one", source: valid_source(), entry_place: "inbox"}
   @update_attrs %{enabled: false, entry_place: "done"}
@@ -13,8 +13,6 @@ defmodule ActuatorWeb.TransducerLiveTest do
 
   setup %{conn: conn} do
     transducer = transducer_fixture()
-    on_exit(fn -> Instances.stop(transducer.name) end)
-    on_exit(fn -> Instances.stop("new-one") end)
     auth = "Basic " <> Base.encode64("admin:dev-token")
     %{conn: put_req_header(conn, "authorization", auth), transducer: transducer}
   end
@@ -28,10 +26,10 @@ defmodule ActuatorWeb.TransducerLiveTest do
     test "lists transducers with status", %{conn: conn, transducer: transducer} do
       {:ok, view, _html} = live(conn, ~p"/admin/transducers")
       assert has_element?(view, "#transducers-#{transducer.id}", transducer.name)
-      assert has_element?(view, "#transducers-#{transducer.id} [data-role=status]", "quiescent")
+      assert has_element?(view, "#transducers-#{transducer.id} [data-role=status]", "enabled")
     end
 
-    test "saves a new transducer and starts it", %{conn: conn} do
+    test "saves a new transducer", %{conn: conn} do
       {:ok, index_live, _html} = live(conn, ~p"/admin/transducers")
 
       {:ok, form_live, _} =
@@ -51,7 +49,7 @@ defmodule ActuatorWeb.TransducerLiveTest do
         |> follow_redirect(conn)
 
       assert html =~ "Created new-one."
-      assert Instances.lookup("new-one")
+      assert Transducers.get_enabled("new-one")
     end
 
     test "uploading a file fills source and name", %{conn: conn} do
@@ -81,7 +79,7 @@ defmodule ActuatorWeb.TransducerLiveTest do
         |> follow_redirect(conn)
 
       assert html =~ "Saved #{transducer.name}."
-      assert Instances.lookup(transducer.name) == nil
+      assert Transducers.get_enabled(transducer.name) == nil
 
       {:ok, index_live, _html} = live(conn, ~p"/admin/transducers")
       index_live |> element("#transducers-#{transducer.id} button", "Delete") |> render_click()
@@ -93,18 +91,24 @@ defmodule ActuatorWeb.TransducerLiveTest do
   end
 
   describe "Show" do
-    test "shows the live marking and reacts to tokens", %{conn: conn, transducer: transducer} do
+    test "queues a job from the form and follows it to its outcome", %{
+      conn: conn,
+      transducer: transducer
+    } do
       {:ok, view, _html} = live(conn, ~p"/admin/transducers/#{transducer}")
-      assert has_element?(view, "#place-inbox")
       assert has_element?(view, "svg#net-diagram #net-diagram-place-inbox")
       assert has_element?(view, "svg#net-diagram #net-diagram-transition-handle")
-      assert has_element?(view, "#marking [data-role=status]", "quiescent")
+      assert has_element?(view, "#jobs [data-role=status]", "enabled")
+      assert render(view) =~ "No jobs yet."
 
       view |> form("#inject-form", inject: %{json: ~s({"device":"lamp-1"})}) |> render_submit()
-      ExCpn.Instance.await_quiescent(Instances.via(transducer.name))
-      # the journal event arrives over PubSub; render after it is processed
-      assert render(view) =~ "fired handle"
-      assert has_element?(view, "#place-done", "lamp-1")
+      [job] = Jobs.recent(transducer)
+      assert has_element?(view, "#job-#{job.id} [data-role=status]", "queued")
+
+      :ok = Jobs.work()
+      # the status change arrives over PubSub; render after it is processed
+      assert render(view) =~ "succeeded"
+      assert has_element?(view, "#job-#{job.id}", "lamp-1")
     end
 
     test "binds and unbinds a transition", %{conn: conn, transducer: transducer} do

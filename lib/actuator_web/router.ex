@@ -2,7 +2,8 @@ defmodule ActuatorWeb.Router do
   @moduledoc """
   Routes.
 
-    * `/t/:name` (POST) and `/t/openapi.json` (GET): the listener API, bearer token
+    * `/t/:name` (POST), `/t/:name/jobs/:id` (GET) and `/t/openapi.json` (GET): the
+      listener API, bearer token
     * `/admin/*`: the admin UI, HTTP basic auth with user `admin` and the same token
     * `/dev/dashboard`: LiveDashboard in dev
   """
@@ -64,6 +65,7 @@ defmodule ActuatorWeb.Router do
 
     get "/openapi.json", ListenerSpecController, :show
     post "/:name", TransducerController, :actuate
+    get "/:name/jobs/:id", TransducerController, :job
   end
 
   scope "/", ActuatorWeb do

@@ -31,11 +31,11 @@ defmodule ActuatorWeb.ListenerDocLive do
       <.card :for={t <- @transducers} id={"doc-#{t.name}"} density={:compact} class="mb-4">
         <div class="mb-2 flex items-center gap-4">
           <h2 style="font-size:var(--text-body)">POST /t/{t.name}</h2>
-          <.state_tag state={t.state} />
+          <.state_tag state={:enabled} />
         </div>
         <.key_value density={:dense} class="mb-2">
           <:item key="Body">one token on {t.entry_place}</:item>
-          <:item key="Reply">202 · the place name</:item>
+          <:item key="Reply">202 · job id and href to poll</:item>
         </.key_value>
         <.code_block id={"curl-#{t.name}"} title="curl" code={ListenerSpec.curl(t, @base_url)} />
       </.card>
@@ -45,10 +45,7 @@ defmodule ActuatorWeb.ListenerDocLive do
 
   @impl true
   def mount(_params, _session, socket) do
-    transducers =
-      Enum.map(Transducers.list_enabled(), fn t ->
-        Map.put(t, :state, with(%{state: s} <- Transducers.Instances.status(t.name), do: s))
-      end)
+    transducers = Transducers.list_enabled()
 
     {:ok,
      socket

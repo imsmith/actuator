@@ -1,12 +1,14 @@
 defmodule Actuator.Transducers.ListenerSpec do
   @moduledoc """
-  The listener side of Actuator as an OpenAPI 3 document: one `POST /t/{name}`
-  path per enabled transducer, so callers can see how to structure requests.
+  The listener side of Actuator as an OpenAPI 3 document: per enabled
+  transducer, `POST /t/{name}` queues a job and `GET /t/{name}/jobs/{id}`
+  reports it, so callers can see how to structure requests.
 
   The request body schema is a free-form object titled with the entry place's
   YANG type. Enforcing that type is tracked in ISSUES.md.
   """
 
+  alias Actuator.Jobs.Job
   alias Actuator.Transducers.Transducer
 
   @doc """
@@ -15,7 +17,7 @@ defmodule Actuator.Transducers.ListenerSpec do
       iex> source = "cpn-spec 1.0\\nplace inbox -type home:request\\n"
       iex> doc = ListenerSpec.document([%Transducer{name: "lights", source: source, entry_place: "inbox"}], "https://a.example")
       iex> Map.keys(doc["paths"])
-      ["/t/lights"]
+      ["/t/lights", "/t/lights/jobs/{id}"]
       iex> get_in(doc, ["paths", "/t/lights", "post", "requestBody", "content", "application/json", "schema", "title"])
       "home:request"
   """
@@ -27,7 +29,7 @@ defmodule Actuator.Transducers.ListenerSpec do
         "title" => "Actuator listeners",
         "version" => "1",
         "description" =>
-          "Each path is a transducer. The JSON body becomes a token on its entry place."
+          "Each transducer is one POST. The JSON body becomes a queued job; poll the job for the outcome."
       },
       "servers" => [%{"url" => base_url}],
       "security" => [%{"bearer" => []}],
@@ -35,14 +37,21 @@ defmodule Actuator.Transducers.ListenerSpec do
         "securitySchemes" => %{"bearer" => %{"type" => "http", "scheme" => "bearer"}},
         "responses" => %{
           "Accepted" => %{
-            "description" => "Token placed on the entry place",
+            "description" => "Job queued; poll `href` for the outcome",
             "content" => %{"application/json" => %{"schema" => accepted_schema()}}
           },
+          "Job" => %{
+            "description" => "The job's status and, once finished, its code and result",
+            "content" => %{"application/json" => %{"schema" => job_schema()}}
+          },
           "Unauthorized" => %{"description" => "Missing or wrong bearer token"},
-          "NotFound" => %{"description" => "No running transducer under that name"}
+          "NotFound" => %{
+            "description" => "No enabled transducer under that name, or no such job"
+          }
         }
       },
-      "paths" => Map.new(transducers, &{"/t/#{&1.name}", path_item(&1)})
+      "paths" =>
+        Map.new(Enum.flat_map(transducers, &[{"/t/#{&1.name}", path_item(&1)}, job_path(&1)]))
     }
   end
 
@@ -64,9 +73,9 @@ defmodule Actuator.Transducers.ListenerSpec do
     %{
       "post" => %{
         "operationId" => "actuate-#{t.name}",
-        "summary" => "Put a token on #{t.entry_place}",
+        "summary" => "Queue a job with the body as the token on #{t.entry_place}",
         "description" =>
-          "Body is placed as one token on `#{t.entry_place}` (type `#{place.type}`).",
+          "Body becomes one job; when it runs, the body is the token on `#{t.entry_place}` (type `#{place.type}`).",
         "requestBody" => %{
           "required" => true,
           "content" => %{
@@ -90,14 +99,62 @@ defmodule Actuator.Transducers.ListenerSpec do
     }
   end
 
+  defp job_path(%Transducer{name: name}) do
+    {"/t/#{name}/jobs/{id}",
+     %{
+       "get" => %{
+         "operationId" => "job-#{name}",
+         "summary" => "Status and outcome of one job",
+         "parameters" => [
+           %{
+             "name" => "id",
+             "in" => "path",
+             "required" => true,
+             "schema" => %{"type" => "integer"}
+           }
+         ],
+         "responses" => %{
+           "200" => %{"$ref" => "#/components/responses/Job"},
+           "401" => %{"$ref" => "#/components/responses/Unauthorized"},
+           "404" => %{"$ref" => "#/components/responses/NotFound"}
+         }
+       }
+     }}
+  end
+
   defp accepted_schema do
     %{
       "type" => "object",
-      "required" => ["status", "transducer", "place"],
+      "required" => ["status", "job", "transducer", "place", "href"],
       "properties" => %{
-        "status" => %{"type" => "string", "enum" => ["accepted"]},
+        "status" => %{"type" => "string", "enum" => ["queued"]},
+        "job" => %{"type" => "integer"},
         "transducer" => %{"type" => "string"},
-        "place" => %{"type" => "string"}
+        "place" => %{"type" => "string"},
+        "href" => %{"type" => "string"}
+      }
+    }
+  end
+
+  defp job_schema do
+    %{
+      "type" => "object",
+      "required" => ["id", "transducer", "status", "token"],
+      "properties" => %{
+        "id" => %{"type" => "integer"},
+        "transducer" => %{"type" => "string"},
+        "status" => %{"type" => "string", "enum" => Job.statuses()},
+        "code" => %{
+          "type" => "integer",
+          "nullable" => true,
+          "description" =>
+            "HTTP status of the outcome: 200 on success, the downstream status when it refused, 504 downstream timeout, 502 other transport failure"
+        },
+        "token" => %{"type" => "object"},
+        "result" => %{"type" => "object", "nullable" => true},
+        "queued_at" => %{"type" => "string", "format" => "date-time"},
+        "started_at" => %{"type" => "string", "format" => "date-time", "nullable" => true},
+        "finished_at" => %{"type" => "string", "format" => "date-time", "nullable" => true}
       }
     }
   end
