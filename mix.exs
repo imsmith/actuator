@@ -86,11 +86,11 @@ defmodule Actuator.MixProject do
           Actuator.Transducers,
           Actuator.Transducers.Transducer,
           Actuator.Transducers.Binding,
-          Actuator.Transducers.Instances,
           Actuator.Transducers.Action,
           Actuator.Transducers.ListenerSpec,
           Actuator.Transducers.Telemetry
         ],
+        Jobs: [Actuator.Jobs, Actuator.Jobs.Job, Actuator.Jobs.Worker, Actuator.Jobs.Pool],
         "API specs": [Actuator.ApiSpecs, Actuator.ApiSpecs.ApiSpec],
         "Web: listener": [
           ActuatorWeb.TransducerController,
