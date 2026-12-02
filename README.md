@@ -118,6 +118,21 @@ curl -X POST http://localhost:$PORT/t/lights \
 The `id` fills the `{id}` path parameter, `state` goes in the JSON body, and
 the lamp's response lands on `done` with the token.
 
+## Model: preparing an order to ship
+
+[The shipping net](demo/shipping.cpn.tcl) models two independent pieces of
+work. Address approval and a stock reservation can arrive in either order.
+The net allows label creation once it has both receipts for the order.
+
+An address refusal or a deadline closes that path. If a stock request is
+still outstanding, the net waits for its result. It asks for a release if
+stock was reserved and reaches `corrected` only when the release is confirmed
+or there was no reservation to release.
+
+Run `mix test test/actuator/transducers/shipping_net_test.exs` to try those
+cases. The tests supply service replies and the deadline as tokens. The
+model ends at readiness to create a label and makes no HTTP calls.
+
 ## Configuration
 
 | Setting | Dev and test | Prod |

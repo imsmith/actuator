@@ -1,40 +1,33 @@
 # Writing transducers
 
-A transducer turns one HTTP request into one call on some other API, with a
-Coloured Petri Net deciding how. This guide is for the person writing that
-net. It assumes you have Actuator running and can reach `/admin`, and it
-assumes nothing about Petri nets.
+A transducer runs a workflow when Actuator receives an HTTP request. The
+workflow can route the request, call one or more APIs, or finish without
+making a call. This guide assumes Actuator is running and you can open
+`/admin`.
 
-## What a transducer is
+## What happens to a request
 
-Every `POST /t/<name>` becomes a job. A worker picks the job up, starts a
-fresh copy of your net, puts the request body on the net's *entry place* as
-a single token, and lets the net run. Transitions fire while they can. A
-transition you have *bound* to an API operation makes that call when it
-fires. When nothing can fire any more, the job has succeeded and its result
-is the final marking. If a bound call fails, the job fails with that call's
-status. Then the net is thrown away.
+`POST /t/<name>` queues a job and returns `202` with a link to check its
+result. A worker starts a fresh copy of your workflow for that job. It
+puts the request data in the place you chose for incoming requests, then
+runs steps until none can run or an API call fails.
 
-Three consequences shape everything below:
+The file format calls the workflow a *net*, a step a *transition*, and
+each item of data a *token*. When a step runs, it *fires*. It takes tokens
+from its input places and puts tokens in its output places. The final
+*marking* is the list of tokens left in each place.
 
-- **One token per job.** Your net never sees two requests at once. There is
-  no queue inside the net; the queue is outside it, in the jobs table.
-- **The net must end.** A job finishes when no transition is enabled. A net
-  that can always fire something never finishes, and holds a worker forever.
-- **The net does not retry.** A failed call is a failed job, reported to the
-  caller as that call's status. Deciding whether to try again is the
-  caller's business, not the net's.
+Jobs do not share tokens. One job can still make several calls, and a
+later failure leaves earlier calls' effects in place. A failed call ends
+the job without a retry. Recovery can requeue an interrupted job, so a
+call may be repeated after a worker failure.
 
-## The notation
+## Your first net
 
-Nets are written in `cpn-spec 1.0`, a small Tcl-flavoured format that
-ex_cpn parses. Tcl's rules for words apply: whitespace separates words,
-`{braces}` and `"quotes"` group words that contain whitespace, `#` starts a
-comment, and a newline or `;` ends a statement. Nothing is substituted; a
-`$` is just a character the parser later interprets inside arcs and guards.
-
-The smallest useful net is one place in, one place out, one transition
-between them:
+Write the file in `cpn-spec 1.0`. Spaces separate words. Braces and quotes
+keep text together. A newline or semicolon separates statements. Use
+`#` at the start of a statement for a comment. Actuator reads the file
+as data. It does not run it as a Tcl script.
 
 ```tcl
 cpn-spec 1.0
@@ -46,9 +39,10 @@ transition handle {
 }
 ```
 
-Read it as: a request arrives on `inbox`; `handle` consumes it, calling it
-`r`; `handle` produces `r` unchanged on `done`. Bind `handle` to an API
-operation and this is a complete transducer.
+`handle` takes one token from `inbox` and calls it `r`. The `out` line puts
+that same token on `done`. As written, this workflow makes no API calls.
+To make a call, save the transducer and use its admin page to bind
+`handle` to an operation.
 
 ### Places
 
@@ -56,20 +50,21 @@ operation and this is a complete transducer.
 place <name> -type <prefix>:<node>
 ```
 
-A place holds tokens. The type names a YANG node. If the net has no
-`yang import`, the type is not checked and serves as documentation; write
-whatever reads well, such as `home:request`. If the net does import a
-module, every type must resolve to a top-level node, typedef, or grouping
-of a stored module, and the form will tell you when one does not.
+A place holds tokens. Give each place a type name. Without any
+`yang import` lines, a name like `home:request` documents what you intend
+to put there. With imports, each type must name a top-level node, typedef,
+or grouping in a stored YANG module. The form checks those names. The
+listener currently accepts request data without checking it against the
+YANG type.
 
 ### Tokens
 
-A token is a map with string keys. The request body is the first token:
-`{"device": "lamp-1", "state": "on"}` arrives as exactly that map. Guards
-read its fields with `$var(field)`.
+A token holds named fields. A request such as
+`{"device": "lamp-1", "state": "on"}` supplies those two fields. If the
+step calls the token `r`, a condition can read its state with `$r(state)`.
 
-`init` seeds a place before the request arrives. Its value is a Tcl dict,
-so every value is a string:
+`init` puts one token in a place at the start of each job. Write it as
+key-value pairs. Here `limit` starts as the string `"3"`.
 
 ```tcl
 cpn-spec 1.0
@@ -83,39 +78,45 @@ transition handle {
 }
 ```
 
-Here `handle` needs a token on both `inbox` and `config`, so it fires once
-per request and consumes the config token doing so. That is the whole
-point: a join across places is how a net says "this needs two things".
+Here `handle` needs a token from both `inbox` and `config`. Running it
+uses up both tokens and puts the request on `done`. The next job starts
+with a fresh config token.
 
-### Transitions
+### When a step runs
 
-A transition has up to five parts, in any order:
+Put each input on the same `in` line, and each output on the same `out`
+line. Use a different variable name for each input.
 
-| Part | Form | Meaning |
+| Keyword | What to write | What it does |
 | --- | --- | --- |
-| `in` | `{place var} ...` | Consume one token from each place, binding it to `var` |
-| `out` | `{place $var}` or `{place {k v ...}}` | Produce the bound token, or a literal dict, on each place |
-| `guard` | `{local <expr>}` | Fire only when the expression is true for the binding |
-| `priority` | integer | Higher fires first when several are enabled; default 0 |
-| `label` | string | Shown in the admin UI; no other effect |
+| `in` | `{place var} ...` | Takes one token from each listed place and gives it a name |
+| `out` | `{place $var}` or `{place {k v ...}}` | Copies an input token or writes a token with fixed field values |
+| `guard` | `{local {expression}}` | Requires the expression to be true before the step can run |
+| `priority` | Integer | Runs higher-priority steps first. The default is 0 |
+| `label` | Text | Gives the step a description in the admin UI |
 
-A transition is *enabled* when every `in` place has a token and the guard
-holds for some choice of those tokens. Firing removes the chosen tokens and
-adds the `out` tokens. With one request token and no `init`, this means
-each transition along the request's path fires exactly once.
+A step can run when it has all its inputs and its condition is true.
+Several steps can compete for the same token. One step can also put
+copies on several output places, allowing more steps to run.
 
-Do not write a transition with `out` but no `in`. It is always enabled, so
-the job never ends. The validator allows it because other hosts of ex_cpn
-use it; a transducer cannot.
+Start with a path that leads from the entry place to an output no step
+reads. An unconditional step with no inputs can run forever. A step that
+puts the same token back on its own input can also run forever. If you
+need a loop, identify what changes on every pass and what eventually
+stops it. The worker waits for the job to finish.
 
-### Guards
+### Adding a condition
 
-A `local` guard is a Tcl `expr` subset evaluated inside the library, over
-the variables the transition bound. It supports `$var`, `$var(field)`,
-numbers, `"strings"`, parentheses, `!` and unary `-`, `* / %`, `+ -`,
-`< > <= >=`, `== != eq ne`, `&&`, `||`. Use `eq` and `ne` for strings. A
-field the token does not have is `nil`, and no comparison with `nil` is
-true, so a guard on a missing field is simply false.
+A `guard` is a condition on whether a step can run. Actuator evaluates
+`local` guards using a subset of Tcl expressions. Use `$r(kind)` to read
+a field and `eq` or `ne` to compare strings. The evaluator also supports
+numbers, double-quoted strings, parentheses, `!`, unary `-`, `* / %`,
+`+ -`, `< > <= >=`, `== !=`, `&&`, and `||`.
+
+Missing fields and JSON `null` behave the same here. For example,
+`$r(kind) eq "light"` is false and `$r(kind) ne "light"` is true for both.
+Use scalar values in string comparisons. Comparing an object directly
+can raise an error.
 
 ```tcl
 cpn-spec 1.0
@@ -134,61 +135,60 @@ transition route-other {
 }
 ```
 
-Two transitions share an input place and partition it with complementary
-guards. That is routing. Note that a request without `kind` matches
-neither guard and stays on `inbox`; the job then ends with the token where
-it started, which is a success with nothing done. If that is wrong for your
-case, add a third transition with no guard and a lower priority to catch
-the rest.
+Both steps read from `inbox`. A request with `"kind": "light"` goes to
+`lights`. A different string, a missing field, or `null` goes to `other`.
+If those cases must go to different places, write and test a separate
+condition for each case you care about.
 
-The other three guard targets, `shell`, `http`, and `retry`, exist for
-hosts that evaluate them. Actuator does not, so a transition carrying one
-never fires. Leave them out of a transducer.
+Use `local` in Actuator. The format also accepts `shell`, `http`, and
+`retry` guards, which Actuator does not evaluate.
 
-### Priority and fairness
+### Choosing between steps
 
-When more than one transition is enabled, the highest `priority` fires.
-Within a priority, source order decides, rotated so that the transition
-after the one that just fired goes next. With one token per job this rarely
-matters, but it is what makes a catch-all with `priority -1` lose to the
-guarded routes above it.
+If several steps can run, the highest priority wins. For tied
+priorities, the engine starts with file order and rotates that order
+after each firing. Give an unconditional fallback a lower priority
+than the steps it should follow. For example, use `priority -1` when the
+other steps use the default of 0.
 
 ## Binding a transition to an API
 
-Writing the net is half the job. On the transducer's admin page, each
-transition can be bound to one operation of a stored OpenAPI spec. When a
-bound transition fires, the token bound by its first `in` arc is the
-request:
+On the transducer page, choose an operation from a saved OpenAPI document.
+The operation uses the token from the **first** input on the step's `in`
+line. If the step also reads a config token, put the request input first.
 
-- `{param}` segments in the operation's path are filled from token keys of
-  the same name, and those keys are removed from the token.
-- The remaining keys go in the query string for GET, DELETE, HEAD and
-  OPTIONS, and in the JSON body otherwise.
-- The spec's auth header, if any, is sent as `Authorization`.
+- Keys named in the operation's path, such as `id` in `/devices/{id}/state`,
+  fill those parts of the URL.
+- The remaining keys go in the query string for GET, DELETE, HEAD, and
+  OPTIONS. Other methods send them as JSON.
+- If the API spec has an authorization header, Actuator sends it with
+  the call.
 
-On a 2xx response the token, merged with `"status"` and `"response"` (the
-decoded body), lands on every `out` place. The net continues from there. On
-anything else the job fails: a downstream 4xx or 5xx becomes the job's
-code, a timeout is 504, any other transport failure is 502. Nothing after
-the failed transition fires.
+On a successful call, Actuator keeps the original token fields, including
+the path keys, and sets `status` and `response` from the reply. It puts a
+copy of that token on every listed output place. For a bound step,
+the output expressions do not change what gets copied.
 
-An unbound transition just moves tokens as its arcs say. Use unbound
-transitions for routing and reshaping, bound ones for the calls.
+A downstream HTTP error becomes the job's `code`. A timeout becomes
+`504` and other transport failures become `502`. The job stops at that
+step.
 
 ## The entry place
 
-The request lands on the transducer's entry place. When you create a
-transducer without naming one, Actuator picks the first place the net
-consumes but never produces and does not seed with `init`. In every example
-above that is `inbox`, including the one with a `config` place, because
-`config` is seeded. A net where every place is produced or seeded has no
-obvious entry, and the form asks you to name one.
+The entry place receives the request. If you leave the field blank,
+Actuator selects the first place in file order that a step reads, no step
+writes, and no `init` fills. In the config example it picks `inbox`
+because `config` already gets a token at startup. If there are several
+candidates or none, name the entry place explicitly.
 
 ## A worked example: the lamp
 
-The repository ships a pretend lamp server, `demo/lamp.tcl`, with an
-OpenAPI spec exposing `setState` as `PUT /devices/{id}/state`. A transducer
-that turns a request into a lamp change:
+Start the demo server with `tclsh demo/lamp.tcl`. In the admin UI, add
+an API spec named `lamp` using the document returned by
+`curl http://localhost:4100/openapi.json`. It exposes `setState` as
+`PUT /devices/{id}/state`.
+
+Use this source for the transducer.
 
 ```tcl
 cpn-spec 1.0
@@ -201,9 +201,10 @@ transition set-state {
 }
 ```
 
-Save this as `lights.cpn.tcl` and drop it on the new-transducer form. The
-name comes from the filename, the entry place is `inbox`, and it is created
-enabled. On its page, bind `set-state` to `lamp:setState`. Then:
+On the new-transducer form, enter `lights` as the name and paste the source.
+Leave the entry place blank to use `inbox`. Keep the transducer enabled
+and save it. On its page, bind `set-state` to `lamp:setState`. Set `PORT`
+to the port where you opened Actuator's admin UI, then send a request.
 
 ```sh
 curl -X POST http://localhost:$PORT/t/lights \
@@ -211,12 +212,12 @@ curl -X POST http://localhost:$PORT/t/lights \
   -d '{"id": "lamp-2", "state": "on"}'
 ```
 
-`id` fills `{id}` in the path, `state` goes in the body, the lamp replies
-200, and the job succeeds with a token on `done` carrying `status` and the
-lamp's `response`. Poll the `href` in the 202 reply to see it.
+`id` fills the path and `state` goes in the JSON body. Use the `href` in
+the `202` response to check the job. When it finishes, look for
+`status: "succeeded"`, `code: 200`, and one token under
+`result.marking.done` with the lamp's reply in `response`.
 
-To refuse anything but `on` and `off` before calling the lamp, guard the
-transition and let bad requests end on `inbox`:
+To call the lamp only for `on` and `off`, add a condition to the step.
 
 ```tcl
 cpn-spec 1.0
@@ -229,31 +230,39 @@ transition set-state {
 }
 ```
 
-A request with `"state": "dim"` matches no transition. The job succeeds
-with the token still on `inbox` and nothing called. If you would rather
-the caller learned about it, route such requests to a transition bound to
-an operation that will refuse them, and the refusal becomes the job's code.
+Send `"state": "dim"` to try the other path. The job still reports
+`succeeded` because the workflow stopped without an error. The token is
+still on `inbox`, `done` is empty, and the lamp received no call. If the
+caller needs an explicit refusal, give it a result it can check. For
+example, use a lower-priority step to put a fixed error token in an
+output place and have the caller check that place.
 
 ## Checking a net
 
-The form parses and validates on every keystroke and shows errors next to
-the source. The validator reports:
+The form checks for unknown places, duplicate place or transition names,
+and invalid guard syntax. It also checks that the entry place exists.
+Those checks cannot tell whether the workflow does what you meant. For
+example, the validator accepts `out {done $rr}` even if the input is
+named `r`. The misspelling produces an empty token.
 
-- an unknown place in an arc or an `init`
-- a duplicate place or transition name
-- a `local` guard that does not parse
-- a `retry` guard naming a transition that does not exist
-- as warnings, a place no transition touches and a transition with neither
-  `in` nor `out`
+Before binding to a live API, try the workflow against a test endpoint.
 
-It does not catch the two mistakes that matter most to a transducer: a
-transition with no `in`, which never lets the job end, and a net whose
-entry place is not where you think. Read the diagram on the transducer's
-page; the entry place should be the one with nothing flowing into it.
+- Send a valid request. Check where the tokens end up and which calls
+  were made, including how many times each call ran.
+- Send a request with a missing field and one with an unexpected value.
+  Confirm that each goes where you intended and makes only the calls
+  you intended.
+- Make the downstream API fail. Poll the job and check its reported
+  code. If the workflow makes several calls, check which earlier calls
+  already took effect.
+
+Check that each case finishes. A `202` tells you the request entered
+the queue. The job result tells you whether it finished and what it left
+behind.
 
 ## Reference
 
-Everything `cpn-spec 1.0` accepts, in one place:
+Common forms for an Actuator transducer.
 
 ```text
 cpn-spec 1.0
@@ -262,12 +271,11 @@ place <name> -type <prefix>:<node>
 init <place> {<key> <value> ...}
 transition <name> {
   in       {<place> <var>} ...
-  out      {<place> $<var>} | {<place> {<key> <value> ...}} ...
-  guard    {local <expr>}
+  out      {<place> $<var>} ...
+  guard    {local {<expr>}}
   priority <integer>
   label    "<text>"
 }
 ```
 
-Hierarchical nets, timed transitions, and compensation are not in
-`cpn-spec 1.0`. If a design needs them, that is a spec decision first.
+For a fixed output token, write `out {done {status rejected}}`.

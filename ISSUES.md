@@ -97,6 +97,12 @@ inline style attributes are how the components carry their token variables.
 
 ## PRD deviations
 
+Written against PRD Draft 0.1 (2026-11-16) and renumbered to Draft 0.2
+(2026-12-02). Draft 0.2 adopted several of the verdicts below (run = job,
+request mapping as a decision, before-state in the journal) and replaced
+"compensation" with reversal by before-state write-back. Each entry needs
+re-reading against 0.2 before it is acted on.
+
 Where the code as written differs from [docs/prd.md](docs/prd.md). Each entry
 names the deviation, why it exists, and the verdict: **rewrite** (the code
 moves to the PRD) or **requirement** (the PRD is wrong or incomplete and
@@ -109,20 +115,20 @@ is the record of what each request did.
 ### Listener does no intake checks
 
 `TransducerController.actuate/2` replies `202 {status, job, transducer, place,
-href}`; the job is the run object PR-01 asks for. The web-server part of
-PR-01 is plain intake and stands: `422` on schema violation, `401` per caller
+href}`; the job is the run object PR-02 asks for. The web-server part of
+PR-02 is plain intake and stands: `422` on schema violation, `401` per caller
 credential, a bounded body size. `503` on a full mailbox does not apply: the
-queue is the table, not a process. Verdict: **rewrite**, after D3. The code's
-`404` for a transducer that is not enabled is right and missing from PR-01.
-Verdict: **requirement**, add it. PR-06's `200` with the existing job id on a
+queue is the table, not a process. Verdict: **rewrite**, now that the data model is YANG (PRD §3). The code's
+`404` for a transducer that is not enabled is right and missing from PR-02.
+Verdict: **requirement**, add it. PR-07's `200` with the existing job id on a
 duplicate detection id is open: dedupe is either the thing's own idempotency
 (set lamp on twice is one state) or a place in the net the author adds.
-Verdict: **requirement**, either drop PR-06 or restate it as a net pattern.
+Verdict: **requirement**, either drop PR-07 or restate it as a net pattern.
 
 ### No credential per caller
 
-See the shortcut above. PR-01 and §8 require a credential per caller per
-transducer. Verdict: **rewrite**. PR-07 counts corroboration by distinct
+See the shortcut above. PR-02 and §8 require a credential per caller per
+transducer. Verdict: **rewrite**. PR-08 counts corroboration by distinct
 callers, and corroboration is a join written in the net, so the listener
 must also stamp the authenticated caller onto the request it enqueues or the
 net has nothing to join on. Same rewrite, one more field.
@@ -130,22 +136,22 @@ net has nothing to join on. Same rewrite, one more field.
 ### Admin has no principals
 
 `/admin` is open. PRD §8 needs named principals with `author` and
-`approver` roles so PR-13 can
+`approver` roles so PR-14 can
 refuse self-approval. Why: "the only user of the multi-user system is the
 admin" was the stated prototype assumption. Verdict: **rewrite**. Note the
-review finding that run-time relax approval (PR-07) and version approval
-(PR-13) are different authorities sharing the name `approver`; settle that
+review finding that run-time relax approval (PR-08) and version approval
+(PR-14) are different authorities sharing the name `approver`; settle that
 in the PRD before building roles.
 
 ### Transducers are enabled on create, no versions, no approval
 
 `Transducer` has `enabled: true` by default and `Transducers.update/2`
-rewrites the live definition in place. PR-13 wants versions, a draft that
+rewrites the live definition in place. PR-14 wants versions, a draft that
 never touches the running version, and enabling gated on an approver, a
-recorded dry run (PR-10) and reversibility (PR-04). Why: a single mutable row
+recorded dry run (PR-11) and reversibility (PR-04). Why: a single mutable row
 was enough to iterate on the lamp. Verdict: **rewrite**. Default to disabled,
 add a versions table, and make `enabled` the result of approval rather than
-a checkbox. PR-13's "old version finishes its in-flight runs" is a graceful
+a checkbox. PR-14's "old version finishes its in-flight runs" is a graceful
 restart: stop accepting, let the marking drain, swap. Bandit does the same
 for connections. "Instance restart drops in-flight tokens" above is the
 runtime side of that.
@@ -154,10 +160,10 @@ runtime side of that.
 
 `Binding` is transition, api spec, operation id. Per-row and per-operation
 facts belong here and are missing: PR-04's `effect` (`tighten`, `relax`,
-`observe`) and the inverse operation for a `tighten`, PR-05's scope (which
+`observe`) and the inverse operation for a `tighten`, PR-06's scope (which
 subjects this row may touch) and the rule for reading a step's target out of
-its request (D6). Verdict: **rewrite** (additive), after D1 and D6. Not
-here: PR-07's `N` and expiry and PR-06's dedupe window. Those describe how
+its request (D4). Verdict: **rewrite** (additive), after D1 and D4. Not
+here: PR-08's `N` and expiry and PR-07's dedupe window. Those describe how
 requests combine, which is the net's job, not a config column. Verdict:
 **requirement**, move them into the net (expiry needs D1's timed
 transitions).
@@ -166,17 +172,17 @@ transitions).
 
 `Action.perform/4` sends the consumed token as the request and merges
 `status` and `response` into every out place (see "Action response fan-out
-is uniform"). PR-02 acknowledges this and defers the request mapping to D2.
-What the PRD misses: the **Confirmation** step (§3, PR-09) must judge
+is uniform"). PR-03 acknowledges this and defers the request mapping to D3.
+What the PRD misses: the **Confirmation** step (§3, PR-10) must judge
 whether the readback proves the change, which is a predicate on the
-response, and D2 only covers request mapping. Verdict: **requirement** for
-D2 (add response predicates), then **rewrite** once `cpn-spec 1.1` settles
+response, and D3 only covers request mapping. Verdict: **requirement** for
+D3 (add response predicates), then **rewrite** once `cpn-spec 1.1` settles
 the expression language.
 
 ### Timeouts and retries are implicit and global
 
 `Action` passes `retry: false` and inherits Req's default receive timeout.
-PR-03 and NFR-02 want a declared timeout on every step. A step is one HTTP call to the thing, so its
+PR-04 and NFR-02 want a declared timeout on every step. A step is one HTTP call to the thing, so its
 timeout is a property of the binding, not of the net; there is no retry in
 the net by design (a failed call fails the job, and the caller decides).
 Verdict: **rewrite**, now: a `receive_timeout` column on `Binding`. No
@@ -185,7 +191,7 @@ Verdict: **rewrite**, now: a `receive_timeout` column on `Binding`. No
 
 ### Credential in the row, not the broker
 
-See "API spec `auth_header` is stored in plaintext". PR-14 names
+See "API spec `auth_header` is stored in plaintext". PR-15 names
 `Comn.Secrets`, which exists in the comn dependency. Verdict: **rewrite**;
 the spec stores a secret name, `Action.auth/1` resolves it per call.
 
@@ -195,12 +201,12 @@ the spec stores a secret name, `Action.auth/1` resolves it per call.
 the job row keeps only the outcome. Nothing per transition is written to
 SQLite, nothing is hash-chained, and the `{:fired, transition, binding,
 marking}` event carries no request or response body, so even a persisted
-copy would not satisfy PR-08. Under this lens the journal is the
+copy would not satisfy PR-09. Under this lens the journal is the
 only record of what a request did, so it carries more weight, not less.
 Verdict: **rewrite**. `Action` must emit request and response events itself,
 since ex_cpn does not see HTTP, and each entry must carry the detection id
 from the request. One point the PRD must fix first: §4 says Evidence never
-blocks enforcement while PR-08 and PR-03 require synchronous writes. Web
+blocks enforcement while PR-09 and PR-04 require synchronous writes. Web
 servers log asynchronously and alarm on failure; the PRD can choose that or
 synchronous, but must choose.
 
@@ -222,8 +228,8 @@ restrict the override to test, or whitelist the keys it may set.
 ### Telemetry events
 
 `Telemetry` emits fired, failed, accepted, rejected. NFR-06 adds
-compensated, contained, approval-pending, journal-write-failed. Contained,
-compensated, and approval-pending are places a request reaches in the net,
+reversed, contained, approval-pending, journal-write-failed. Contained,
+reversed, and approval-pending are places a request reaches in the net,
 and the fired event already names the transition that got it there.
 Verdict: **requirement**, express those three as "request reached place X"
 over existing events; journal-write-failed is new and is a **rewrite** with
@@ -293,6 +299,6 @@ them in `<.log_view>`. Upgrade: the journal store (see PRD deviations).
 
 ## Open
 
-- Hierarchical nets, compensation, timed transitions are not in `cpn-spec 1.0`
+- Hierarchical nets, reversal, timed transitions are not in `cpn-spec 1.0`
   (tracked in `ex_cpn`).
 - No audit journal; `ExCpn.Instance` journal events are not persisted.
