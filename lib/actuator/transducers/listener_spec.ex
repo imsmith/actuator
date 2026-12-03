@@ -123,7 +123,10 @@ defmodule Actuator.Transducers.ListenerSpec do
             "description" =>
               "The body does not fit the version's data model: `violations` lists `field` and `message`"
           },
-          "200" => %{"description" => "Confirmation recorded: `status`, `job`, `confirmed_at`"},
+          "200" => %{
+            "description" =>
+              "Confirmation recorded (`status`, `job`, `confirmed_at`), or a repeated detection id within the window: `status` duplicate and the existing `job`"
+          },
           "202" => %{"$ref" => "#/components/responses/Accepted"},
           "400" => %{"description" => "A confirmation without a job id"},
           "409" => %{

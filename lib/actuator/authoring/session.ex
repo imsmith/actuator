@@ -212,6 +212,8 @@ defmodule Actuator.Authoring.Session do
     %{
       source: p.net_source,
       entry_place: "inbox",
+      detection_id_field: detection_id_field(p.document),
+      statement: p.statement,
       net_svg: Actuator.Drawings.net_svg(p.net, labels),
       context_svg: p.context_map,
       dry_run: Actuator.Authoring.DryRun.encode(p.dry_run),
@@ -227,6 +229,11 @@ defmodule Actuator.Authoring.Session do
           "scenario #{Actuator.Artifacts.word(r.name)} #{r.status} #{Actuator.Artifacts.word(r.message || "")}\n"
         end)
     }
+  end
+
+  # The trigger field whose term is `detection-id` (decision S6-2), if any.
+  defp detection_id_field(%Document{trigger: trigger}) do
+    Enum.find_value(trigger || [], fn {field, term} -> term == "detection-id" && field end)
   end
 
   # A new transducer row carries the draft's content and has no current

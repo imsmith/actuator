@@ -6,7 +6,15 @@ defmodule Actuator.Authoring.CatalogTest do
   test "loads specs, terms and actions by name" do
     c = Catalog.load(@fixtures)
     assert %{"paths" => _} = c.specs["lamp"]
-    assert Map.keys(c.terms) |> Enum.sort() == ["address", "device-id", "hostname", "lamp-state"]
+
+    assert Map.keys(c.terms) |> Enum.sort() == [
+             "address",
+             "detection-id",
+             "device-id",
+             "hostname",
+             "lamp-state"
+           ]
+
     assert c.actions["lamp-set-state"] =~ "fire lamp setState"
   end
 

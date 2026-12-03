@@ -167,7 +167,13 @@ defmodule Actuator.Authoring.Derive do
         ),
         for(n <- Enum.uniq(names), n in @reserved, do: "action #{n} is a reserved place name"),
         Enum.flat_map(resolved, &action_diagnostics(&1, catalog, fields)),
-        for(f <- fields, f not in used_fields, do: "trigger field #{f} is not used by any action")
+        # A detection-id field names the detection (PRD PR-07); it is used by intake, not by an action.
+        for(
+          {f, term} <- doc.trigger || [],
+          f not in used_fields,
+          term != "detection-id",
+          do: "trigger field #{f} is not used by any action"
+        )
       ])
 
     structural ++

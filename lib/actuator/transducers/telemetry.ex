@@ -8,6 +8,7 @@ defmodule Actuator.Transducers.Telemetry do
   | `[:actuator, :transducer, :failed]` | `%{count: 1}` | `%{transducer, transition, reason}` |
   | `[:actuator, :listener, :accepted]` | `%{count: 1}` | `%{transducer, place}` |
   | `[:actuator, :listener, :rejected]` | `%{count: 1}` | `%{transducer, reason}` |
+  | `[:actuator, :listener, :duplicate]` | `%{count: 1}` | `%{transducer, place}` |
   | `[:actuator, :job, :finished]` | `%{count: 1}` | `%{transducer, status, code}` |
   | `[:actuator, :version, :deployed]` | `%{count: 1}` | `%{transducer}` |
   """
@@ -46,8 +47,8 @@ defmodule Actuator.Transducers.Telemetry do
     do: :telemetry.execute([:actuator, :transducer, :confirmed], %{count: 1}, metadata)
 
   @doc "Emits a listener outcome. Metadata carries `:transducer` plus `:place` or `:reason`."
-  @spec listener(:accepted | :rejected, map) :: :ok
-  def listener(outcome, metadata) when outcome in [:accepted, :rejected] do
+  @spec listener(:accepted | :rejected | :duplicate, map) :: :ok
+  def listener(outcome, metadata) when outcome in [:accepted, :rejected, :duplicate] do
     :telemetry.execute([:actuator, :listener, outcome], %{count: 1}, metadata)
   end
 

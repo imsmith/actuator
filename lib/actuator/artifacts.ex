@@ -188,7 +188,9 @@ defmodule Actuator.Artifacts do
          attrs: %{
            source: source,
            entry_place: one.("entry_place"),
-           time_budget_ms: budget
+           time_budget_ms: budget,
+           detection_id_field: dash(one.("detection_id_field")),
+           statement: dash(one.("statement"))
          },
          bindings: bindings,
          specs: specs,
@@ -253,6 +255,8 @@ defmodule Actuator.Artifacts do
       ["approved_by", v.approved_by],
       ["entry_place", v.entry_place],
       ["time_budget_ms", Integer.to_string(v.time_budget_ms)],
+      ["detection_id_field", v.detection_id_field],
+      ["statement", v.statement],
       ["catalog", path, revision]
     ]
     |> Kernel.++(for s <- specs, do: ["spec", s.name, sha256(files["specs/#{s.name}.json"])])

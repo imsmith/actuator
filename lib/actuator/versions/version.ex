@@ -35,6 +35,8 @@ defmodule Actuator.Versions.Version do
     field :scenario_results, :string
     field :net_svg, :string
     field :context_svg, :string
+    field :detection_id_field, :string
+    field :statement, :string
 
     timestamps(type: :utc_datetime)
   end
@@ -57,7 +59,9 @@ defmodule Actuator.Versions.Version do
       :scenarios,
       :scenario_results,
       :net_svg,
-      :context_svg
+      :context_svg,
+      :detection_id_field,
+      :statement
     ])
     |> Transducer.default_entry_place()
     |> validate_required([:source, :entry_place, :time_budget_ms, :number, :author, :label])

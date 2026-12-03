@@ -11,7 +11,7 @@ defmodule Actuator.Journal do
 
   Topics: `run.accepted`, `run.token`, `action.snapshot`, `action.request`,
   `action.response`, `action.failed`, `run.reversal`, `run.terminal`,
-  `run.confirmed`, `run.recovered`, `run.rejected`, `version.approved`,
+  `run.confirmed`, `run.recovered`, `run.rejected`, `run.duplicate`, `version.approved`,
   `version.deployed`, `version.retired`.
   """
 

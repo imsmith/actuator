@@ -31,8 +31,9 @@ defmodule ActuatorWeb.TransducerController do
         caller = conn.assigns[:caller] && conn.assigns.caller.name
 
         with :ok <- validate(t, body),
+             {:ok, key} <- fresh(t, body),
              :ok <- room(t) do
-          job = Jobs.enqueue(t, body, caller: caller)
+          job = Jobs.enqueue(t, body, caller: caller, detection_id: key)
           Telemetry.listener(:accepted, %{transducer: name, place: place})
           href = ~p"/t/#{name}/jobs/#{job.id}"
 
@@ -58,6 +59,22 @@ defmodule ActuatorWeb.TransducerController do
             conn
             |> put_status(:unprocessable_entity)
             |> json(%{error: "invalid detection", violations: violations})
+
+          {:duplicate, job} ->
+            Journal.record!(%{
+              topic: "run.duplicate",
+              job_id: job.id,
+              transducer: name,
+              data: %{"detection_id" => job.detection_id, "caller" => caller}
+            })
+
+            Telemetry.listener(:duplicate, %{transducer: name, place: place})
+            href = ~p"/t/#{name}/jobs/#{job.id}"
+
+            conn
+            |> put_status(:ok)
+            |> put_resp_header("location", href)
+            |> json(%{status: "duplicate", job: job.id, transducer: name, href: href})
 
           {:error, :queue_full} ->
             Journal.record!(%{
@@ -86,6 +103,26 @@ defmodule ActuatorWeb.TransducerController do
   end
 
   defp room(_t), do: if(Jobs.queue_full?(), do: {:error, :queue_full}, else: :ok)
+
+  # PRD PR-07: the same detection id within the window is the same run.
+  defp fresh(t, body) do
+    case Actuator.Versions.current(t) do
+      nil ->
+        {:ok, nil}
+
+      version ->
+        case Actuator.Jobs.Dedupe.key(version, body) do
+          nil ->
+            {:ok, nil}
+
+          key ->
+            case Actuator.Jobs.Dedupe.existing(t, key) do
+              nil -> {:ok, key}
+              job -> {:duplicate, job}
+            end
+        end
+    end
+  end
 
   # A version with no data model (a legacy upload) skips validation.
   defp validate(t, body) do
