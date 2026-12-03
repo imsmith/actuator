@@ -63,12 +63,12 @@ defmodule ActuatorWeb.AuthoringLive do
   end
 
   def handle_event("accept", %{"accept" => %{"name" => name}}, socket) do
-    case Session.accept(socket.assigns.projection, name, socket.assigns.catalog) do
-      {:ok, transducer} ->
+    case Session.accept(socket.assigns.projection, name, socket.assigns.catalog, author: "author") do
+      {:ok, version} ->
         {:noreply,
          socket
-         |> put_flash(:info, "Created #{transducer.name}.")
-         |> push_navigate(to: ~p"/admin/transducers/#{transducer}")}
+         |> put_flash(:info, "Accepted #{name} as draft version #{version.number}.")
+         |> push_navigate(to: ~p"/admin/transducers/#{version.transducer_id}")}
 
       {:error, %Ecto.Changeset{} = changeset} ->
         {:noreply, put_flash(socket, :error, first_error(changeset))}

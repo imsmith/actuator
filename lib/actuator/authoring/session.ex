@@ -76,34 +76,50 @@ defmodule Actuator.Authoring.Session do
   end
 
   @doc """
-  Writes an accepted projection into the runtime: the YANG module, any
-  catalog spec the document fires (refreshed from the catalog when stored
-  with other content, keeping a stored base_url), the transducer, and one
-  slot-bound binding per action. Refused with the diagnostics when there are
+  Writes an accepted projection as a draft version (PRD PR-14): the YANG
+  module, any catalog spec the document fires (refreshed from the catalog
+  when stored with other content, keeping a stored base_url), the
+  transducer if it is new, the draft, and one slot-bound binding per
+  action. Nothing is deployed. Refused with the diagnostics when there are
   any, and when a data model of the same name exists with different
-  content. All or nothing.
+  content. All or nothing. `opts`: `:author` (required, a principal name).
   """
-  @spec accept(Projection.t(), String.t(), Catalog.t()) ::
-          {:ok, Transducers.Transducer.t()} | {:error, Ecto.Changeset.t() | [String.t()]}
-  def accept(%Projection{diagnostics: [_ | _] = diagnostics}, _name, _catalog),
+  @spec accept(Projection.t(), String.t(), Catalog.t(), keyword) ::
+          {:ok, Actuator.Versions.Version.t()} | {:error, Ecto.Changeset.t() | [String.t()]}
+  def accept(projection, name, catalog, opts \\ [])
+
+  def accept(%Projection{diagnostics: [_ | _] = diagnostics}, _name, _catalog, _opts),
     do: {:error, diagnostics}
 
-  def accept(%Projection{} = p, name, %Catalog{} = catalog) do
+  def accept(%Projection{} = p, name, %Catalog{} = catalog, opts) do
+    author = Keyword.fetch!(opts, :author)
+    content = %{source: p.net_source, entry_place: "inbox"}
+
     Repo.transaction(fn ->
       with {:ok, _module} <- upsert_module(p.yang_source),
            {:ok, specs} <- ensure_specs(p.templates, catalog),
-           {:ok, transducer} <-
-             Transducers.create_transducer(%{
-               name: name,
-               source: p.net_source,
-               entry_place: "inbox"
-             }),
-           :ok <- bind_all(transducer, p.templates, specs) do
-        transducer
+           {:ok, transducer} <- transducer_for(name, content),
+           {:ok, version} <- Actuator.Versions.create_draft(transducer, content, author),
+           :ok <- bind_all(version, p.templates, specs) do
+        version
       else
         {:error, reason} -> Repo.rollback(reason)
       end
     end)
+  end
+
+  # A new transducer row carries the draft's content, disabled and without a
+  # current version until a deploy; an existing one is left as it is.
+  defp transducer_for(name, content) do
+    case Transducers.get_by_name(name) do
+      nil ->
+        %Transducers.Transducer{}
+        |> Transducers.Transducer.changeset(Map.merge(content, %{name: name, enabled: false}))
+        |> Repo.insert()
+
+      transducer ->
+        {:ok, transducer}
+    end
   end
 
   defp upsert_module(source) do
@@ -157,12 +173,12 @@ defmodule Actuator.Authoring.Session do
     end
   end
 
-  defp bind_all(transducer, templates, specs) do
+  defp bind_all(version, templates, specs) do
     Enum.reduce_while(templates, :ok, fn
       {%Action{name: t} = a, %Template{spec: spec, operation: op}, bindings, _}, :ok ->
         opts = [effect: a.effect, snapshot: a.snapshot]
 
-        case Transducers.bind(transducer, t, specs[spec], op, bindings, opts) do
+        case Transducers.bind(version, t, specs[spec], op, bindings, opts) do
           {:ok, _} -> {:cont, :ok}
           {:error, changeset} -> {:halt, {:error, changeset}}
         end

@@ -28,26 +28,29 @@ defmodule Actuator.Authoring.AcceptTest do
     catalog: c,
     projection: p
   } do
-    assert {:ok, t} = Session.accept(p, "lights", c)
-    assert t.entry_place == "inbox" and t.name == "lights"
-    assert [%Binding{transition: "set"} = b] = Transducers.list_bindings(t)
+    assert {:ok, v} = Session.accept(p, "lights", c, author: "alice")
+    assert v.entry_place == "inbox" and v.status == "draft" and v.author == "alice"
+    t = Transducers.get_by_name("lights")
+    refute t.enabled
+    assert is_nil(t.current_version_id)
+    assert [%Binding{transition: "set"} = b] = Transducers.list_bindings(v)
     assert Binding.slots_map(b) == %{"id" => "device", "state" => "state"}
     assert b.api_spec.name == "lamp"
     assert YangModules.get_by_name("lights")
     assert ApiSpecs.get_by_name("lamp").base_url == "http://localhost:4100"
   end
 
-  test "accepting twice under one name is refused and leaves counts unchanged", %{
+  test "accepting twice under one name adds a draft and leaves counts unchanged", %{
     catalog: c,
     projection: p
   } do
-    assert {:ok, _} = Session.accept(p, "lights", c)
+    assert {:ok, %{number: 1}} = Session.accept(p, "lights", c, author: "alice")
 
     before =
       {length(Transducers.list_transducers()), length(YangModules.list_yang_modules()),
        length(ApiSpecs.list_api_specs())}
 
-    assert {:error, %Ecto.Changeset{}} = Session.accept(p, "lights", c)
+    assert {:ok, %{number: 2, status: "draft"}} = Session.accept(p, "lights", c, author: "alice")
 
     assert before ==
              {length(Transducers.list_transducers()), length(YangModules.list_yang_modules()),
@@ -56,7 +59,7 @@ defmodule Actuator.Authoring.AcceptTest do
 
   test "a projection with diagnostics is refused with them", %{catalog: c} do
     p = Session.evaluate("# X\n", c)
-    assert {:error, ["no trigger block" | _]} = Session.accept(p, "x", c)
+    assert {:error, ["no trigger block" | _]} = Session.accept(p, "x", c, author: "alice")
   end
 
   test "accept refreshes a stored spec of the same name from the catalog", %{
@@ -66,7 +69,7 @@ defmodule Actuator.Authoring.AcceptTest do
     {:ok, stale} =
       ApiSpecs.create_api_spec(%{name: "lamp", source: Actuator.ApiSpecsFixtures.valid_yaml()})
 
-    assert {:ok, _} = Session.accept(p, "lights", c)
+    assert {:ok, _} = Session.accept(p, "lights", c, author: "alice")
     fresh = ApiSpecs.get_api_spec!(stale.id)
     assert fresh.source == Jason.encode!(c.specs["lamp"])
     assert fresh.base_url == stale.base_url
@@ -80,7 +83,7 @@ defmodule Actuator.Authoring.AcceptTest do
         base_url: "http://prod.lamp:9000"
       })
 
-    assert {:ok, _} = Session.accept(p, "lights", c)
+    assert {:ok, _} = Session.accept(p, "lights", c, author: "alice")
     assert ApiSpecs.get_by_name("lamp").base_url == "http://prod.lamp:9000"
   end
 
@@ -88,7 +91,7 @@ defmodule Actuator.Authoring.AcceptTest do
     catalog: c,
     projection: p
   } do
-    assert {:ok, _} = Session.accept(p, "porch", c)
+    assert {:ok, _} = Session.accept(p, "porch", c, author: "alice")
 
     other =
       Session.evaluate(
@@ -97,7 +100,7 @@ defmodule Actuator.Authoring.AcceptTest do
       )
 
     assert {:error, ["data model lights already exists with different content"]} =
-             Session.accept(other, "garage", c)
+             Session.accept(other, "garage", c, author: "alice")
 
     assert YangModules.get_by_name("lights").source == p.yang_source
   end
@@ -110,10 +113,10 @@ defmodule Actuator.Authoring.AcceptTest do
       )
 
     assert p.diagnostics == []
-    assert {:ok, t} = Session.accept(p, "lights", c)
+    assert {:ok, v} = Session.accept(p, "lights", c, author: "alice")
 
     assert [%Binding{effect: "tighten", snapshot_operation_id: "getDevice"}] =
-             Transducers.list_bindings(t)
+             Transducers.list_bindings(v)
   end
 
   test "a change without a snapshot is refused by accept", %{catalog: c} do
@@ -124,6 +127,6 @@ defmodule Actuator.Authoring.AcceptTest do
       )
 
     assert {:error, ["action set changes configuration without a snapshot" | _]} =
-             Session.accept(p, "lights", c)
+             Session.accept(p, "lights", c, author: "alice")
   end
 end

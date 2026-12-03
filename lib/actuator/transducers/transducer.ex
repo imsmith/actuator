@@ -1,8 +1,9 @@
 defmodule Actuator.Transducers.Transducer do
   @moduledoc """
-  A transducer definition: a named `cpn-spec` net, the place that inbound
-  requests land on, and an enabled flag. `source` is validated with `ExCpn`
-  on every change; `net/1` gives the parsed form.
+  A transducer: a name, an enabled flag, and the version it currently runs
+  (`Actuator.Versions`). `source`, `entry_place` and `time_budget_ms` mirror
+  the current version's content; `Actuator.Versions.deploy/1` writes them.
+  `net/1` gives the parsed form.
   """
 
   use Ecto.Schema
@@ -16,6 +17,7 @@ defmodule Actuator.Transducers.Transducer do
     field :entry_place, :string
     field :enabled, :boolean, default: true
     field :time_budget_ms, :integer, default: 60_000
+    field :current_version_id, :integer
 
     timestamps(type: :utc_datetime)
   end
@@ -61,7 +63,8 @@ defmodule Actuator.Transducers.Transducer do
     for p <- ps, p.name in consumed, p.name not in produced, p.name not in seeded, do: p.name
   end
 
-  defp default_entry_place(changeset) do
+  @doc false
+  def default_entry_place(changeset) do
     with nil <- get_field(changeset, :entry_place),
          source when is_binary(source) <- get_field(changeset, :source),
          {:ok, net} <- ExCpn.parse(source),
@@ -79,7 +82,8 @@ defmodule Actuator.Transducers.Transducer do
     net
   end
 
-  defp validate_net(changeset) do
+  @doc false
+  def validate_net(changeset) do
     with source when is_binary(source) <- get_field(changeset, :source),
          {:ok, net} <- ExCpn.parse(source),
          {:ok, net} <- ExCpn.validate(net),

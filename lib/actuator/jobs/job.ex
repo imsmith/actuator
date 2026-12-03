@@ -14,6 +14,7 @@ defmodule Actuator.Jobs.Job do
 
   schema "jobs" do
     belongs_to :transducer_ref, Actuator.Transducers.Transducer, foreign_key: :transducer_id
+    belongs_to :version, Actuator.Versions.Version
     field :transducer, :string
     field :status, :string, default: "queued"
     field :token, :map

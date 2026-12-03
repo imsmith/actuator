@@ -28,6 +28,7 @@ defmodule Actuator.Jobs do
   alias Actuator.Repo
   alias Actuator.Transducers
   alias Actuator.Transducers.{Telemetry, Transducer}
+  alias Actuator.Versions
 
   @wake "jobs"
 
@@ -50,6 +51,7 @@ defmodule Actuator.Jobs do
           job =
             Repo.insert!(%Job{
               transducer_id: t.id,
+              version_id: t.current_version_id || raise("#{t.name} has no deployed version"),
               transducer: t.name,
               token: token,
               status: "queued"
@@ -199,17 +201,18 @@ defmodule Actuator.Jobs do
   @doc "Runs one claimed job to its end and records the outcome."
   @spec run(Job.t()) :: Job.t()
   def run(%Job{} = job) do
-    t = Transducers.get_transducer!(job.transducer_id)
-    net = Transducer.net(t)
+    # The version the token was accepted on, whatever is deployed now (PRD PR-19).
+    v = Versions.get!(job.version_id)
+    net = Versions.net(v)
     me = self()
 
     journal = fn event ->
-      Telemetry.journal(t.name, event)
+      Telemetry.journal(job.transducer, event)
       send(me, {:journal, job.id, event})
     end
 
-    actions = Transducers.actions(t, net, %{job_id: job.id, transducer: t.name})
-    {code, result} = execute(net, actions, t.entry_place, t.time_budget_ms, job, journal)
+    actions = Transducers.actions(v, net, %{job_id: job.id, transducer: job.transducer})
+    {code, result} = execute(net, actions, v.entry_place, v.time_budget_ms, job, journal)
     flush(job.id)
     {status, result} = settle(job, code, result)
     finish(job, status, code, result)

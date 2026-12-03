@@ -28,6 +28,7 @@ defmodule Actuator.Transducers.Binding do
     field :snapshot_operation_id, :string
     field :timeout_ms, :integer, default: 10_000
     belongs_to :transducer, Transducer
+    belongs_to :version, Actuator.Versions.Version
     belongs_to :api_spec, ApiSpec
 
     timestamps(type: :utc_datetime)
@@ -61,9 +62,9 @@ defmodule Actuator.Transducers.Binding do
   def encode_slots(map),
     do: map |> Enum.sort() |> Enum.map_join(" ", fn {s, f} -> "#{s} #{f}" end)
 
-  @doc "Validates that `transition` is in the transducer's net and `operation_id` is in the spec."
-  @spec changeset(t, map, Transducer.t(), ApiSpec.t()) :: Ecto.Changeset.t()
-  def changeset(binding, attrs, %Transducer{} = transducer, %ApiSpec{} = spec) do
+  @doc "Validates that `transition` is in the version's net and `operation_id` is in the spec."
+  @spec changeset(t, map, Actuator.Versions.Version.t(), ApiSpec.t()) :: Ecto.Changeset.t()
+  def changeset(binding, attrs, %Actuator.Versions.Version{} = version, %ApiSpec{} = spec) do
     binding
     |> cast(attrs, [
       :transition,
@@ -83,17 +84,18 @@ defmodule Actuator.Transducers.Binding do
         _ -> [slots: "must be a Tcl list of slot field pairs"]
       end
     end)
-    |> put_change(:transducer_id, transducer.id)
+    |> put_change(:transducer_id, version.transducer_id)
+    |> put_change(:version_id, version.id)
     |> put_change(:api_spec_id, spec.id)
     |> validate_change(:transition, fn :transition, name ->
-      if ExCpn.Net.transition(Transducer.net(transducer), name),
+      if ExCpn.Net.transition(Actuator.Versions.net(version), name),
         do: [],
         else: [transition: "is not in the net"]
     end)
     |> validate_change(:operation_id, fn :operation_id, id ->
       if ApiSpec.operation(spec, id), do: [], else: [operation_id: "is not in the spec"]
     end)
-    |> unique_constraint([:transducer_id, :transition], message: "is already bound")
+    |> unique_constraint([:version_id, :transition], message: "is already bound")
   end
 
   # A change needs the read that precedes it (PRD PR-04); an observe does not.

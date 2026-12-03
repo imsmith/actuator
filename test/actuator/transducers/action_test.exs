@@ -87,7 +87,7 @@ defmodule Actuator.Transducers.ActionTest do
 
     {:ok, binding} = Transducers.bind(t, "handle", spec, "setState")
     assert {:error, cs} = Transducers.bind(t, "handle", spec, "listDevices")
-    assert %{transducer_id: ["is already bound"]} = errors_on(cs)
+    assert %{version_id: ["is already bound"]} = errors_on(cs)
 
     assert [%{transition: "handle", api_spec: %{id: _}}] = Transducers.list_bindings(t)
     {:ok, _} = Transducers.unbind(binding)
