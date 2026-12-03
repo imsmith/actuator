@@ -146,9 +146,17 @@ defmodule ActuatorWeb.ApiSpecLiveTest do
     assert get_resp_header(conn, "content-disposition") |> hd() =~ "big.json"
   end
 
-  test "the upload limit is large enough for a cloud provider's document", %{conn: conn} do
-    {:ok, form_live, html} = live(conn, ~p"/admin/api_specs/new")
-    assert html =~ "up to 64 MB"
-    assert form_live |> element("#api_spec-form") |> render() =~ "up to 64 MB"
+  test "every upload shares the one configured limit", %{conn: conn} do
+    mb = div(Application.fetch_env!(:actuator, :upload_limit), 1_000_000)
+    assert mb >= 64
+
+    for path <- [
+          ~p"/admin/api_specs/new",
+          ~p"/admin/yang_modules/new",
+          ~p"/admin/transducers/new"
+        ] do
+      {:ok, _, html} = live(conn, path)
+      assert html =~ "up to #{mb} MB", path
+    end
   end
 end

@@ -65,7 +65,7 @@ defmodule ActuatorWeb.TransducerLive.Form do
      |> allow_upload(:file,
        accept: :any,
        max_entries: 1,
-       max_file_size: 8_000_000,
+       max_file_size: Application.fetch_env!(:actuator, :upload_limit),
        auto_upload: true,
        progress: &handle_progress/3
      )

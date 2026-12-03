@@ -5,8 +5,6 @@ defmodule ActuatorWeb.ApiSpecLive.Form do
   alias Actuator.ApiSpecs
   alias Actuator.ApiSpecs.ApiSpec
 
-  # Cloud providers publish OpenAPI documents of tens of megabytes.
-  @max_file_size 64_000_000
   # A source above this is held server-side and summarised, never round-tripped through the textarea.
   @inline_limit ApiSpec.inline_limit()
 
@@ -91,7 +89,7 @@ defmodule ActuatorWeb.ApiSpecLive.Form do
      |> allow_upload(:file,
        accept: :any,
        max_entries: 1,
-       max_file_size: @max_file_size,
+       max_file_size: Application.fetch_env!(:actuator, :upload_limit),
        auto_upload: true,
        progress: &handle_progress/3
      )

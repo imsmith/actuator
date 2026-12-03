@@ -15,6 +15,10 @@ config :actuator,
 
 # Configure the endpoint
 # No `url:` or `http:` here: host, interface, and port are set once, in config/runtime.exs.
+# The one size limit for every file an admin page takes: a spec, a data model, a net.
+# Cloud providers' OpenAPI documents and vendor YANG trees both run to tens of megabytes.
+config :actuator, upload_limit: 64_000_000
+
 # Which deployable this node is: :runtime, :authoring or :both (dev and test). See Actuator.role/0.
 config :actuator, role: :both
 
