@@ -118,6 +118,10 @@ defmodule Actuator.Transducers.ListenerSpec do
         "security" => [%{"caller" => []}],
         "responses" => %{
           "401" => %{"description" => "No credential issued for this transducer to the caller"},
+          "422" => %{
+            "description" =>
+              "The body does not fit the version's data model: `violations` lists `field` and `message`"
+          },
           "200" => %{"description" => "Confirmation recorded: `status`, `job`, `confirmed_at`"},
           "202" => %{"$ref" => "#/components/responses/Accepted"},
           "400" => %{"description" => "A confirmation without a job id"},

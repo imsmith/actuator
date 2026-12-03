@@ -27,18 +27,38 @@ defmodule ActuatorWeb.TransducerController do
   def actuate(conn, %{"name" => name} = params) do
     case Transducers.get_enabled(name) do
       %{entry_place: place} = t ->
-        job =
-          Jobs.enqueue(t, Map.delete(params, "name"),
-            caller: conn.assigns[:caller] && conn.assigns.caller.name
-          )
+        body = Map.delete(params, "name")
+        caller = conn.assigns[:caller] && conn.assigns.caller.name
 
-        Telemetry.listener(:accepted, %{transducer: name, place: place})
-        href = ~p"/t/#{name}/jobs/#{job.id}"
+        case validate(t, body) do
+          :ok ->
+            job = Jobs.enqueue(t, body, caller: caller)
+            Telemetry.listener(:accepted, %{transducer: name, place: place})
+            href = ~p"/t/#{name}/jobs/#{job.id}"
 
-        conn
-        |> put_status(:accepted)
-        |> put_resp_header("location", href)
-        |> json(%{status: "queued", job: job.id, transducer: name, place: place, href: href})
+            conn
+            |> put_status(:accepted)
+            |> put_resp_header("location", href)
+            |> json(%{status: "queued", job: job.id, transducer: name, place: place, href: href})
+
+          {:error, violations} ->
+            Journal.record!(%{
+              topic: "run.rejected",
+              transducer: name,
+              data: %{
+                "transducer" => name,
+                "reason" => "422",
+                "caller" => caller,
+                "fields" => Enum.map(violations, & &1.field)
+              }
+            })
+
+            Telemetry.listener(:rejected, %{transducer: name, reason: :invalid})
+
+            conn
+            |> put_status(:unprocessable_entity)
+            |> json(%{error: "invalid detection", violations: violations})
+        end
 
       nil ->
         Telemetry.listener(:rejected, %{transducer: name, reason: :not_enabled})
@@ -49,6 +69,20 @@ defmodule ActuatorWeb.TransducerController do
     Journal.WriteError ->
       Telemetry.listener(:rejected, %{transducer: name, reason: :journal_unavailable})
       unavailable(conn)
+  end
+
+  # A version with no data model (a legacy upload) skips validation.
+  defp validate(t, body) do
+    case Actuator.Versions.current(t) do
+      nil ->
+        :ok
+
+      version ->
+        case Actuator.DataModel.for_version(version) do
+          nil -> :ok
+          source -> Actuator.DataModel.validate(source, body)
+        end
+    end
   end
 
   defp confirm(conn, name, id) do
