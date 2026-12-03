@@ -22,6 +22,9 @@ defmodule Actuator.Authoring.CatalogTest do
   end
 
   test "update on a non-repository returns an error" do
-    assert {:error, _} = Catalog.update(@fixtures)
+    dir = Path.join(System.tmp_dir!(), "actuator-catalog-#{System.unique_integer([:positive])}")
+    File.mkdir_p!(dir)
+    on_exit(fn -> File.rm_rf!(dir) end)
+    assert {:error, _} = Catalog.update(dir)
   end
 end

@@ -50,7 +50,10 @@ defmodule Actuator.Authoring.Catalog do
   @doc "Pulls the catalog repository. Fails when `path` is not a git repository."
   @spec update(Path.t()) :: :ok | {:error, String.t()}
   def update(path) do
-    case System.cmd("git", ["-C", path, "pull", "--ff-only"], stderr_to_stdout: true) do
+    case System.cmd("git", ["-C", path, "pull", "--ff-only"],
+           stderr_to_stdout: true,
+           env: [{"GIT_TERMINAL_PROMPT", "0"}]
+         ) do
       {_, 0} -> :ok
       {out, _} -> {:error, String.trim(out)}
     end

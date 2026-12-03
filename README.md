@@ -64,34 +64,11 @@ mix phx.server
 
 Then:
 
-* Admin UI: `/admin/transducers` on the port the directory shows.
+* Authoring: `/admin/authoring` on the port the log shows.
 * Listener: `/t/<name>` on the same port. No authentication anywhere; the
   network in front of the service decides who reaches it.
 
-```sh
-curl -X POST http://localhost:$PORT/t/lights \
-  -H "Content-Type: application/json" \
-  -d '{"device": "lamp-1", "state": "on"}'
-```
-
-A minimal transducer source to paste into the form:
-
-```tcl
-cpn-spec 1.0
-place inbox -type home:request
-place done  -type home:request
-transition handle {
-  in  {inbox r}
-  out {done $r}
-}
-```
-
-Entry place `inbox`. Bind `handle` to an operation on the transducer page
-once an API spec exists, and the request body is sent to that operation.
-[Writing transducers](guides/writing-transducers.md) explains the notation
-and what a net can and cannot do.
-
-## Demo: a lamp to transduce
+## Demo: author a policy, drive a lamp
 
 `demo/lamp.tcl` is a pretend device with an HTTP API and an OpenAPI spec, so
 there is something real to drive. In one terminal:
@@ -100,23 +77,53 @@ there is something real to drive. In one terminal:
 tclsh demo/lamp.tcl        # http://localhost:4100, prints every state change
 ```
 
-Then, in the admin UI:
+Open `/admin/authoring`. The page starts with a policy document already in
+the editor:
 
-1. API specs, New: name `lamp`, paste `curl http://localhost:4100/openapi.json`.
-2. Transducers, New: name `lights`, entry place `inbox`, the source above.
-3. On the `lights` page, bind `handle` to `lamp:setState`.
+````markdown
+# Lights
 
-Now a listener request changes the lamp, and the lamp says so:
+When the SOC says a lamp should change, set it.
+
+```trigger
+device: device-id
+state: lamp-state
+```
+
+```action set
+fire lamp setState
+id: $device
+```
+````
+
+The right-hand card is the projection, re-derived on every keystroke: the
+policy statement, the trigger request a caller must send, the YANG data
+model, the action model as a net and as cpn-spec text, the templates each
+action fires with their slot bindings, the simulated run with the request
+each step would send, and the diagnostics. Change `lamp-state` to
+`lamp-stat` and watch the diagnostics tab count up; change it back.
+
+Type a name, `lights`, and press Accept. The YANG module, the `lamp` API
+spec from the catalog, the transducer and its bindings are created, and the
+page moves to the transducer. Now a listener request changes the lamp, and
+the lamp says so:
 
 ```sh
 curl -X POST http://localhost:$PORT/t/lights \
   -H "Content-Type: application/json" \
-  -d '{"id": "lamp-2", "state": "on"}'
+  -d '{"device": "lamp-2", "state": "on"}'
 # lamp terminal:  14:03:21  lamp-2: off -> on
 ```
 
-The `id` fills the `{id}` path parameter, `state` goes in the JSON body, and
-the lamp's response lands on `done` with the token.
+The `device` field fills the `{id}` path slot, `state` fills the body slot,
+and the lamp's response lands on `done` with the token.
+
+The catalog is the `catalog/` directory: `specs/` holds OpenAPI 3 documents
+named by file stem, `terms/` holds YANG modules whose typedefs are the
+vocabulary, `actions/` holds reusable action blocks. Drop a spec file in
+`catalog/specs/` and press Reload catalog; its operations are available to
+`fire`. [Writing transducers](guides/writing-transducers.md) explains the
+cpn-spec notation the action model is generated in.
 
 ## Model: preparing an order to ship
 
