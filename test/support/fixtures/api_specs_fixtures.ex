@@ -16,6 +16,31 @@ defmodule Actuator.ApiSpecsFixtures do
         operationId: listDevices
   """
 
+  @doc "A valid OpenAPI 3 JSON document with enough paths to exceed `bytes` in size."
+  @spec large_json(pos_integer) :: String.t()
+  def large_json(bytes) do
+    per_path = 160
+    n = div(bytes, per_path) + 1
+
+    paths =
+      Map.new(1..n, fn i ->
+        {"/resources/r#{i}/state",
+         %{
+           "put" => %{
+             "operationId" => "set#{i}",
+             "summary" => String.duplicate("A long summary for operation #{i}. ", 2)
+           }
+         }}
+      end)
+
+    Jason.encode!(%{
+      "openapi" => "3.0.3",
+      "info" => %{"title" => "Large", "version" => "1"},
+      "servers" => [%{"url" => "http://large.test"}],
+      "paths" => paths
+    })
+  end
+
   @spec valid_yaml() :: String.t()
   def valid_yaml, do: @yaml
 

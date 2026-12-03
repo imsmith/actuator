@@ -35,7 +35,7 @@ defmodule ActuatorWeb.TransducerLive.Form do
           <.file_drop
             upload={@uploads.file}
             label="Drop a net or choose a file"
-            hint="tcl · cpn · up to 2 MB"
+            hint={"tcl · cpn · up to #{div(@uploads.file.max_file_size, 1_000_000)} MB"}
           />
           <.input field={@form[:source]} type="textarea" label="Source" rows="18" spellcheck="false" />
           <.input
@@ -65,7 +65,7 @@ defmodule ActuatorWeb.TransducerLive.Form do
      |> allow_upload(:file,
        accept: :any,
        max_entries: 1,
-       max_file_size: 2_000_000,
+       max_file_size: 8_000_000,
        auto_upload: true,
        progress: &handle_progress/3
      )

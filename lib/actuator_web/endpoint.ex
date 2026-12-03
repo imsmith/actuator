@@ -62,9 +62,11 @@ defmodule ActuatorWeb.Endpoint do
   plug Plug.RequestId
   plug Plug.Telemetry, event_prefix: [:phoenix, :endpoint]
 
+  # A deploy over the channel carries whole OpenAPI documents; cloud providers' run to tens of megabytes.
   plug Plug.Parsers,
     parsers: [:urlencoded, :multipart, :json],
     pass: ["*/*"],
+    length: 128_000_000,
     json_decoder: Phoenix.json_library()
 
   plug Plug.MethodOverride

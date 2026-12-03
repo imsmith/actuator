@@ -95,4 +95,60 @@ defmodule ActuatorWeb.ApiSpecLiveTest do
 
     refute html =~ "s3cret"
   end
+
+  test "a large spec uploads, is not echoed into the textarea, and saves whole", %{conn: conn} do
+    big = large_json(400_000)
+    assert byte_size(big) > 300_000
+    {:ok, form_live, _html} = live(conn, ~p"/admin/api_specs/new")
+
+    form_live
+    |> file_input("#api_spec-form", :file, [%{name: "cloud.json", content: big}])
+    |> render_upload("cloud.json")
+
+    refute has_element?(form_live, "#api_spec_source")
+    assert has_element?(form_live, "#api_spec-source-summary", "operations")
+    assert has_element?(form_live, "#api_spec_name[value=cloud]")
+
+    {:ok, _, html} =
+      form_live
+      |> form("#api_spec-form", api_spec: %{name: "cloud"})
+      |> render_submit()
+      |> follow_redirect(conn)
+
+    assert html =~ "Created cloud."
+    assert Actuator.ApiSpecs.get_by_name("cloud").source == big
+  end
+
+  test "editing a large spec keeps its source without rendering it", %{conn: conn} do
+    big = large_json(400_000)
+    spec = api_spec_fixture(%{name: "big", source: big})
+    {:ok, form_live, _} = live(conn, ~p"/admin/api_specs/#{spec}/edit")
+    refute has_element?(form_live, "#api_spec_source")
+
+    {:ok, _, _} =
+      form_live
+      |> form("#api_spec-form", api_spec: %{base_url: "http://elsewhere.test"})
+      |> render_submit()
+      |> follow_redirect(conn)
+
+    assert Actuator.ApiSpecs.get_by_name("big").source == big
+    assert Actuator.ApiSpecs.get_by_name("big").base_url == "http://elsewhere.test"
+  end
+
+  test "the show page offers a large source for download instead of inline", %{conn: conn} do
+    big = large_json(400_000)
+    spec = api_spec_fixture(%{name: "big", source: big})
+    {:ok, view, _} = live(conn, ~p"/admin/api_specs/#{spec}")
+    refute has_element?(view, "#source")
+    assert has_element?(view, "#source-download")
+    conn = get(conn, ~p"/admin/api_specs/#{spec}/source")
+    assert response(conn, 200) == big
+    assert get_resp_header(conn, "content-disposition") |> hd() =~ "big.json"
+  end
+
+  test "the upload limit is large enough for a cloud provider's document", %{conn: conn} do
+    {:ok, form_live, html} = live(conn, ~p"/admin/api_specs/new")
+    assert html =~ "up to 64 MB"
+    assert form_live |> element("#api_spec-form") |> render() =~ "up to 64 MB"
+  end
 end

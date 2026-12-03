@@ -3,6 +3,7 @@ defmodule ActuatorWeb.ApiSpecLive.Show do
   use ActuatorWeb, :live_view
 
   alias Actuator.ApiSpecs
+  alias Actuator.ApiSpecs.ApiSpec
 
   @impl true
   def render(assigns) do
@@ -55,7 +56,18 @@ defmodule ActuatorWeb.ApiSpecLive.Show do
         </table>
       </.card>
 
-      <.code_block id="source" title="source · openapi" code={@api_spec.source} />
+      <.code_block
+        :if={byte_size(@api_spec.source) <= ApiSpec.inline_limit()}
+        id="source"
+        title="source · openapi"
+        code={@api_spec.source}
+      />
+      <p :if={byte_size(@api_spec.source) > ApiSpec.inline_limit()} class="ds-label mt-4">
+        {ApiSpec.describe_source(@api_spec.source)}
+        <a id="source-download" href={~p"/admin/api_specs/#{@api_spec}/source"} download>
+          Download the source
+        </a>
+      </p>
     </Layouts.app>
     """
   end

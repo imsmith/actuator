@@ -5,6 +5,11 @@ defmodule ActuatorWeb.ApiSpecLive.Form do
   alias Actuator.ApiSpecs
   alias Actuator.ApiSpecs.ApiSpec
 
+  # Cloud providers publish OpenAPI documents of tens of megabytes.
+  @max_file_size 64_000_000
+  # A source above this is held server-side and summarised, never round-tripped through the textarea.
+  @inline_limit ApiSpec.inline_limit()
+
   @impl true
   def render(assigns) do
     ~H"""
@@ -30,9 +35,19 @@ defmodule ActuatorWeb.ApiSpecLive.Form do
           <.file_drop
             upload={@uploads.file}
             label="Drop a spec or choose a file"
-            hint="json · yaml · up to 2 MB"
+            hint={"json · yaml · up to #{div(@uploads.file.max_file_size, 1_000_000)} MB"}
           />
-          <.input field={@form[:source]} type="textarea" label="Source" rows="18" spellcheck="false" />
+          <.input
+            :if={inline?(@form)}
+            field={@form[:source]}
+            type="textarea"
+            label="Source"
+            rows="18"
+            spellcheck="false"
+          />
+          <p :if={!inline?(@form)} id="api_spec-source-summary" class="ds-label">
+            {ApiSpec.describe_source(source_of(@form))} Upload another file to replace it.
+          </p>
         </.fieldset>
         <.fieldset
           legend="Calls"
@@ -76,7 +91,7 @@ defmodule ActuatorWeb.ApiSpecLive.Form do
      |> allow_upload(:file,
        accept: :any,
        max_entries: 1,
-       max_file_size: 2_000_000,
+       max_file_size: @max_file_size,
        auto_upload: true,
        progress: &handle_progress/3
      )
@@ -128,8 +143,34 @@ defmodule ActuatorWeb.ApiSpecLive.Form do
     filename |> Path.rootname() |> String.downcase() |> String.replace(~r/[^a-z0-9-]+/, "-")
   end
 
+  # The textarea is absent for a large source, so the params carry none: the one we hold stands.
+  defp with_source(params, socket) do
+    case params do
+      %{"source" => s} when is_binary(s) and s != "" ->
+        params
+
+      _ ->
+        case source_of(socket.assigns.form) || socket.assigns.api_spec.source do
+          nil -> params
+          source -> Map.put(params, "source", source)
+        end
+    end
+  end
+
+  defp source_of(%Phoenix.HTML.Form{params: params, data: data}),
+    do: params["source"] || Map.get(data, :source)
+
+  defp inline?(form) do
+    case source_of(form) do
+      source when is_binary(source) -> byte_size(source) <= @inline_limit
+      _ -> true
+    end
+  end
+
   @impl true
   def handle_event("validate", %{"api_spec" => api_spec_params}, socket) do
+    api_spec_params = with_source(api_spec_params, socket)
+
     changeset =
       socket.assigns.api_spec
       |> ApiSpecs.change_api_spec(api_spec_params)
@@ -141,7 +182,7 @@ defmodule ActuatorWeb.ApiSpecLive.Form do
   end
 
   def handle_event("save", %{"api_spec" => api_spec_params}, socket) do
-    save_api_spec(socket, socket.assigns.live_action, api_spec_params)
+    save_api_spec(socket, socket.assigns.live_action, with_source(api_spec_params, socket))
   end
 
   defp save_api_spec(socket, :edit, api_spec_params) do

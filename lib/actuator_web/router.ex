@@ -65,6 +65,7 @@ defmodule ActuatorWeb.Router do
       live "/api_specs/new", ApiSpecLive.Form, :new
       live "/api_specs/:id", ApiSpecLive.Show, :show
       live "/api_specs/:id/edit", ApiSpecLive.Form, :edit
+      get "/api_specs/:id/source", ApiSpecController, :source
 
       live "/yang_modules", YangModuleLive.Index, :index
       live "/yang_modules/new", YangModuleLive.Form, :new

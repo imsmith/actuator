@@ -114,6 +114,33 @@ defmodule Actuator.ApiSpecs.ApiSpec do
 
   def operations(_), do: []
 
+  @inline_limit 256_000
+
+  @doc "The largest source the admin pages render inline; above it, pages summarise and offer a download."
+  @spec inline_limit() :: pos_integer
+  def inline_limit, do: @inline_limit
+
+  @doc "One line about a source: its size and operation count."
+  @spec describe_source(String.t() | nil) :: String.t()
+  def describe_source(nil), do: "no source"
+
+  def describe_source(source) when is_binary(source) do
+    size = byte_size(source)
+
+    mb =
+      if size >= 1_000_000,
+        do: "#{Float.round(size / 1_000_000, 1)} MB",
+        else: "#{div(size, 1_000)} kB"
+
+    ops =
+      case decode(source) do
+        {:ok, doc} -> "#{length(operations(doc))} operations"
+        _ -> "does not parse"
+      end
+
+    "Source: #{mb}, #{ops}."
+  end
+
   @doc "One operation by id, or `nil`."
   @spec operation(t, String.t()) :: operation | nil
   def operation(%__MODULE__{} = spec, id), do: spec |> operations() |> Enum.find(&(&1.id == id))
