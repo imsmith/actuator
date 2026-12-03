@@ -29,6 +29,12 @@ defmodule Actuator.PrincipalsTest do
     assert {:error, :not_draft} = Versions.approve(Versions.get!(v.id), "bob")
   end
 
+  test "system holds author and approve only: restore and approve_relax are never default (review)" do
+    assert Principals.can?("system", "approve")
+    refute Principals.can?("system", "restore")
+    refute Principals.can?("system", "approve_relax")
+  end
+
   test "capabilities are a Tcl word list" do
     {:ok, p} = Principals.create("dave", ["approve", "restore"])
     assert p.capabilities == "approve restore"

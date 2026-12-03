@@ -232,7 +232,9 @@ defmodule Actuator.Scenarios.Runner do
   defp check(true, _message, state), do: {:ok, state}
   defp check(false, message, _state), do: {:error, message}
 
-  defp fired(%{outcome: %{fired: fired}}, name), do: Enum.find(fired, &(&1.transition == name))
+  # A relax whose gate stayed closed sent nothing: it did not fire.
+  defp fired(%{outcome: %{fired: fired}}, name),
+    do: Enum.find(fired, &(&1.transition == name and &1.gate != :closed))
 
   defp request(state, name) do
     case fired(state, name) do

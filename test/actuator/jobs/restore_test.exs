@@ -122,8 +122,12 @@ defmodule Actuator.Jobs.RestoreTest do
     assert {:error, :forbidden} = Jobs.restore(job, "alice", "because")
     assert {:error, :forbidden} = Jobs.restore(job, "nobody", "because")
     assert {:error, :reason_required} = Jobs.restore(job, "dana", "  ")
+    stale = job
     assert {:ok, job} = Jobs.restore(job, "dana", "done")
     assert {:error, {:status, "restored"}} = Jobs.restore(job, "dana", "again")
+    # a struct read before the restoration does not get a second one through
+    assert {:error, {:status, "restored"}} = Jobs.restore(stale, "dana", "again")
+    assert Actuator.Journal.status_as_of(job.id, DateTime.utc_now()) == "restored"
     assert {:error, {:status, "restored"}} = Jobs.confirm(t.name, job.id, [])
   end
 
@@ -154,6 +158,27 @@ defmodule Actuator.Jobs.RestoreTest do
              }
            } =
              Enum.find(Journal.for_job(job.id), &(&1.topic == "run.restore_failed"))
+
+    # the decision is on record before any set-back went out
+    entries = Journal.for_job(job.id)
+    requested = Enum.find_index(entries, &(&1.topic == "run.restore_requested"))
+
+    restoration_requests =
+      for {%{topic: "action.request", event: %{"data" => %{"restoration" => true}}}, i} <-
+            Enum.with_index(entries),
+          do: i
+
+    assert requested < Enum.min(restoration_requests)
+
+    # a retry sends only what still stands (review)
+    flush()
+    lamp(self(), v)
+
+    assert {:ok, %Job{status: "restored"}} =
+             Jobs.restore(Jobs.get(t.name, job.id), "dana", "undo")
+
+    assert_received {"PUT", "/devices/lamp-2/state", %{"state" => "off"}}
+    refute_received {"PUT", "/devices/lamp-1/state", _}
   end
 
   defp flush do

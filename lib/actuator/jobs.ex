@@ -151,75 +151,99 @@ defmodule Actuator.Jobs do
   end
 
   @doc """
-  Records one caller's corroboration for a run paused at a relax (PRD PR-08).
-  Callers are counted by distinct credential; the same caller again counts
-  once. Journaled as `run.corroborated`; wakes the gate.
+  Records one caller's corroboration for the relax a run is paused at (PRD
+  PR-08). Callers count by distinct credential; the same caller again counts
+  once. Journal first (PR-09), then the signal; wakes the gate.
   """
   @spec corroborate(String.t(), integer | String.t(), String.t()) ::
           {:ok, Gate.counts()} | {:error, :not_found | {:status, String.t()}}
   def corroborate(name, id, caller) when is_binary(caller) do
-    case get(name, id) do
-      nil ->
-        {:error, :not_found}
+    Journal.serialized(fn ->
+      case get(name, id) do
+        nil ->
+          {:error, :not_found}
 
-      %Job{status: "pending_approval"} = job ->
-        Repo.insert!(%Corroboration{job_id: job.id, caller: caller},
-          on_conflict: :nothing,
-          conflict_target: [:job_id, :caller]
-        )
+        %Job{status: "pending_approval", pending_transition: transition} = job
+        when is_binary(transition) ->
+          counts = Gate.counts(job)
+          new? = not Enum.member?(Gate.corroborators(job), caller)
+          n = if new?, do: counts.corroborations + 1, else: counts.corroborations
 
-        counts = Gate.counts(job)
+          Journal.record!(%{
+            topic: "run.corroborated",
+            job_id: job.id,
+            transducer: name,
+            data: %{
+              "transition" => transition,
+              "caller" => caller,
+              "corroborations" => n,
+              "required" => counts.required
+            }
+          })
 
-        Journal.record!(%{
-          topic: "run.corroborated",
-          job_id: job.id,
-          transducer: name,
-          data: %{
-            "caller" => caller,
-            "corroborations" => counts.corroborations,
-            "required" => counts.required
-          }
-        })
+          Repo.insert!(
+            %Corroboration{
+              job_id: job.id,
+              transition: transition,
+              kind: "corroboration",
+              name: caller
+            },
+            on_conflict: :nothing,
+            conflict_target: [:job_id, :transition, :kind, :name]
+          )
 
-        Gate.changed(job.id)
-        {:ok, counts}
+          Gate.changed(job.id)
+          broadcast(job)
+          {:ok, %{counts | corroborations: n}}
 
-      %Job{status: status} ->
-        {:error, {:status, status}}
-    end
+        %Job{status: status} ->
+          {:error, {:status, status}}
+      end
+    end)
   end
 
-  @doc "A principal holding `approve_relax` approves the relax a run is paused at (PRD PR-08). Journaled; wakes the gate."
+  @doc "A principal holding `approve_relax` approves the relax a run is paused at (PRD PR-08). Journal first; wakes the gate."
   @spec approve_relax(Job.t(), String.t()) ::
           {:ok, Job.t()} | {:error, :forbidden | :already_approved | {:status, String.t()}}
-  def approve_relax(%Job{} = job, by) when is_binary(by) do
-    cond do
-      not Actuator.Principals.can?(by, "approve_relax") ->
-        {:error, :forbidden}
+  def approve_relax(%Job{id: id}, by) when is_binary(by) do
+    Journal.serialized(fn ->
+      job = Repo.get!(Job, id)
 
-      job.status != "pending_approval" ->
-        {:error, {:status, job.status}}
+      cond do
+        not Actuator.Principals.can?(by, "approve_relax") ->
+          {:error, :forbidden}
 
-      is_binary(job.relax_approved_by) ->
-        {:error, :already_approved}
+        job.status != "pending_approval" or is_nil(job.pending_transition) ->
+          {:error, {:status, job.status}}
 
-      true ->
-        job =
-          job
-          |> Ecto.Changeset.change(relax_approved_by: by, relax_approved_at: DateTime.utc_now())
-          |> Repo.update!()
+        is_binary(Gate.counts(job).approved_by) ->
+          {:error, :already_approved}
 
-        Journal.record!(%{
-          topic: "run.relax_approved",
-          job_id: job.id,
-          transducer: job.transducer,
-          data: %{"by" => by}
-        })
+        true ->
+          Journal.record!(%{
+            topic: "run.relax_approved",
+            job_id: job.id,
+            transducer: job.transducer,
+            data: %{"transition" => job.pending_transition, "by" => by}
+          })
 
-        Gate.changed(job.id)
-        broadcast(job)
-        {:ok, job}
-    end
+          Repo.insert!(%Corroboration{
+            job_id: job.id,
+            transition: job.pending_transition,
+            kind: "approval",
+            name: by
+          })
+
+          job =
+            job
+            |> Ecto.Changeset.change(relax_approved_by: by, relax_approved_at: DateTime.utc_now())
+            |> Repo.update!()
+
+          Gate.changed(job.id)
+          broadcast(job)
+          {:ok, job}
+      end
+    end)
   end
 
   @doc """
@@ -233,16 +257,29 @@ defmodule Actuator.Jobs do
           {:ok, Job.t()}
           | {:error,
              :forbidden | :reason_required | {:status, String.t()} | {:left_in_effect, [map]}}
-  def restore(%Job{} = job, by, reason) when is_binary(by) and is_binary(reason) do
-    cond do
-      not Actuator.Principals.can?(by, "restore") -> {:error, :forbidden}
-      String.trim(reason) == "" -> {:error, :reason_required}
-      job.status != "contained" -> {:error, {:status, job.status}}
-      true -> do_restore(job, by, String.trim(reason))
-    end
+  def restore(%Job{id: id}, by, reason) when is_binary(by) and is_binary(reason) do
+    # One restoration of a run at a time; the status is read under the lock.
+    :global.trans({{__MODULE__, :restore}, id}, fn ->
+      job = Repo.get!(Job, id)
+
+      cond do
+        not Actuator.Principals.can?(by, "restore") -> {:error, :forbidden}
+        String.trim(reason) == "" -> {:error, :reason_required}
+        job.status != "contained" -> {:error, {:status, job.status}}
+        true -> do_restore(job, by, String.trim(reason))
+      end
+    end)
   end
 
   defp do_restore(job, by, reason) do
+    # The decision is on record before any set-back goes out (PRD PR-09).
+    Journal.record!(%{
+      topic: "run.restore_requested",
+      job_id: job.id,
+      transducer: job.transducer,
+      data: %{"by" => by, "reason" => reason}
+    })
+
     outcome = Reversal.reverse(job, kind: :restoration)
     at = DateTime.utc_now()
 
@@ -260,7 +297,7 @@ defmodule Actuator.Jobs do
           topic: "run.restored",
           job_id: job.id,
           transducer: job.transducer,
-          data: data
+          data: Map.put(data, "status", "restored")
         })
 
         job =
@@ -337,6 +374,10 @@ defmodule Actuator.Jobs do
   `action.request` without an `action.response` after it, or nil.
   """
   @spec in_flight_action(Job.t()) :: String.t() | nil
+  def in_flight_action(%Job{status: "pending_approval", pending_transition: t})
+      when is_binary(t),
+      do: t
+
   def in_flight_action(%Job{id: id}) do
     id
     |> Journal.for_job()
@@ -348,11 +389,9 @@ defmodule Actuator.Jobs do
     end)
   end
 
-  @doc "A job's corroborating callers, in order."
+  @doc "The callers who corroborated the relax the job is paused at, in order."
   @spec corroborations(Job.t()) :: [String.t()]
-  def corroborations(%Job{id: id}),
-    do:
-      Repo.all(from c in Corroboration, where: c.job_id == ^id, order_by: c.id, select: c.caller)
+  def corroborations(%Job{} = job), do: Gate.corroborators(job)
 
   @doc "Most recent jobs for a transducer, newest first."
   @spec recent(Transducer.t(), pos_integer) :: [Job.t()]
@@ -404,7 +443,8 @@ defmodule Actuator.Jobs do
   """
   @spec recover() :: non_neg_integer
   def recover do
-    jobs = Repo.all(from j in Job, where: j.status == "running", order_by: j.id)
+    jobs =
+      Repo.all(from j in Job, where: j.status in ["running", "pending_approval"], order_by: j.id)
 
     for job <- jobs do
       # If the journal is down the job still closes; finish/4 records why.
@@ -562,6 +602,9 @@ defmodule Actuator.Jobs do
          "error" => "relax not approved within the time budget",
          "gate" => Map.new(counts, fn {k, v} -> {to_string(k), v} end)
        }}
+
+  defp outcome({:gate, :no_deadline}, t),
+    do: {500, %{"transition" => t, "error" => "relax action built without a deadline"}}
 
   defp outcome({:scope, label}, t),
     do: {500, %{"transition" => t, "error" => "target does not carry policy label #{label}"}}

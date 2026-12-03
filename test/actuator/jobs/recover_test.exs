@@ -23,12 +23,12 @@ defmodule Actuator.Jobs.RecoverTest do
     %{t: t, spec: spec}
   end
 
-  defp interrupted(t, spec, with_snapshot?) do
+  defp interrupted(t, spec, with_snapshot?, status \\ "running") do
     job = Jobs.enqueue(t, %{"device" => "lamp-2", "state" => "on"})
 
     job =
       job
-      |> Ecto.Changeset.change(status: "running", started_at: DateTime.utc_now(:second))
+      |> Ecto.Changeset.change(status: status, started_at: DateTime.utc_now(:second))
       |> Repo.update!()
 
     if with_snapshot? do
@@ -65,6 +65,28 @@ defmodule Actuator.Jobs.RecoverTest do
 
     assert Enum.find_index(topics, &(&1 == "run.recovered")) <
              Enum.find_index(topics, &(&1 == "run.reversal"))
+  end
+
+  test "a run paused at a relax when the node restarts is set back and ends reversed (review)", %{
+    t: t,
+    spec: spec
+  } do
+    test = self()
+
+    Req.Test.stub(Action, fn conn ->
+      send(test, {conn.method, conn.request_path, conn.body_params})
+      Req.Test.json(conn, %{})
+    end)
+
+    job = interrupted(t, spec, true, "pending_approval")
+    v = Actuator.Versions.get!(job.version_id)
+    assert :not_retiring = Actuator.Versions.retire_if_quiescent(v.id)
+    Repo.update!(Ecto.Changeset.change(v, status: "retiring"))
+    assert :busy = Actuator.Versions.retire_if_quiescent(v.id)
+
+    assert Jobs.recover() == 1
+    assert %Job{status: "reversed"} = Jobs.get(t.name, job.id)
+    assert_received {"PUT", "/devices/lamp-2/state", %{"state" => "off"}}
   end
 
   test "an interrupted run without snapshots ends failed and sends nothing", %{t: t, spec: spec} do

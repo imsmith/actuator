@@ -37,6 +37,7 @@ defmodule Actuator.Versions.Version do
     field :context_svg, :string
     field :detection_id_field, :string
     field :statement, :string
+    field :corroboration_n, :integer, default: 2
 
     timestamps(type: :utc_datetime)
   end
@@ -61,8 +62,10 @@ defmodule Actuator.Versions.Version do
       :net_svg,
       :context_svg,
       :detection_id_field,
-      :statement
+      :statement,
+      :corroboration_n
     ])
+    |> validate_number(:corroboration_n, greater_than_or_equal_to: 2)
     |> Transducer.default_entry_place()
     |> validate_required([:source, :entry_place, :time_budget_ms, :number, :author, :label])
     |> validate_number(:time_budget_ms, greater_than: 0)

@@ -25,13 +25,46 @@ defmodule ActuatorWeb.CorroborationTest do
     assert error =~ "queued"
     assert json_response(post(conn, ~p"/t/#{t.name}", %{body | "job" => 99_999}), 404)
 
-    Actuator.Repo.update!(Ecto.Changeset.change(job, status: "pending_approval"))
+    Actuator.Repo.update!(
+      Ecto.Changeset.change(job, status: "pending_approval", pending_transition: "handle")
+    )
 
     assert %{"status" => "corroborated", "corroborations" => 1, "required" => 2} =
              json_response(post(conn, ~p"/t/#{t.name}", body), 200)
 
     assert [%{topic: "run.corroborated", event: %{"data" => %{"caller" => "sentinel"}}}] =
              Enum.filter(Actuator.Journal.for_job(job.id), &(&1.topic == "run.corroborated"))
+  end
+
+  test "with the journal down a corroboration is 503 and not counted (review)", %{
+    conn: conn,
+    t: t,
+    job: job
+  } do
+    Actuator.Repo.update!(
+      Ecto.Changeset.change(job, status: "pending_approval", pending_transition: "handle")
+    )
+
+    conn = authed(conn, caller_token(t, "sentinel"))
+    Actuator.Repo.query!("DROP TABLE journal")
+    body = %{"type" => "corroboration", "job" => job.id}
+    assert json_response(post(conn, ~p"/t/#{t.name}", body), 503)
+    assert Jobs.corroborations(job) == []
+  end
+
+  test "a corroboration for a missing transducer is 404 and a malformed job is 400 (review)", %{
+    conn: conn,
+    t: t
+  } do
+    assert json_response(post(conn, ~p"/t/ghost", %{"type" => "corroboration", "job" => 1}), 404)
+    conn = authed(conn, caller_token(t, "sentinel"))
+
+    assert json_response(
+             post(conn, ~p"/t/#{t.name}", %{"type" => "corroboration", "job" => %{}}),
+             400
+           )
+
+    assert json_response(post(conn, ~p"/t/#{t.name}", %{"type" => "corroboration"}), 400)
   end
 
   test "the listener document describes the message", %{conn: conn} do

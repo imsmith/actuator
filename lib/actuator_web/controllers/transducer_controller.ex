@@ -26,23 +26,17 @@ defmodule ActuatorWeb.TransducerController do
 
   def actuate(conn, %{"name" => name, "type" => "corroboration"} = params) do
     caller = conn.assigns[:caller] && conn.assigns.caller.name
+    job = params["job"]
 
-    case Jobs.corroborate(name, to_string(params["job"] || ""), caller) do
-      {:ok, counts} ->
-        json(conn, %{
-          status: "corroborated",
-          job: params["job"],
-          corroborations: counts.corroborations,
-          required: counts.required
-        })
+    cond do
+      is_nil(caller) ->
+        conn |> put_status(:not_found) |> json(%{error: "no enabled transducer named #{name}"})
 
-      {:error, :not_found} ->
-        conn |> put_status(:not_found) |> json(%{error: "no job #{params["job"]} for #{name}"})
+      not (is_integer(job) or is_binary(job)) ->
+        conn |> put_status(:bad_request) |> json(%{error: "a corroboration names its job"})
 
-      {:error, {:status, status}} ->
-        conn
-        |> put_status(:conflict)
-        |> json(%{error: "the run is #{status}, not pending approval"})
+      true ->
+        corroborate(conn, name, to_string(job), caller)
     end
   end
 
@@ -108,6 +102,30 @@ defmodule ActuatorWeb.TransducerController do
     end
   rescue
     # No run starts unrecorded (PRD PR-09): the caller retries once the journal is back.
+    Journal.WriteError ->
+      Telemetry.listener(:rejected, %{transducer: name, reason: :journal_unavailable})
+      unavailable(conn)
+  end
+
+  defp corroborate(conn, name, job, caller) do
+    case Jobs.corroborate(name, job, caller) do
+      {:ok, counts} ->
+        json(conn, %{
+          status: "corroborated",
+          job: job,
+          corroborations: counts.corroborations,
+          required: counts.required
+        })
+
+      {:error, :not_found} ->
+        conn |> put_status(:not_found) |> json(%{error: "no job #{job} for #{name}"})
+
+      {:error, {:status, status}} ->
+        conn
+        |> put_status(:conflict)
+        |> json(%{error: "the run is #{status}, not pending approval"})
+    end
+  rescue
     Journal.WriteError ->
       Telemetry.listener(:rejected, %{transducer: name, reason: :journal_unavailable})
       unavailable(conn)

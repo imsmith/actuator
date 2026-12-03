@@ -1,6 +1,8 @@
 defmodule Actuator.ArtifactsTest do
   use Actuator.DataCase, async: false
 
+  import Actuator.TransducersFixtures, only: [transducer_fixture: 0, verified: 1]
+
   alias Actuator.{Artifacts, Repo, Transducers, Versions}
   alias Actuator.Authoring.{Catalog, Session}
   alias Actuator.Transducers.Transducer
@@ -38,6 +40,31 @@ defmodule Actuator.ArtifactsTest do
     p = Session.evaluate(@lights, catalog)
     assert p.diagnostics == []
     Session.accept(p, "lights", catalog, opts)
+  end
+
+  test "the corroboration count lives on the version and travels in the manifest (review)" do
+    t = transducer_fixture()
+
+    {:ok, v} =
+      Actuator.Versions.create_draft(
+        t,
+        verified(%{source: t.source, entry_place: t.entry_place, corroboration_n: 3}),
+        "alice"
+      )
+
+    bundle = Artifacts.bundle(v)
+    assert bundle["manifest.tcl"] =~ "corroboration 3"
+    assert {:ok, loaded} = Artifacts.load(bundle)
+    assert loaded.attrs.corroboration_n == 3
+
+    assert {:error, "manifest.tcl: corroboration" <> _} =
+             Artifacts.load(
+               Map.update!(
+                 bundle,
+                 "manifest.tcl",
+                 &String.replace(&1, "corroboration 3", "corroboration 1")
+               )
+             )
   end
 
   test "an accepted version writes its artifacts and the manifest names every item", %{

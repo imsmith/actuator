@@ -16,7 +16,9 @@ defmodule Actuator.Versions do
   @doc "Creates the next draft version of a transducer, authored by `author`."
   @spec create_draft(Transducer.t(), map, String.t()) ::
           {:ok, Version.t()} | {:error, Ecto.Changeset.t()}
-  def create_draft(%Transducer{id: id}, attrs, author) when is_binary(author) do
+  def create_draft(%Transducer{id: id} = t, attrs, author) when is_binary(author) do
+    attrs = Map.put_new(attrs, :corroboration_n, t.corroboration_n || 2)
+
     number =
       Map.get(attrs, :number) ||
         (Repo.one(from v in Version, where: v.transducer_id == ^id, select: max(v.number)) || 0) +
@@ -234,7 +236,9 @@ defmodule Actuator.Versions do
         busy? =
           Repo.exists?(
             from j in Job,
-              where: j.version_id == ^version_id and j.status in ["queued", "running"]
+              where:
+                j.version_id == ^version_id and
+                  j.status in ["queued", "running", "pending_approval"]
           )
 
         case Repo.get(Version, version_id) do

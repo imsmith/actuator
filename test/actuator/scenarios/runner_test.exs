@@ -99,6 +99,7 @@ defmodule Actuator.Scenarios.RunnerTest do
                "Given the relax gate is closed",
                "When the version runs",
                "Then the run is rejected",
+               "And second does not fire",
                "And first is set back"
              ])
 

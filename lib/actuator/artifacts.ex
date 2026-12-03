@@ -174,7 +174,8 @@ defmodule Actuator.Artifacts do
            integer(one.("time_budget_ms") || "60000", "manifest.tcl: time_budget_ms"),
          {:ok, number} <- integer(one.("version") || "1", "manifest.tcl: version"),
          {:ok, corroboration} <-
-           integer(one.("corroboration") || "2", "manifest.tcl: corroboration") do
+           integer(one.("corroboration") || "2", "manifest.tcl: corroboration"),
+         :ok <- at_least_two(corroboration) do
       secrets =
         Map.new(Map.get(m, "secret", []), fn
           [spec, secret | _] -> {spec, secret}
@@ -272,7 +273,7 @@ defmodule Actuator.Artifacts do
       ["entry_place", v.entry_place],
       ["time_budget_ms", Integer.to_string(v.time_budget_ms)],
       ["detection_id_field", v.detection_id_field],
-      ["corroboration", Integer.to_string(t.corroboration_n || 2)],
+      ["corroboration", Integer.to_string(v.corroboration_n || 2)],
       ["statement", v.statement],
       ["catalog", path, revision]
     ]
@@ -429,6 +430,9 @@ defmodule Actuator.Artifacts do
         sha256(bytes) != hash,
         do: "manifest: #{key} #{name} revision differs from carried content"
   end
+
+  defp at_least_two(n) when n >= 2, do: :ok
+  defp at_least_two(_), do: {:error, "manifest.tcl: corroboration must be at least 2"}
 
   defp dash("-"), do: nil
   defp dash(other), do: other

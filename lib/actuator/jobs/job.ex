@@ -28,6 +28,7 @@ defmodule Actuator.Jobs.Job do
     field :relax_approved_by, :string
     field :relax_approved_at, :utc_datetime_usec
     field :restored_by, :string
+    field :pending_transition, :string
 
     timestamps(type: :utc_datetime)
   end
@@ -55,6 +56,7 @@ defmodule Actuator.Jobs.Job do
       confirmed_at: job.confirmed_at,
       relax_approved_by: job.relax_approved_by,
       restored_by: job.restored_by,
+      pending_transition: job.pending_transition,
       corroborations: Actuator.Jobs.corroborations(job)
     }
   end

@@ -34,12 +34,9 @@ defmodule Actuator.Jobs.Mttc do
           select: {j.status, count(j.id)}
       )
       |> Map.new()
-      |> then(
-        &Map.merge(
-          %{"queued" => 0, "running" => 0, "contained" => 0, "failed" => 0, "reversed" => 0},
-          &1
-        )
-      )
+      |> then(fn found ->
+        Map.merge(Map.new(Actuator.Jobs.Job.statuses(), fn s -> {s, 0} end), found)
+      end)
 
     confirmed_ids =
       Repo.all(

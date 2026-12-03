@@ -67,10 +67,18 @@ defmodule Actuator.Jobs.GateTest do
 
   # Starts the run in a task and returns once the relax has paused it.
   defp start_pending(t, token) do
+    {job, worker} = start_pending_at(t, token, "second")
+    assert_received {"PUT", "/devices/lamp-1/state", %{"state" => "on"}}
+    {job, worker}
+  end
+
+  defp start_pending_at(t, token, transition) do
     job = Jobs.enqueue(t, token)
     worker = Task.async(fn -> Jobs.work() end)
-    assert_receive {:job, _, %Job{status: "pending_approval"}}, 2_000
-    assert_received {"PUT", "/devices/lamp-1/state", %{"state" => "on"}}
+
+    assert_receive {:job, _, %Job{status: "pending_approval", pending_transition: ^transition}},
+                   2_000
+
     {job, worker}
   end
 
@@ -110,7 +118,14 @@ defmodule Actuator.Jobs.GateTest do
     job = finished(worker, t, job)
     assert %Job{status: "rejected", code: 403, result: result} = job
     assert result["error"] =~ "time budget"
-    assert result["gate"] == %{"corroborations" => 1, "required" => 2, "approved_by" => "carol"}
+
+    assert result["gate"] == %{
+             "transition" => "second",
+             "corroborations" => 1,
+             "required" => 2,
+             "approved_by" => "carol"
+           }
+
     assert result["reversed"] == ["first"]
     refute_received {"PUT", "/devices/lamp-2/state", _}
     assert_received {"PUT", "/devices/lamp-1/state", %{"state" => "off"}}
@@ -134,6 +149,90 @@ defmodule Actuator.Jobs.GateTest do
     assert %Job{status: "contained"} = job
     assert_received {"PUT", "/devices/lamp-2/state", %{"state" => "on"}}
     assert Enum.any?(Journal.for_job(job.id), &(&1.topic == "run.gate_opened"))
+  end
+
+  test "each relax needs its own corroborations and approval; the gate names the paused transition (review)",
+       %{t: t, token: token} do
+    first = Enum.find(Transducers.list_bindings(t), &(&1.transition == "first"))
+    {:ok, _} = Transducers.unbind(first)
+
+    {:ok, _} =
+      Transducers.bind(
+        t,
+        "first",
+        first.api_spec,
+        "setState",
+        %{"id" => "device", "state" => "state"},
+        effect: "relax",
+        snapshot: "getDevice"
+      )
+
+    {job, worker} = start_pending_at(t, token, "first")
+    assert %Job{pending_transition: "first"} = Jobs.get(t.name, job.id)
+    assert Jobs.in_flight_action(Jobs.get(t.name, job.id)) == "first"
+    {:ok, _} = Jobs.corroborate(t.name, job.id, "a")
+    {:ok, _} = Jobs.corroborate(t.name, job.id, "b")
+    {:ok, _} = Jobs.approve_relax(Jobs.get(t.name, job.id), "carol")
+
+    assert_receive {:job, _, %Job{status: "pending_approval", pending_transition: "second"}},
+                   2_000
+
+    assert_received {"PUT", "/devices/lamp-1/state", _}
+    assert %{corroborations: 0, approved_by: nil} = Gate.counts(Jobs.get(t.name, job.id))
+    refute_received {"PUT", "/devices/lamp-2/state", _}
+
+    {:ok, _} = Jobs.corroborate(t.name, job.id, "a")
+    {:ok, _} = Jobs.corroborate(t.name, job.id, "b")
+    {:ok, _} = Jobs.approve_relax(Jobs.get(t.name, job.id), "carol")
+    assert %Job{status: "contained"} = finished(worker, t, job)
+  end
+
+  test "the snapshot is taken again after the wait, and the stale one is not set back (review)",
+       %{t: t, token: token} do
+    {job, worker} = start_pending(t, token)
+    # lamp-2 changes while the run waits
+    test = self()
+    version = Versions.current(Transducers.get_by_name(t.name))
+
+    Req.Test.stub(Action, fn conn ->
+      send(test, {conn.method, conn.request_path, conn.body_params})
+
+      case {conn.method, String.split(conn.request_path, "/", trim: true)} do
+        {"GET", ["devices", id]} ->
+          Req.Test.json(conn, labelled(%{"id" => id, "state" => "dim"}, version))
+
+        {"PUT", ["devices", id, "state"]} ->
+          Req.Test.json(conn, %{"id" => id})
+      end
+    end)
+
+    {:ok, _} = Jobs.corroborate(t.name, job.id, "a")
+    {:ok, _} = Jobs.corroborate(t.name, job.id, "b")
+    {:ok, _} = Jobs.approve_relax(Jobs.get(t.name, job.id), "carol")
+    assert %Job{status: "contained"} = finished(worker, t, job)
+
+    seconds =
+      job.id |> Actuator.Jobs.Snapshot.all_for_job() |> Enum.filter(&(&1.transition == "second"))
+
+    assert [
+             %{refused: false, before: %{"state" => "dim"}},
+             %{refused: true, before: %{"state" => "off"}}
+           ] = seconds
+  end
+
+  test "a relax action built without a deadline fails closed (review)", %{t: t, token: token} do
+    v = Versions.current(Transducers.get_by_name(t.name))
+    job = Jobs.enqueue(t, token)
+
+    actions =
+      Transducers.actions(v, Versions.net(v), %{
+        job_id: job.id,
+        transducer: t.name,
+        label: v.label
+      })
+
+    assert {:error, {:gate, :no_deadline}} = actions["second"].("second", %{"r" => token})
+    refute_received {"PUT", "/devices/lamp-2/state", _}
   end
 
   test "approval without approve_relax is refused; corroboration on a run that is not pending is refused",

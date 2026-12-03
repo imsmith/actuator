@@ -20,7 +20,9 @@ defmodule Actuator.Jobs.StatusesTest do
     job = Jobs.enqueue(t, %{"x" => 1})
     :ok = Jobs.work()
     assert %Job{status: "contained"} = Jobs.get(t.name, job.id)
-    assert %{counts: %{"contained" => 1}, unconfirmed_contained: 1} = Jobs.Mttc.report(t)
+    assert %{counts: counts, unconfirmed_contained: 1} = Jobs.Mttc.report(t)
+    assert counts["contained"] == 1
+    assert Enum.sort(Map.keys(counts)) == Enum.sort(Job.statuses())
     assert {:ok, %Job{status: "contained"}} = Jobs.confirm(t.name, job.id, [])
   end
 end

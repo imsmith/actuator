@@ -116,11 +116,13 @@ HTTPS request ──▶ POST /t/<name> ──▶ job row (queued) ──▶ 202 
   that fails leaves the run `contained` and journals what stands.
   `Actuator.Jobs.restore/3`.
 * **Relax gate**: a `relax` action pauses the run in `pending_approval`
-  after its snapshot and scope check until `corroboration_n` callers with
-  distinct credentials have posted `{"type":"corroboration","job":N}` and a
-  principal holding `approve_relax` has approved; a gate still closed at the
-  end of the time budget ends the run `rejected` with earlier changes set
-  back. The simulator and the scenario vocabulary know the gate
+  after its snapshot and scope check until the version's `corroboration_n`
+  callers with distinct credentials have posted
+  `{"type":"corroboration","job":N}` and a principal holding `approve_relax`
+  has approved that transition; the snapshot is taken again before the
+  change goes out. A gate still closed at the end of the time budget ends the
+  run `rejected` with earlier changes set back; a node restart while paused
+  sets the run back too. The simulator and the scenario vocabulary know the gate
   (`Given the relax gate is closed`). `Actuator.Jobs.Gate`.
 * **Run views** at `/admin/runs`: every run live with its state, the action
   in flight and the gate's counts; a run page with its journal, corroborations,
@@ -643,6 +645,7 @@ and approver, is refused; `dana` holds `restore`:
 restore as alice:  {:error, :forbidden}
 restore as dana:   job 1 restored by dana
 
+run.restore_requested  {"by":"dana","reason":"false positive confirmed by the owner"}
 action.request   PUT /devices/lamp-2/state {"state":"off"}   restoration true
 action.request   PUT /devices/lamp-1/state {"state":"off"}   restoration true
 run.restored     {"by":"dana","reason":"false positive confirmed by the owner","reversed":["second","first"]}

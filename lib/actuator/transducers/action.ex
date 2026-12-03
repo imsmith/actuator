@@ -92,9 +92,9 @@ defmodule Actuator.Transducers.Action do
 
   defp snapshot_opts(_binding, _spec, _context), do: nil
 
-  defp gate_opts(%Binding{effect: "relax"}, %{job_id: job_id, deadline: deadline})
-       when is_integer(job_id) and is_integer(deadline),
-       do: %{job_id: job_id, deadline: deadline}
+  # A relax is always gated (PRD PR-08); without a run deadline it fails closed.
+  defp gate_opts(%Binding{effect: "relax", transition: transition}, context),
+    do: %{job_id: context[:job_id], deadline: context[:deadline], transition: transition}
 
   defp gate_opts(_binding, _context), do: nil
 
@@ -131,7 +131,7 @@ defmodule Actuator.Transducers.Action do
 
     with {:ok, snapshot} <- take_snapshot(spec, token, slots, opts[:snapshot], journal),
          :ok <- in_scope(snapshot, opts[:label], journal),
-         :ok <- gate(snapshot, opts[:gate]),
+         {:ok, snapshot} <- gate(snapshot, opts, spec, token, slots, journal),
          {:ok, path, payload} <- shape(spec, op, token, slots) do
       case send_request(
              spec,
@@ -177,17 +177,32 @@ defmodule Actuator.Transducers.Action do
   end
 
   # A relax (PRD PR-08) waits for corroboration and approval before the change
-  # is sent; an expired wait sends nothing, so its snapshot is not set back.
-  defp gate(_snapshot, nil), do: :ok
+  # is sent. An expired wait sends nothing, so its snapshot is not set back.
+  # After a wait the target may have moved: the snapshot is taken again and
+  # the scope re-checked; the stale one is kept for the record, not set back.
+  defp gate(snapshot, opts, spec, token, slots, journal) do
+    case opts[:gate] do
+      nil ->
+        {:ok, snapshot}
 
-  defp gate(snapshot, %{job_id: job_id, deadline: deadline}) do
-    case Actuator.Jobs.Gate.await(job_id, deadline) do
-      :ok ->
-        :ok
-
-      {:error, {:gate, :expired, counts}} ->
+      %{deadline: nil} ->
         if snapshot, do: Snapshot.refuse(snapshot)
-        {:error, {:gate, :expired, counts}}
+        {:error, {:gate, :no_deadline}}
+
+      %{job_id: job_id, deadline: deadline, transition: transition} ->
+        case Actuator.Jobs.Gate.await(job_id, deadline, transition) do
+          :ok ->
+            if snapshot, do: Snapshot.refuse(snapshot)
+
+            with {:ok, fresh} <- take_snapshot(spec, token, slots, opts[:snapshot], journal),
+                 :ok <- in_scope(fresh, opts[:label], journal) do
+              {:ok, fresh}
+            end
+
+          {:error, {:gate, :expired, counts}} ->
+            if snapshot, do: Snapshot.refuse(snapshot)
+            {:error, {:gate, :expired, counts}}
+        end
     end
   end
 

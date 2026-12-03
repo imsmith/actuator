@@ -28,6 +28,7 @@ defmodule Actuator.Jobs.Reversal do
     outcome =
       job_id
       |> Snapshot.for_job()
+      |> Enum.reject(& &1.restored_at)
       |> Enum.reduce(%{reversed: [], left_in_effect: []}, fn snapshot, acc ->
         case set_back(snapshot, name, kind) do
           :ok ->

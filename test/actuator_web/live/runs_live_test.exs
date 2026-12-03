@@ -40,16 +40,14 @@ defmodule ActuatorWeb.RunsLiveTest do
     pending =
       t
       |> Jobs.enqueue(%{"device" => "lamp-2", "state" => "on"})
-      |> Ecto.Changeset.change(status: "pending_approval")
+      |> Ecto.Changeset.change(status: "pending_approval", pending_transition: "handle")
       |> Repo.update!()
 
-    Repo.insert!(%Corroboration{job_id: pending.id, caller: "sentinel"})
-
-    Journal.record!(%{
-      topic: "action.request",
+    Repo.insert!(%Corroboration{
       job_id: pending.id,
-      transducer: t.name,
-      data: %{"transition" => "handle", "method" => "put", "path" => "/devices/lamp-2/state"}
+      transition: "handle",
+      kind: "corroboration",
+      name: "sentinel"
     })
 
     queued = Jobs.enqueue(t, %{"device" => "lamp-3", "state" => "on"})
@@ -70,6 +68,15 @@ defmodule ActuatorWeb.RunsLiveTest do
     assert has_element?(view, "#run-#{p.id}", "handle")
     assert has_element?(view, "#run-#{p.id}", "1/2")
     assert has_element?(view, "#run-#{c.id} a[href='/admin/runs/#{c.id}']")
+  end
+
+  test "the gate counts are live on both pages (review)", %{conn: conn, t: t, pending: p} do
+    {:ok, index, _} = live(conn, ~p"/admin/runs")
+    {:ok, show, _} = live(conn, ~p"/admin/runs/#{p.id}")
+    {:ok, _} = Jobs.corroborate(t.name, p.id, "edr")
+    assert render(index) =~ "2/2"
+    assert has_element?(show, "#gate", "2/2")
+    assert has_element?(show, "#corroborations", "edr")
   end
 
   test "the list is live: a new run appears", %{conn: conn, t: t} do
