@@ -19,6 +19,9 @@ config :actuator,
 # Cloud providers' OpenAPI documents and vendor YANG trees both run to tens of megabytes.
 config :actuator, upload_limit: 64_000_000
 
+# A detection body is small (PRD NFR-02); the queue is bounded so a flood answers 503, not an OOM.
+config :actuator, listener_body_limit: 1_000_000, queue_capacity: 1000
+
 # Which deployable this node is: :runtime, :authoring or :both (dev and test). See Actuator.role/0.
 config :actuator, role: :both
 

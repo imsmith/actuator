@@ -142,6 +142,13 @@ defmodule Actuator.Jobs do
     end)
   end
 
+  @doc "True when the queued jobs have reached `:queue_capacity` (PRD NFR-02)."
+  @spec queue_full?() :: boolean
+  def queue_full? do
+    capacity = Application.fetch_env!(:actuator, :queue_capacity)
+    Repo.aggregate(from(j in Job, where: j.status == "queued"), :count) >= capacity
+  end
+
   @doc "Most recent jobs for a transducer, newest first."
   @spec recent(Transducer.t(), pos_integer) :: [Job.t()]
   def recent(%Transducer{id: id}, limit \\ 50) do

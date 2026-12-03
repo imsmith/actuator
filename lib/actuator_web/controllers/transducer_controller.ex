@@ -30,18 +30,18 @@ defmodule ActuatorWeb.TransducerController do
         body = Map.delete(params, "name")
         caller = conn.assigns[:caller] && conn.assigns.caller.name
 
-        case validate(t, body) do
-          :ok ->
-            job = Jobs.enqueue(t, body, caller: caller)
-            Telemetry.listener(:accepted, %{transducer: name, place: place})
-            href = ~p"/t/#{name}/jobs/#{job.id}"
+        with :ok <- validate(t, body),
+             :ok <- room(t) do
+          job = Jobs.enqueue(t, body, caller: caller)
+          Telemetry.listener(:accepted, %{transducer: name, place: place})
+          href = ~p"/t/#{name}/jobs/#{job.id}"
 
-            conn
-            |> put_status(:accepted)
-            |> put_resp_header("location", href)
-            |> json(%{status: "queued", job: job.id, transducer: name, place: place, href: href})
-
-          {:error, violations} ->
+          conn
+          |> put_status(:accepted)
+          |> put_resp_header("location", href)
+          |> json(%{status: "queued", job: job.id, transducer: name, place: place, href: href})
+        else
+          {:error, violations} when is_list(violations) ->
             Journal.record!(%{
               topic: "run.rejected",
               transducer: name,
@@ -58,6 +58,20 @@ defmodule ActuatorWeb.TransducerController do
             conn
             |> put_status(:unprocessable_entity)
             |> json(%{error: "invalid detection", violations: violations})
+
+          {:error, :queue_full} ->
+            Journal.record!(%{
+              topic: "run.rejected",
+              transducer: name,
+              data: %{"transducer" => name, "reason" => "503", "caller" => caller}
+            })
+
+            Telemetry.listener(:rejected, %{transducer: name, reason: :queue_full})
+
+            conn
+            |> put_status(:service_unavailable)
+            |> put_resp_header("retry-after", "5")
+            |> json(%{error: "queue full"})
         end
 
       nil ->
@@ -70,6 +84,8 @@ defmodule ActuatorWeb.TransducerController do
       Telemetry.listener(:rejected, %{transducer: name, reason: :journal_unavailable})
       unavailable(conn)
   end
+
+  defp room(_t), do: if(Jobs.queue_full?(), do: {:error, :queue_full}, else: :ok)
 
   # A version with no data model (a legacy upload) skips validation.
   defp validate(t, body) do

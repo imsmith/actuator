@@ -92,7 +92,7 @@ defmodule ActuatorWeb.Router do
 
   # A detection or a confirmation needs a caller credential (PRD PR-02).
   scope "/t", ActuatorWeb do
-    pipe_through [:api, ActuatorWeb.Plugs.CallerAuth]
+    pipe_through [:api, ActuatorWeb.Plugs.CallerAuth, ActuatorWeb.Plugs.BodyLimit]
 
     post "/:name", TransducerController, :actuate
   end

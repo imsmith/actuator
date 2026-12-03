@@ -118,6 +118,7 @@ defmodule Actuator.Transducers.ListenerSpec do
         "security" => [%{"caller" => []}],
         "responses" => %{
           "401" => %{"description" => "No credential issued for this transducer to the caller"},
+          "413" => %{"description" => "The body exceeds the configured listener body limit"},
           "422" => %{
             "description" =>
               "The body does not fit the version's data model: `violations` lists `field` and `message`"
@@ -129,7 +130,10 @@ defmodule Actuator.Transducers.ListenerSpec do
             "description" =>
               "The job is not succeeded, or is already confirmed; `error` names its status"
           },
-          "503" => %{"description" => "The journal cannot be written; retry after `retry-after`"},
+          "503" => %{
+            "description" =>
+              "The journal cannot be written or the queue is full; retry after `retry-after`"
+          },
           "404" => %{"$ref" => "#/components/responses/NotFound"}
         }
       }
