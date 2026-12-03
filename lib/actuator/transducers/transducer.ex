@@ -15,6 +15,7 @@ defmodule Actuator.Transducers.Transducer do
     field :source, :string
     field :entry_place, :string
     field :enabled, :boolean, default: true
+    field :time_budget_ms, :integer, default: 60_000
 
     timestamps(type: :utc_datetime)
   end
@@ -31,9 +32,10 @@ defmodule Actuator.Transducers.Transducer do
   @spec changeset(t, map) :: Ecto.Changeset.t()
   def changeset(transducer, attrs) do
     transducer
-    |> cast(attrs, [:name, :source, :entry_place, :enabled])
+    |> cast(attrs, [:name, :source, :entry_place, :enabled, :time_budget_ms])
     |> default_entry_place()
-    |> validate_required([:name, :source, :entry_place])
+    |> validate_required([:name, :source, :entry_place, :time_budget_ms])
+    |> validate_number(:time_budget_ms, greater_than: 0)
     |> validate_format(:name, @name_format,
       message: "must be lowercase letters, digits, and dashes"
     )

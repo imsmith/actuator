@@ -93,4 +93,66 @@ defmodule Actuator.TransducersTest do
     assert {:ok, _} = Transducers.delete_transducer(t)
     assert Transducers.list_transducers() == []
   end
+
+  describe "effect, snapshot and timeout" do
+    import Actuator.ApiSpecsFixtures
+
+    setup do
+      %{t: transducer_fixture(), spec: api_spec_fixture()}
+    end
+
+    test "bind/6 stores effect, snapshot and timeout", %{t: t, spec: spec} do
+      assert {:ok, b} =
+               Transducers.bind(t, "handle", spec, "setState", %{},
+                 effect: "tighten",
+                 snapshot: "listDevices",
+                 timeout_ms: 2_000
+               )
+
+      assert %{effect: "tighten", snapshot_operation_id: "listDevices", timeout_ms: 2_000} = b
+    end
+
+    test "a tighten binding needs a snapshot", %{t: t, spec: spec} do
+      assert {:error, changeset} =
+               Transducers.bind(t, "handle", spec, "setState", %{}, effect: "tighten")
+
+      assert %{snapshot_operation_id: ["is required for tighten and relax"]} =
+               errors_on(changeset)
+    end
+
+    test "a snapshot operation must be in the spec", %{t: t, spec: spec} do
+      assert {:error, changeset} =
+               Transducers.bind(t, "handle", spec, "setState", %{},
+                 effect: "tighten",
+                 snapshot: "nope"
+               )
+
+      assert %{snapshot_operation_id: ["is not in the spec"]} = errors_on(changeset)
+    end
+
+    test "effect is one of three words", %{t: t, spec: spec} do
+      assert {:error, changeset} =
+               Transducers.bind(t, "handle", spec, "setState", %{}, effect: "sideways")
+
+      assert %{effect: [_]} = errors_on(changeset)
+    end
+
+    test "bind/5 and bind/4 default to observe with the default timeout", %{t: t, spec: spec} do
+      assert {:ok, %{effect: "observe", timeout_ms: 10_000, snapshot_operation_id: nil}} =
+               Transducers.bind(t, "handle", spec, "setState")
+    end
+
+    test "time budget defaults and refuses zero" do
+      assert %{time_budget_ms: 60_000} = transducer_fixture()
+
+      assert {:error, changeset} =
+               Transducers.create_transducer(%{
+                 name: "zero",
+                 source: valid_source(),
+                 time_budget_ms: 0
+               })
+
+      assert %{time_budget_ms: [_]} = errors_on(changeset)
+    end
+  end
 end

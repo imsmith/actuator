@@ -3,6 +3,11 @@ defmodule Actuator.Transducers.Binding do
   Binds one transition of a transducer to one operation of an API spec. When the
   transition fires, `Actuator.Transducers.Action` performs the operation with the
   consumed token and the response becomes the produced token.
+
+  `effect` is `tighten`, `relax` or `observe`. A `tighten` or `relax` binding
+  names a `snapshot_operation_id`, the operation that reads the configuration
+  it is about to change; its response is the before-state that reversal
+  writes back. `timeout_ms` bounds every call the binding makes.
   """
 
   use Ecto.Schema
@@ -13,10 +18,15 @@ defmodule Actuator.Transducers.Binding do
 
   @type t :: %__MODULE__{}
 
+  @effects ~w(tighten relax observe)
+
   schema "bindings" do
     field :transition, :string
     field :operation_id, :string
     field :slots, :string
+    field :effect, :string, default: "observe"
+    field :snapshot_operation_id, :string
+    field :timeout_ms, :integer, default: 10_000
     belongs_to :transducer, Transducer
     belongs_to :api_spec, ApiSpec
 
@@ -55,8 +65,18 @@ defmodule Actuator.Transducers.Binding do
   @spec changeset(t, map, Transducer.t(), ApiSpec.t()) :: Ecto.Changeset.t()
   def changeset(binding, attrs, %Transducer{} = transducer, %ApiSpec{} = spec) do
     binding
-    |> cast(attrs, [:transition, :operation_id, :slots])
-    |> validate_required([:transition, :operation_id])
+    |> cast(attrs, [
+      :transition,
+      :operation_id,
+      :slots,
+      :effect,
+      :snapshot_operation_id,
+      :timeout_ms
+    ])
+    |> validate_required([:transition, :operation_id, :effect, :timeout_ms])
+    |> validate_inclusion(:effect, @effects, message: "is not tighten, relax or observe")
+    |> validate_number(:timeout_ms, greater_than: 0)
+    |> validate_snapshot(spec)
     |> validate_change(:slots, fn :slots, text ->
       case ExCpn.Tcl.words(text) do
         {:ok, words} when rem(length(words), 2) == 0 -> []
@@ -74,5 +94,23 @@ defmodule Actuator.Transducers.Binding do
       if ApiSpec.operation(spec, id), do: [], else: [operation_id: "is not in the spec"]
     end)
     |> unique_constraint([:transducer_id, :transition], message: "is already bound")
+  end
+
+  # A change needs the read that precedes it (PRD PR-04); an observe does not.
+  defp validate_snapshot(changeset, %ApiSpec{} = spec) do
+    effect = get_field(changeset, :effect)
+
+    case get_field(changeset, :snapshot_operation_id) do
+      nil when effect in ["tighten", "relax"] ->
+        add_error(changeset, :snapshot_operation_id, "is required for tighten and relax")
+
+      nil ->
+        changeset
+
+      id ->
+        if ApiSpec.operation(spec, id),
+          do: changeset,
+          else: add_error(changeset, :snapshot_operation_id, "is not in the spec")
+    end
   end
 end
