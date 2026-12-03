@@ -62,12 +62,35 @@ defmodule ActuatorWeb.Endpoint do
   plug Plug.RequestId
   plug Plug.Telemetry, event_prefix: [:phoenix, :endpoint]
 
+  # A detection body is bounded (PRD NFR-02): an oversized content-length is
+  # refused before anything is read, and the listener's parser reads no more
+  # than the limit even when the length is not declared.
+  plug ActuatorWeb.Plugs.BodyLimit
+  plug :parse_body
+
   # A deploy over the channel carries whole OpenAPI documents; cloud providers' run to tens of megabytes.
-  plug Plug.Parsers,
-    parsers: [:urlencoded, :multipart, :json],
-    pass: ["*/*"],
-    length: 128_000_000,
-    json_decoder: Phoenix.json_library()
+  @parsers Plug.Parsers.init(
+             parsers: [:urlencoded, :multipart, :json],
+             pass: ["*/*"],
+             length: 128_000_000,
+             json_decoder: Phoenix.json_library()
+           )
+
+  defp parse_body(%Plug.Conn{path_info: ["t" | _]} = conn, _opts) do
+    limit = Application.fetch_env!(:actuator, :listener_body_limit)
+
+    Plug.Parsers.call(
+      conn,
+      Plug.Parsers.init(
+        parsers: [:urlencoded, :multipart, :json],
+        pass: ["*/*"],
+        length: limit,
+        json_decoder: Phoenix.json_library()
+      )
+    )
+  end
+
+  defp parse_body(conn, _opts), do: Plug.Parsers.call(conn, @parsers)
 
   plug Plug.MethodOverride
   plug Plug.Head

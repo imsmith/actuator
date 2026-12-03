@@ -1,14 +1,15 @@
 defmodule ActuatorWeb.Plugs.BodyLimit do
   @moduledoc """
   Refuses a detection body larger than `:listener_body_limit` (PRD NFR-02)
-  with 413, journaled as `run.rejected` reason 413. The declared
-  content-length is checked first; without one, the parsed body's encoded
-  size counts.
+  with 413, journaled as `run.rejected` reason 413 when the transducer
+  exists. In the endpoint, before the parsers, the declared content-length
+  is checked so nothing is read; in the router, after authentication, the
+  parsed body's encoded size counts for a request that declared none.
   """
 
   import Plug.Conn
 
-  alias Actuator.Journal
+  alias Actuator.{Journal, Transducers}
 
   @behaviour Plug
 
@@ -16,21 +17,15 @@ defmodule ActuatorWeb.Plugs.BodyLimit do
   def init(opts), do: opts
 
   @impl true
-  def call(conn, _opts) do
+  def call(%Plug.Conn{method: "POST", path_info: ["t", name]} = conn, _opts) do
     limit = Application.fetch_env!(:actuator, :listener_body_limit)
 
     if size(conn) > limit do
-      name = conn.path_params["name"]
-
-      Journal.record!(%{
-        topic: "run.rejected",
-        transducer: name,
-        data: %{
-          "transducer" => name,
-          "reason" => "413",
+      if Transducers.get_by_name(name) do
+        Journal.Rejections.record(name, "413", %{
           "caller" => conn.assigns[:caller] && conn.assigns.caller.name
-        }
-      })
+        })
+      end
 
       conn
       |> put_status(:request_entity_too_large)
@@ -39,7 +34,16 @@ defmodule ActuatorWeb.Plugs.BodyLimit do
     else
       conn
     end
+  rescue
+    Journal.WriteError ->
+      conn
+      |> put_status(:service_unavailable)
+      |> put_resp_header("retry-after", "5")
+      |> Phoenix.Controller.json(%{error: "journal unavailable"})
+      |> halt()
   end
+
+  def call(conn, _opts), do: conn
 
   defp size(conn) do
     case get_req_header(conn, "content-length") do

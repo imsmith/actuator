@@ -105,6 +105,91 @@ defmodule Actuator.Journal.LineageTest do
     assert Transducers.get_by_name("lights") == nil
   end
 
+  test "an export with lineage verifies when the version retired right after the run (review: chain order)",
+       %{v: v, catalog: catalog} do
+    {:ok, v} = Versions.approve(v, "bob")
+    {:ok, _} = Versions.deploy(v)
+    t = Transducers.get_enabled("lights")
+    job = Actuator.Jobs.enqueue(t, %{"id" => "INC-1", "device" => "lamp-1", "state" => "on"})
+
+    # version 2 deploys while the job is queued: version 1 is retiring and retires when the job ends
+    {:ok, v2} =
+      Session.accept(Session.evaluate(@lights, catalog), "lights", catalog, author: "alice")
+
+    {:ok, v2} = Versions.approve(v2, "bob")
+    {:ok, _} = Versions.deploy(v2)
+
+    Req.Test.set_req_test_to_shared(%{})
+    on_exit(fn -> Req.Test.set_req_test_to_private(%{}) end)
+
+    Req.Test.stub(Actuator.Transducers.Action, fn conn ->
+      Req.Test.json(conn, %{"id" => "lamp-1", "labels" => [v.label]})
+    end)
+
+    :ok = Actuator.Jobs.work()
+
+    job = Actuator.Jobs.get("lights", job.id)
+    assert Versions.get!(v.id).status == "retired"
+    events = Export.with_lineage(job)
+    assert "org.actuator.version.retired" in Enum.map(events, & &1["type"])
+    assert {:ok, _} = Export.verify(events)
+  end
+
+  test "a lineage that describes another version, or lacks the acceptance, is refused", %{
+    conn: conn,
+    v: v,
+    catalog: catalog
+  } do
+    {:ok, v} = Versions.approve(v, "bob")
+    bundle = Artifacts.bundle(v, catalog: catalog)
+
+    # a genuine lineage, but of another policy
+    {:ok, o} =
+      Session.accept(Session.evaluate(@lights, catalog), "other-lights", catalog, author: "alice")
+
+    other = Artifacts.bundle(o, catalog: catalog)["lineage.json"]
+    assert {:ok, _} = Export.verify(Jason.decode!(other))
+
+    Repo.delete_all(Transducer)
+    Repo.delete_all(ApiSpecs.ApiSpec)
+
+    conn1 =
+      channel(conn)
+      |> post(~p"/channel/deploy", %{
+        "bundle" => Map.put(bundle, "lineage.json", other),
+        "approved_by" => "bob"
+      })
+
+    assert %{"error" => "lineage does not describe" <> _} = json_response(conn1, 422)
+
+    only_approved =
+      bundle["lineage.json"]
+      |> Jason.decode!()
+      |> Enum.reject(&(&1["type"] == "org.actuator.version.accepted"))
+      |> Jason.encode!()
+
+    conn2 =
+      channel(conn)
+      |> post(~p"/channel/deploy", %{
+        "bundle" => Map.put(bundle, "lineage.json", only_approved),
+        "approved_by" => "bob"
+      })
+
+    assert %{"error" => "lineage does not describe" <> _} = json_response(conn2, 422)
+    assert Transducers.get_by_name("lights") == nil
+
+    # the recorded lineage names the batch it holds
+    conn3 =
+      channel(conn) |> post(~p"/channel/deploy", %{"bundle" => bundle, "approved_by" => "bob"})
+
+    assert json_response(conn3, 201)
+
+    assert [%{event: %{"data" => %{"sha256" => sha}}}] =
+             Enum.filter(Journal.for_version("lights", 1), &(&1.topic == "version.lineage"))
+
+    assert sha == Artifacts.sha256(bundle["lineage.json"])
+  end
+
   test "an export by detection id shows the run and the policy behind it, and verifies", %{
     conn: conn,
     v: v
@@ -131,8 +216,7 @@ defmodule Actuator.Journal.LineageTest do
              &(&1["type"] == "org.actuator.version.accepted" and &1["data"]["statement"] =~ "lamp")
            )
 
-    assert {:ok, %{gaps: g}} = Export.verify(events)
-    assert g >= 1
+    assert {:ok, _} = Export.verify(events)
 
     plain = json_response(get(conn, ~p"/t/lights/jobs/#{job_id}/journal"), 200)
     refute "org.actuator.version.accepted" in Enum.map(plain, & &1["type"])

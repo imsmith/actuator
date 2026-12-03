@@ -15,7 +15,8 @@ defmodule Actuator.Application do
         ActuatorWeb.Telemetry,
         Actuator.Repo,
         {DNSCluster, query: Application.get_env(:actuator, :dns_cluster_query) || :ignore},
-        {Phoenix.PubSub, name: Actuator.PubSub}
+        {Phoenix.PubSub, name: Actuator.PubSub},
+        Actuator.Journal.Rejections
       ] ++
         runtime_only([Actuator.Jobs.Pool]) ++
         [ActuatorWeb.Endpoint] ++ runtime_only(announce()) ++ busybody()

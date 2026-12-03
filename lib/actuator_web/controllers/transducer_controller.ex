@@ -31,9 +31,8 @@ defmodule ActuatorWeb.TransducerController do
         caller = conn.assigns[:caller] && conn.assigns.caller.name
 
         with :ok <- validate(t, body),
-             {:ok, key} <- fresh(t, body),
-             :ok <- room(t) do
-          job = Jobs.enqueue(t, body, caller: caller, detection_id: key)
+             :ok <- room(t),
+             {:ok, job} <- Jobs.enqueue_detection(t, body, caller: caller) do
           Telemetry.listener(:accepted, %{transducer: name, place: place})
           href = ~p"/t/#{name}/jobs/#{job.id}"
 
@@ -43,15 +42,9 @@ defmodule ActuatorWeb.TransducerController do
           |> json(%{status: "queued", job: job.id, transducer: name, place: place, href: href})
         else
           {:error, violations} when is_list(violations) ->
-            Journal.record!(%{
-              topic: "run.rejected",
-              transducer: name,
-              data: %{
-                "transducer" => name,
-                "reason" => "422",
-                "caller" => caller,
-                "fields" => Enum.map(violations, & &1.field)
-              }
+            Journal.Rejections.record(name, "422", %{
+              "caller" => caller,
+              "fields" => violations |> Enum.map(& &1.field) |> Enum.take(50)
             })
 
             Telemetry.listener(:rejected, %{transducer: name, reason: :invalid})
@@ -77,11 +70,7 @@ defmodule ActuatorWeb.TransducerController do
             |> json(%{status: "duplicate", job: job.id, transducer: name, href: href})
 
           {:error, :queue_full} ->
-            Journal.record!(%{
-              topic: "run.rejected",
-              transducer: name,
-              data: %{"transducer" => name, "reason" => "503", "caller" => caller}
-            })
+            Journal.Rejections.record(name, "503", %{"caller" => caller})
 
             Telemetry.listener(:rejected, %{transducer: name, reason: :queue_full})
 
@@ -103,26 +92,6 @@ defmodule ActuatorWeb.TransducerController do
   end
 
   defp room(_t), do: if(Jobs.queue_full?(), do: {:error, :queue_full}, else: :ok)
-
-  # PRD PR-07: the same detection id within the window is the same run.
-  defp fresh(t, body) do
-    case Actuator.Versions.current(t) do
-      nil ->
-        {:ok, nil}
-
-      version ->
-        case Actuator.Jobs.Dedupe.key(version, body) do
-          nil ->
-            {:ok, nil}
-
-          key ->
-            case Actuator.Jobs.Dedupe.existing(t, key) do
-              nil -> {:ok, key}
-              job -> {:duplicate, job}
-            end
-        end
-    end
-  end
 
   # A version with no data model (a legacy upload) skips validation.
   defp validate(t, body) do

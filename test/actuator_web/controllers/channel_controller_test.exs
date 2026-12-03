@@ -126,9 +126,11 @@ defmodule ActuatorWeb.ChannelControllerTest do
   end
 
   test "the same bundle twice is one version, numbered as the manifest says", %{conn: conn} do
+    # A renumbered manifest no longer matches its lineage, so this is a bundle without one.
     bundle =
       bundle_from_elsewhere()
       |> Map.update!("manifest.tcl", &String.replace(&1, "version 1", "version 7"))
+      |> Map.delete("lineage.json")
 
     c1 = authed(conn) |> post(~p"/channel/deploy", %{"bundle" => bundle, "approved_by" => "bob"})
     assert %{"version" => 7} = json_response(c1, 201)

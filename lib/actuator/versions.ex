@@ -101,7 +101,13 @@ defmodule Actuator.Versions do
           Journal.record!(%{
             topic: "version.approved",
             transducer: name,
-            data: %{"transducer" => name, "number" => v.number, "by" => by, "author" => v.author}
+            data: %{
+              "transducer" => name,
+              "number" => v.number,
+              "label" => v.label,
+              "by" => by,
+              "author" => v.author
+            }
           })
 
           v

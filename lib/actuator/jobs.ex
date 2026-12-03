@@ -24,7 +24,7 @@ defmodule Actuator.Jobs do
   import Ecto.Query, warn: false
 
   alias Actuator.Journal
-  alias Actuator.Jobs.{Job, Reversal, Snapshot}
+  alias Actuator.Jobs.{Dedupe, Job, Reversal, Snapshot}
   alias Actuator.Repo
   alias Actuator.Transducers
   alias Actuator.Transducers.{Telemetry, Transducer}
@@ -40,11 +40,23 @@ defmodule Actuator.Jobs do
   @spec topic(String.t()) :: String.t()
   def topic(name), do: "jobs:" <> name
 
-  @doc "Queues one token for a transducer and wakes the workers. `opts`: `:caller` (the credential's name), `:detection_id`."
+  @doc "Queues one token for a transducer and wakes the workers. `opts`: `:caller` (the credential's name). A repeated detection id returns the existing job."
   @spec enqueue(Transducer.t(), map, keyword) :: Job.t()
   def enqueue(%Transducer{} = t, token, opts \\ []) when is_map(token) do
+    {_, job} = enqueue_detection(t, token, opts)
+    job
+  end
+
+  @doc """
+  Queues a detection (PRD PR-07): `{:ok, job}`, or `{:duplicate, job}` when
+  the deployed version names a detection-id field and a job with that id was
+  accepted within the transducer's window. The check runs under the chain
+  lock, inside the same transaction as the insert, so two identical
+  detections at the same moment start one run.
+  """
+  @spec enqueue_detection(Transducer.t(), map, keyword) :: {:ok, Job.t()} | {:duplicate, Job.t()}
+  def enqueue_detection(%Transducer{} = t, token, opts \\ []) when is_map(token) do
     caller = Keyword.get(opts, :caller)
-    detection_id = Keyword.get(opts, :detection_id)
 
     # The chain lock is taken before the database transaction and held across
     # it, so no worker can wait on our write lock while we wait on its chain lock.
@@ -56,6 +68,13 @@ defmodule Actuator.Jobs do
           version_id =
             Repo.one(from x in Transducer, where: x.id == ^t.id, select: x.current_version_id) ||
               raise("#{t.name} has no deployed version")
+
+          detection_id = Dedupe.key(Repo.get!(Actuator.Versions.Version, version_id), token)
+
+          with key when is_binary(key) <- detection_id,
+               %Job{} = existing <- Dedupe.existing(t, key) do
+            Repo.rollback({:duplicate, existing})
+          end
 
           job =
             Repo.insert!(%Job{
@@ -89,13 +108,22 @@ defmodule Actuator.Jobs do
         {:ok, job} ->
           job
 
+        {:error, {:duplicate, _} = duplicate} ->
+          duplicate
+
         {:error, reason} ->
           raise Journal.WriteError, message: "journal unavailable: #{inspect(reason)}"
       end
 
-    broadcast(job)
-    Phoenix.PubSub.broadcast(Actuator.PubSub, @wake, :enqueued)
-    job
+    case job do
+      {:duplicate, _} = duplicate ->
+        duplicate
+
+      %Job{} ->
+        broadcast(job)
+        Phoenix.PubSub.broadcast(Actuator.PubSub, @wake, :enqueued)
+        {:ok, job}
+    end
   end
 
   @doc "A job by transducer name and id, or `nil`."

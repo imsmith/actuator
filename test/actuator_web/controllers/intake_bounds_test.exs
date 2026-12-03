@@ -32,6 +32,49 @@ defmodule ActuatorWeb.IntakeBoundsTest do
     assert json_response(conn, 413)
   end
 
+  test "an oversized body to a transducer that does not exist is 413 without a journal entry (review)",
+       %{
+         conn: conn
+       } do
+    limit = Application.fetch_env!(:actuator, :listener_body_limit)
+    before = Actuator.Repo.aggregate(Actuator.Journal.Entry, :count)
+
+    conn =
+      conn
+      |> delete_req_header("authorization")
+      |> put_req_header("content-length", "#{limit + 1}")
+      |> post(~p"/t/ghost", %{"x" => 1})
+
+    assert json_response(conn, 413)
+    assert Actuator.Repo.aggregate(Actuator.Journal.Entry, :count) == before
+  end
+
+  test "the listener's parser refuses a body over the limit before decoding it (review)" do
+    limit = Application.fetch_env!(:actuator, :listener_body_limit)
+    big = Jason.encode!(%{"blob" => String.duplicate("x", limit + 1)})
+
+    conn =
+      Phoenix.ConnTest.build_conn(:post, "/t/anything", big)
+      |> Plug.Conn.put_req_header("content-type", "application/json")
+
+    assert_raise Plug.Parsers.RequestTooLargeError, fn -> ActuatorWeb.Endpoint.call(conn, []) end
+  end
+
+  test "repeated rejections of one kind are journaled once per window with a count (review)", %{
+    conn: conn,
+    transducer: t
+  } do
+    raw = delete_req_header(conn, "authorization")
+    for _ <- 1..5, do: post(raw, ~p"/t/#{t.name}", %{"x" => 1})
+    assert [%{event: %{"data" => %{"reason" => "401"}}}] = rejected_entries(t.name)
+
+    Actuator.Journal.Rejections.expire_all()
+    post(raw, ~p"/t/#{t.name}", %{"x" => 1})
+
+    assert [%{event: %{"data" => %{"reason" => "401", "suppressed" => 4}}}, _] =
+             rejected_entries(t.name)
+  end
+
   test "a full queue answers 503 with retry-after and queues nothing", %{
     conn: conn,
     transducer: t

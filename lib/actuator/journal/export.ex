@@ -55,7 +55,9 @@ defmodule Actuator.Journal.Export do
           {[], []}
       end
 
-    to_cloudevents(own ++ version_entries) ++ carried
+    # In chain order: a `version.retired` written right after the last run on
+    # the version has that run's terminal entry as its `prev`.
+    to_cloudevents(Enum.sort_by(own ++ version_entries, & &1.id)) ++ carried
   end
 
   defp carried(entries) do

@@ -34,11 +34,7 @@ defmodule ActuatorWeb.Plugs.CallerAuth do
   def call(conn, _opts), do: conn
 
   defp reject(conn, name) do
-    Journal.record!(%{
-      topic: "run.rejected",
-      transducer: name,
-      data: %{"transducer" => name, "reason" => "401"}
-    })
+    Journal.Rejections.record(name, "401", %{})
 
     conn
     |> put_status(:unauthorized)

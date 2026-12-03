@@ -109,7 +109,7 @@ defmodule ActuatorWeb.ChannelController do
   defp import_and_deploy(bundle, by) do
     Repo.transaction(fn ->
       with {:ok, loaded} <- Artifacts.load(bundle),
-           {:ok, lineage} <- verify_lineage(loaded[:lineage]),
+           {:ok, lineage} <- verify_lineage(loaded[:lineage], loaded),
            previous = previous_number(loaded.transducer),
            {:ok, v} <- Versions.import(loaded, approved_by: by),
            {:ok, v} <- Versions.deploy(v),
@@ -142,21 +142,38 @@ defmodule ActuatorWeb.ChannelController do
 
   # Lineage (PRD PR-20): the authoring environment's entries for the version,
   # verified as a chain before anything of the bundle takes effect.
-  defp verify_lineage(nil), do: {:ok, []}
+  # A bundle made without a session (a legacy version) carries no lineage.
+  defp verify_lineage(nil, _loaded), do: {:ok, nil}
 
-  defp verify_lineage(json) when is_binary(json) do
+  defp verify_lineage(json, loaded) when is_binary(json) do
     with {:ok, events} when is_list(events) <- Jason.decode(json),
-         {:ok, _} <- Export.verify(events) do
-      {:ok, events}
+         {:ok, _} <- Export.verify(events),
+         true <- events == [] or describes?(events, loaded) do
+      {:ok, {events, Artifacts.sha256(json)}}
     else
       {:error, {:altered, i, _}} -> {:error, "lineage altered at entry #{i}"}
+      false -> {:error, "lineage does not describe this version"}
       _ -> {:error, "lineage.json is not a CloudEvents batch"}
     end
   end
 
-  defp record_lineage(_v, []), do: :ok
+  # Every carried entry names this transducer and version number; the
+  # acceptance that started the version is among them and carries its label.
+  defp describes?(events, loaded) do
+    Enum.any?(events, fn e ->
+      e["type"] == "org.actuator.version.accepted" and is_map(e["data"]) and
+        e["data"]["label"] == loaded.label
+    end) and
+      Enum.all?(events, fn e ->
+        is_map(e["data"]) and e["data"]["transducer"] == loaded.transducer and
+          e["data"]["number"] == loaded.number
+      end)
+  end
 
-  defp record_lineage(v, events) do
+  defp record_lineage(_v, nil), do: :ok
+  defp record_lineage(_v, {[], _}), do: :ok
+
+  defp record_lineage(v, {events, sha}) do
     Journal.record!(%{
       topic: "version.lineage",
       transducer: transducer_name(v),
@@ -164,6 +181,7 @@ defmodule ActuatorWeb.ChannelController do
         "transducer" => transducer_name(v),
         "number" => v.number,
         "label" => v.label,
+        "sha256" => sha,
         "entries" => events
       }
     })

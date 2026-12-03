@@ -56,7 +56,7 @@ defmodule Actuator.Jobs.DedupeTest do
     assert Dedupe.key(v, Map.delete(token, "id")) == nil
     assert Dedupe.existing(t, "evt-1") == nil
 
-    job = Jobs.enqueue(t, token, detection_id: "evt-1")
+    job = Jobs.enqueue(t, token)
     assert %{id: id} = Dedupe.existing(t, "evt-1")
     assert id == job.id
 
@@ -66,6 +66,34 @@ defmodule Actuator.Jobs.DedupeTest do
     Repo.query!("UPDATE jobs SET inserted_at = datetime('now', '-2 hours') WHERE id = ?", [job.id])
 
     assert Dedupe.existing(t, "evt-1") == nil
+  end
+
+  test "two identical detections at the same moment start one run (review: the check is inside the lock)" do
+    {t, _v} = accepted(@doc_with_id, "lights")
+    token = %{"id" => "evt-9", "device" => "lamp-1", "state" => "on"}
+
+    results =
+      1..6
+      |> Task.async_stream(fn _ -> Jobs.enqueue_detection(t, token) end, timeout: :infinity)
+      |> Enum.map(fn {:ok, r} -> r end)
+
+    assert Enum.count(results, &match?({:ok, _}, &1)) == 1
+    assert Enum.count(results, &match?({:duplicate, _}, &1)) == 5
+    assert [%{detection_id: "evt-9"}] = Jobs.recent(t)
+  end
+
+  test "the detection id is read from the version deployed at enqueue, not the caller's guess" do
+    {t, _v} = accepted(@doc_with_id, "lights")
+
+    assert {:ok, job} =
+             Jobs.enqueue_detection(t, %{"id" => "evt-1", "device" => "d", "state" => "on"})
+
+    assert job.detection_id == "evt-1"
+
+    assert {:duplicate, %{id: id}} =
+             Jobs.enqueue_detection(t, %{"id" => "evt-1", "device" => "x", "state" => "off"})
+
+    assert id == job.id
   end
 
   test "a version without a detection-id field has no key" do
