@@ -4,6 +4,11 @@ defmodule Actuator.Versions.DeployTest do
   import Actuator.TransducersFixtures
   alias Actuator.{Jobs, Journal, Repo, Transducers, Versions}
 
+  setup do
+    {:ok, _} = Actuator.Principals.create("bob", ["approve"])
+    :ok
+  end
+
   defp approved_draft(t, author \\ "alice") do
     {:ok, v} = Versions.create_draft(t, %{source: other_source(), entry_place: "inbox"}, author)
     {:ok, v} = Versions.approve(v, "bob")

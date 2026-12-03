@@ -8,7 +8,7 @@ defmodule Actuator.Versions do
 
   import Ecto.Query, only: [from: 2]
 
-  alias Actuator.{Journal, Repo}
+  alias Actuator.{Journal, Principals, Repo}
   alias Actuator.Jobs.Job
   alias Actuator.Transducers.{Telemetry, Transducer}
   alias Actuator.Versions.Version
@@ -51,12 +51,44 @@ defmodule Actuator.Versions do
     net
   end
 
-  @doc "Marks a draft approved. The principal rules arrive with Task 3."
-  @spec approve(Version.t(), String.t()) :: {:ok, Version.t()} | {:error, :not_draft}
+  @doc """
+  Approves a draft (PRD PR-14): `by` must hold `approve` and must not be the
+  version's author. `system` is exempt from the own-version rule, since it
+  never authors through a session. Journaled as `version.approved`. The dry
+  run and scenario gates arrive with S5.
+  """
+  @spec approve(Version.t(), String.t()) ::
+          {:ok, Version.t()} | {:error, :not_draft | :own_version | {:forbidden, String.t()}}
   def approve(%Version{status: "draft"} = v, by) when is_binary(by) do
-    v
-    |> Ecto.Changeset.change(status: "approved", approved_by: by, approved_at: DateTime.utc_now())
-    |> Repo.update()
+    cond do
+      not Principals.can?(by, "approve") ->
+        {:error, {:forbidden, by}}
+
+      by == v.author and by != "system" ->
+        {:error, :own_version}
+
+      true ->
+        Repo.transaction(fn ->
+          v =
+            v
+            |> Ecto.Changeset.change(
+              status: "approved",
+              approved_by: by,
+              approved_at: DateTime.utc_now()
+            )
+            |> Repo.update!()
+
+          name = Repo.one(from t in Transducer, where: t.id == ^v.transducer_id, select: t.name)
+
+          Journal.record!(%{
+            topic: "version.approved",
+            transducer: name,
+            data: %{"transducer" => name, "number" => v.number, "by" => by, "author" => v.author}
+          })
+
+          v
+        end)
+    end
   end
 
   def approve(%Version{}, _by), do: {:error, :not_draft}

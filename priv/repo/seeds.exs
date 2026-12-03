@@ -9,3 +9,11 @@
 #
 # We recommend using the bang functions (`insert!`, `update!`
 # and so on) as they will fail if something goes wrong.
+
+# Principals for the authoring environment (PRD §7). `system` comes from the migration.
+for {name, caps} <- [{"alice", ["author", "approve"]}, {"bob", ["approve"]}] do
+  case Actuator.Principals.get(name) do
+    nil -> {:ok, _} = Actuator.Principals.create(name, caps)
+    _ -> :ok
+  end
+end

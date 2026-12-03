@@ -46,7 +46,8 @@ defmodule ActuatorWeb.AuthoringLive do
      |> assign(:catalog, catalog)
      |> assign(:source, @starting_document)
      |> assign(:tab, "statement")
-     |> assign(:accept, to_form(%{"name" => ""}, as: :accept))
+     |> assign(:principals, Enum.map(Actuator.Principals.list(), & &1.name))
+     |> assign(:accept, to_form(%{"name" => "", "author" => ""}, as: :accept))
      |> evaluate()}
   end
 
@@ -62,8 +63,10 @@ defmodule ActuatorWeb.AuthoringLive do
      socket |> assign(:catalog, Catalog.load(socket.assigns.catalog.path)) |> evaluate()}
   end
 
-  def handle_event("accept", %{"accept" => %{"name" => name}}, socket) do
-    case Session.accept(socket.assigns.projection, name, socket.assigns.catalog, author: "author") do
+  def handle_event("accept", %{"accept" => %{"name" => name} = accept}, socket) do
+    author = accept["author"] || List.first(socket.assigns.principals) || "system"
+
+    case Session.accept(socket.assigns.projection, name, socket.assigns.catalog, author: author) do
       {:ok, version} ->
         {:noreply,
          socket
@@ -251,6 +254,15 @@ defmodule ActuatorWeb.AuthoringLive do
                   type="text"
                   label="Transducer name"
                   placeholder="lights"
+                />
+              </div>
+              <div>
+                <.input
+                  field={@accept[:author]}
+                  id="principal"
+                  type="select"
+                  label="As principal"
+                  options={@principals}
                 />
               </div>
               <.button id="authoring-accept" type="submit" disabled={@projection.diagnostics != []}>
