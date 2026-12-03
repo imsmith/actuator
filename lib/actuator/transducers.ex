@@ -43,11 +43,15 @@ defmodule Actuator.Transducers do
   @spec delete_transducer(Transducer.t()) :: {:ok, Transducer.t()} | {:error, Ecto.Changeset.t()}
   def delete_transducer(%Transducer{} = t), do: Repo.delete(t)
 
-  @doc "The `ExCpn.Instance` actions for a definition's bindings, by transition name."
-  @spec actions(Transducer.t(), ExCpn.Net.t()) :: %{String.t() => ExCpn.Instance.action()}
-  def actions(%Transducer{} = t, %ExCpn.Net{} = net) do
+  @doc """
+  The `ExCpn.Instance` actions for a definition's bindings, by transition
+  name. `context` carries the job id so snapshots can be recorded against it.
+  """
+  @spec actions(Transducer.t(), ExCpn.Net.t(), Action.context()) ::
+          %{String.t() => ExCpn.Instance.action()}
+  def actions(%Transducer{} = t, %ExCpn.Net{} = net, context \\ %{}) do
     Map.new(list_bindings(t), fn b ->
-      {b.transition, Action.build(b, ExCpn.Net.transition(net, b.transition))}
+      {b.transition, Action.build(b, ExCpn.Net.transition(net, b.transition), context)}
     end)
   end
 

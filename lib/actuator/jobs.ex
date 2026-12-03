@@ -10,14 +10,20 @@ defmodule Actuator.Jobs do
   Outcome codes follow the downstream request. A 2xx run is `200` with the
   final marking. A downstream non-2xx passes its status and body through. A
   downstream timeout is `504`, any other transport failure `502`, and
-  anything else `500`.
+  anything else `500`. A run that exceeds the transducer's time budget is
+  `504`.
+
+  A run that did not complete is set back from its snapshots
+  (`Actuator.Jobs.Reversal`): status `reversed` when every completed action
+  was set back, `failed` otherwise, with `"reversed"` and `"left_in_effect"`
+  in the result.
 
   Status changes broadcast `{:job, name, job}` on `topic(name)`.
   """
 
   import Ecto.Query, warn: false
 
-  alias Actuator.Jobs.Job
+  alias Actuator.Jobs.{Job, Reversal, Snapshot}
   alias Actuator.Repo
   alias Actuator.Transducers
   alias Actuator.Transducers.{Telemetry, Transducer}
@@ -119,25 +125,60 @@ defmodule Actuator.Jobs do
       send(me, {:journal, job.id, event})
     end
 
-    {code, result} = execute(net, Transducers.actions(t, net), t.entry_place, job, journal)
+    actions = Transducers.actions(t, net, %{job_id: job.id})
+    {code, result} = execute(net, actions, t.entry_place, t.time_budget_ms, job, journal)
     flush(job.id)
-    finish(job, code, result)
+    {status, result} = settle(job, code, result)
+    finish(job, status, code, result)
   end
 
-  defp execute(net, actions, entry, job, journal) do
+  defp execute(net, actions, entry, budget_ms, job, journal) do
     {:ok, pid} = ExCpn.Instance.start_link(net: net, actions: actions, journal: journal)
 
     try do
       :ok = ExCpn.Instance.put_token(pid, entry, job.token)
-      marking = ExCpn.Instance.await_quiescent(pid, :infinity)
+      marking = ExCpn.Instance.await_quiescent(pid, budget_ms)
 
       case ExCpn.Instance.state(pid) do
         :failed -> failure(job.id)
         _ -> {200, %{"marking" => marking}}
       end
+    catch
+      :exit, {:timeout, _} ->
+        {504,
+         %{"error" => "time budget of #{budget_ms} ms expired", "transition" => in_flight(job.id)}}
     after
       Process.unlink(pid)
       Process.exit(pid, :shutdown)
+    end
+  end
+
+  # A run that did not complete is set back from its snapshots (PRD PR-04).
+  defp settle(_job, code, result) when code in 200..299, do: {"succeeded", result}
+
+  defp settle(job, _code, result) do
+    case Snapshot.for_job(job.id) do
+      [] ->
+        {"failed", result}
+
+      _ ->
+        case Reversal.reverse(job) do
+          %{reversed: reversed, left_in_effect: []} ->
+            {"reversed", Map.put(result, "reversed", reversed)}
+
+          %{reversed: reversed, left_in_effect: left} ->
+            {"failed", result |> Map.put("reversed", reversed) |> Map.put("left_in_effect", left)}
+        end
+    end
+  end
+
+  # The last transition the instance fired; the one in flight is after it.
+  defp in_flight(job_id, last \\ "unknown") do
+    receive do
+      {:journal, ^job_id, {:fired, transition, _, _}} -> in_flight(job_id, "after #{transition}")
+      {:journal, ^job_id, _} -> in_flight(job_id, last)
+    after
+      0 -> last
     end
   end
 
@@ -168,9 +209,7 @@ defmodule Actuator.Jobs do
     end
   end
 
-  defp finish(%Job{} = job, code, result) do
-    status = if code in 200..299, do: "succeeded", else: "failed"
-
+  defp finish(%Job{} = job, status, code, result) do
     job =
       job
       |> Ecto.Changeset.change(status: status, code: code, result: result, finished_at: now())

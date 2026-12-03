@@ -10,7 +10,7 @@ defmodule Actuator.Jobs.Job do
 
   @type t :: %__MODULE__{}
 
-  @statuses ~w(queued running succeeded failed)
+  @statuses ~w(queued running succeeded failed reversed)
 
   schema "jobs" do
     belongs_to :transducer_ref, Actuator.Transducers.Transducer, foreign_key: :transducer_id

@@ -1,5 +1,5 @@
 defmodule Actuator.SecretsTest do
-  use Actuator.DataCase, async: true
+  use Actuator.DataCase, async: false
   alias Actuator.{Repo, Secrets}
   alias Actuator.Secrets.Secret
 

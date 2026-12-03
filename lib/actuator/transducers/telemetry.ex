@@ -28,6 +28,12 @@ defmodule Actuator.Transducers.Telemetry do
     })
   end
 
+  @doc "Emits the reversal outcome of a job: how many actions were set back and how many are still in effect."
+  @spec reversed(map) :: :ok
+  def reversed(metadata) do
+    :telemetry.execute([:actuator, :transducer, :reversed], %{count: 1}, metadata)
+  end
+
   @doc "Emits a listener outcome. Metadata carries `:transducer` plus `:place` or `:reason`."
   @spec listener(:accepted | :rejected, map) :: :ok
   def listener(outcome, metadata) when outcome in [:accepted, :rejected] do
