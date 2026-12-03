@@ -52,8 +52,14 @@ HTTPS request ──▶ POST /t/<name> ──▶ job row (queued) ──▶ 202 
   consumer of the GRID·OPS design system; one theme per deployment via
   `config :actuator, theme: :tron, mode: :dark`.
 * **Published listener API** at `GET /t/openapi.json`.
-* **Telemetry** events for fired, failed, accepted, rejected, with counters on
-  LiveDashboard. `Actuator.Transducers.Telemetry`.
+* **Journal**: every run event as a `Comn.Events.EventStruct` on one
+  content-addressed chain in SQLite, exported as CloudEvents and verified
+  with `mix actuator.verify`. `Actuator.Journal`.
+* **MTTC**: a typed containment confirmation on the listener ends the clock;
+  mean, p50 and p95 per transducer from the journal. `Actuator.Jobs.Mttc`.
+* **Telemetry** events for fired, failed, reversed, confirmed, accepted,
+  rejected and every journal entry, with counters on LiveDashboard.
+  `Actuator.Transducers.Telemetry`.
 
 ## Running it
 
@@ -183,6 +189,57 @@ with `"left_in_effect"` naming the action and the state it should hold.
 Credentials never sit on an API spec. The spec names a secret; the value
 is locked with `Comn.Secrets` under the seed in `ACTUATOR_SECRETS_SEED`
 and unlocked for each call.
+
+## Demo: confirm, measure, export, verify
+
+Every run event is journaled before the next one proceeds: acceptance, the
+token, each snapshot, each request and response, each set-back, the
+terminal state. Each entry carries the SHA-256 of the entry before it, so
+the chain commits to everything that came first. If the journal cannot be
+written, the listener answers 503 and no run starts.
+
+Run the two-lamp policy against two working lamps, then tell Actuator the
+threat is contained. The confirmation is a typed message on the same path,
+carrying the job id the listener handed back:
+
+```sh
+curl -X POST http://localhost:$PORT/t/two-lamps \
+  -H "Content-Type: application/json" \
+  -d '{"device": "lamp-2", "other": "lamp-1", "state": "on"}'
+# {"status":"queued","job":6,...}
+
+curl -X POST http://localhost:$PORT/t/two-lamps \
+  -H "Content-Type: application/json" \
+  -d '{"type": "confirmation", "job": 6}'
+# {"status":"confirmed","job":6,"confirmed_at":"2026-12-03T01:58:22.477342Z"}
+```
+
+A second confirmation answers 409. Only a succeeded run can be confirmed.
+The clock runs from the journal's `run.accepted` entry to its
+`run.confirmed` entry, and the report is on the transducer page and at:
+
+```sh
+curl http://localhost:$PORT/t/two-lamps/mttc
+# {"mttc_s":2.113,"p50_s":2.113,"p95_s":2.113,"confirmed":1,
+#  "unconfirmed_succeeded":0,"counts":{"succeeded":1,"reversed":2,...},"reason":null}
+```
+
+Export the run as a CloudEvents 1.0 batch and verify it with nothing but
+the file:
+
+```sh
+curl http://localhost:$PORT/t/two-lamps/jobs/6/journal > run.json
+mix actuator.verify run.json
+# intact (14 entries)
+
+sed 's/lamp-2/lamp-9/' run.json > tampered.json
+mix actuator.verify tampered.json
+# ** (Mix) altered at entry 0 (e306c349...)
+```
+
+Requests are journaled as method, path, query and body; headers never are,
+so no credential reaches the journal. A restart closes any run it
+interrupted by setting it back from its snapshots, never by re-running it.
 
 ## Model: preparing an order to ship
 
