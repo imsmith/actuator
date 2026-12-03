@@ -14,14 +14,22 @@ defmodule Actuator.Jobs.Reversal do
 
   @type result :: %{reversed: [String.t()], left_in_effect: [map()]}
 
-  @doc "Sets back every snapshot of the job, newest first. Returns what was reversed and what is still in effect."
-  @spec reverse(Job.t()) :: result
-  def reverse(%Job{id: job_id, transducer: name}) do
+  @doc """
+  Sets back every snapshot of the job, newest first. Returns what was
+  reversed and what is still in effect. `opts`: `:kind` — `:reversal` (the
+  default, a run that did not complete) or `:restoration` (PRD PR-05, a
+  principal undoing a contained run); set-back requests are journaled with
+  the kind.
+  """
+  @spec reverse(Job.t(), keyword) :: result
+  def reverse(%Job{id: job_id, transducer: name}, opts \\ []) do
+    kind = Keyword.get(opts, :kind, :reversal)
+
     outcome =
       job_id
       |> Snapshot.for_job()
       |> Enum.reduce(%{reversed: [], left_in_effect: []}, fn snapshot, acc ->
-        case set_back(snapshot, name) do
+        case set_back(snapshot, name, kind) do
           :ok ->
             Snapshot.mark(snapshot, :restored)
             %{acc | reversed: acc.reversed ++ [snapshot.transition]}
@@ -54,9 +62,10 @@ defmodule Actuator.Jobs.Reversal do
   end
 
   # ponytail: body slots are filled from the before-state by slot name; a declared mapping when a response does not mirror the request
-  defp set_back(%Snapshot{api_spec: nil}, _name), do: {:error, "the API spec no longer exists"}
+  defp set_back(%Snapshot{api_spec: nil}, _name, _kind),
+    do: {:error, "the API spec no longer exists"}
 
-  defp set_back(%Snapshot{api_spec: %ApiSpec{} = spec} = s, name) do
+  defp set_back(%Snapshot{api_spec: %ApiSpec{} = spec} = s, name, kind) do
     with %{} = op <-
            ApiSpec.operation(spec, s.operation_id) ||
              {:error, "operation #{s.operation_id} is no longer in the spec"},
@@ -70,7 +79,8 @@ defmodule Actuator.Jobs.Reversal do
                job_id: s.job_id,
                transducer: name,
                transition: s.transition,
-               reversal: true
+               reversal: true,
+               restoration: kind == :restoration
              }
            ) do
       if status in 200..299,

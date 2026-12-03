@@ -12,8 +12,8 @@ defmodule Actuator.Journal do
   Topics: `run.accepted`, `run.token`, `action.snapshot`, `action.request`,
   `action.response`, `action.failed`, `run.reversal`, `run.terminal`,
   `action.refused`, `run.confirmed`, `run.recovered`, `run.rejected`, `run.duplicate`,
-  `version.accepted`, `version.approved`, `version.deployed`, `version.lineage`,
-  `version.retired`.
+  `run.restored`, `run.restore_failed`, `version.accepted`, `version.approved`,
+  `version.deployed`, `version.lineage`, `version.retired`.
   """
 
   import Ecto.Query, only: [from: 2]

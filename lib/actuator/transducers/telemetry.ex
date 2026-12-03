@@ -10,6 +10,7 @@ defmodule Actuator.Transducers.Telemetry do
   | `[:actuator, :listener, :rejected]` | `%{count: 1}` | `%{transducer, reason}` |
   | `[:actuator, :listener, :duplicate]` | `%{count: 1}` | `%{transducer, place}` |
   | `[:actuator, :job, :finished]` | `%{count: 1}` | `%{transducer, status, code}` |
+  | `[:actuator, :job, :restored]` | `%{count: 1}` | `%{transducer, by}` |
   | `[:actuator, :version, :deployed]` | `%{count: 1}` | `%{transducer}` |
   """
 
@@ -51,6 +52,11 @@ defmodule Actuator.Transducers.Telemetry do
   def listener(outcome, metadata) when outcome in [:accepted, :rejected, :duplicate] do
     :telemetry.execute([:actuator, :listener, outcome], %{count: 1}, metadata)
   end
+
+  @doc "Emits a restoration (PRD PR-05). Metadata carries `:transducer`, `:by`."
+  @spec restored(map) :: :ok
+  def restored(metadata),
+    do: :telemetry.execute([:actuator, :job, :restored], %{count: 1}, metadata)
 
   @doc "Emits a job outcome. Metadata carries `:transducer`, `:status`, and `:code`."
   @spec job(:finished, map) :: :ok

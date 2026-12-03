@@ -151,6 +151,68 @@ defmodule Actuator.Jobs do
   end
 
   @doc """
+  Restores a contained run (PRD PR-05): a principal holding `restore` writes
+  every before-state back, newest first, exactly as reversal does, and the
+  run ends `restored`. The decision, the principal and the reason are
+  journaled as `run.restored`. A set-back that fails leaves the run
+  `contained` and journals `run.restore_failed` naming what still stands.
+  """
+  @spec restore(Job.t(), String.t(), String.t()) ::
+          {:ok, Job.t()}
+          | {:error,
+             :forbidden | :reason_required | {:status, String.t()} | {:left_in_effect, [map]}}
+  def restore(%Job{} = job, by, reason) when is_binary(by) and is_binary(reason) do
+    cond do
+      not Actuator.Principals.can?(by, "restore") -> {:error, :forbidden}
+      String.trim(reason) == "" -> {:error, :reason_required}
+      job.status != "contained" -> {:error, {:status, job.status}}
+      true -> do_restore(job, by, String.trim(reason))
+    end
+  end
+
+  defp do_restore(job, by, reason) do
+    outcome = Reversal.reverse(job, kind: :restoration)
+    at = DateTime.utc_now()
+
+    data = %{
+      "by" => by,
+      "reason" => reason,
+      "at" => DateTime.to_iso8601(at),
+      "reversed" => outcome.reversed,
+      "left_in_effect" => outcome.left_in_effect
+    }
+
+    case outcome.left_in_effect do
+      [] ->
+        Journal.record!(%{
+          topic: "run.restored",
+          job_id: job.id,
+          transducer: job.transducer,
+          data: data
+        })
+
+        job =
+          job
+          |> Ecto.Changeset.change(status: "restored", restored_by: by)
+          |> Repo.update!()
+
+        Telemetry.restored(%{transducer: job.transducer, by: by})
+        broadcast(job)
+        {:ok, job}
+
+      left ->
+        Journal.record!(%{
+          topic: "run.restore_failed",
+          job_id: job.id,
+          transducer: job.transducer,
+          data: data
+        })
+
+        {:error, {:left_in_effect, left}}
+    end
+  end
+
+  @doc """
   Records a caller's containment confirmation for a contained job (PRD
   PR-10, D5). Ends the MTTC clock. Only a `contained` job, only once.
   """

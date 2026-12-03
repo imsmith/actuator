@@ -280,7 +280,10 @@ defmodule Actuator.Transducers.Action do
       topic: topic,
       job_id: job_id,
       transducer: ctx[:transducer],
-      data: Map.merge(data, %{"transition" => transition, "reversal" => ctx[:reversal] == true})
+      data:
+        data
+        |> Map.merge(%{"transition" => transition, "reversal" => ctx[:reversal] == true})
+        |> then(&if(ctx[:restoration], do: Map.put(&1, "restoration", true), else: &1))
     })
 
     :ok
