@@ -234,7 +234,14 @@ defmodule Actuator.Jobs do
       try do
         v = Versions.get!(job.version_id)
         net = Versions.net(v)
-        actions = Transducers.actions(v, net, %{job_id: job.id, transducer: job.transducer})
+
+        actions =
+          Transducers.actions(v, net, %{
+            job_id: job.id,
+            transducer: job.transducer,
+            label: v.label
+          })
+
         execute(net, actions, v.entry_place, v.time_budget_ms, job, journal)
       rescue
         e -> {500, %{"error" => "cannot run version: " <> Exception.message(e)}}
@@ -330,6 +337,9 @@ defmodule Actuator.Jobs do
     do: {500, %{"transition" => t, "error" => message}}
 
   defp outcome({:snapshot, inner}, t), do: outcome(inner, t)
+
+  defp outcome({:scope, label}, t),
+    do: {500, %{"transition" => t, "error" => "target does not carry policy label #{label}"}}
 
   defp outcome({:transport, %{reason: :timeout} = why}, t),
     do: {504, %{"transition" => t, "error" => inspect(why)}}

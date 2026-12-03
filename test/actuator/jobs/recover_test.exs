@@ -6,6 +6,7 @@ defmodule Actuator.Jobs.RecoverTest do
   alias Actuator.{Jobs, Journal, Repo, Transducers}
   alias Actuator.Jobs.{Job, Snapshot}
   alias Actuator.Transducers.Action
+  alias Actuator.Versions
 
   setup do
     Req.Test.set_req_test_to_shared(%{})
@@ -120,7 +121,10 @@ defmodule Actuator.Jobs.RecoverTest do
     Req.Test.stub(Action, fn conn ->
       case {conn.method, conn.request_path} do
         {"GET", _} ->
-          Req.Test.json(conn, %{"id" => "lamp-2", "state" => "off"})
+          Req.Test.json(
+            conn,
+            labelled(%{"id" => "lamp-2", "state" => "off"}, Versions.current(t))
+          )
 
         {"PUT", _} ->
           send(test, {:put, conn.body_params})

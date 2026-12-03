@@ -10,18 +10,34 @@
 #                                 a lamp whose id ends in -slow answers after 8 seconds
 #   GET  /openapi.json            the spec to paste into Actuator
 #
+#   LAMP_LABELS="p-... p-..." in the environment: every device read answers
+#   "labels": [...] with those, so a policy's label (Actuator PR-06) is found
+#   on the target; without it, Actuator refuses to change the lamp.
+#
 # Every change is printed to stdout, which is the point: watch this terminal
 # while you POST to Actuator.
 
 set port [expr {[llength $argv] ? [lindex $argv 0] : 4100}]
 array set lamps {lamp-1 off lamp-2 off lamp-stuck off lamp-slow off}
 
+proc json_labels {} {
+    global env
+    set items {}
+    if {[info exists env(LAMP_LABELS)]} {
+        foreach l $env(LAMP_LABELS) { lappend items "\"$l\"" }
+    }
+    return "\[[join $items ,]\]"
+}
+
+proc json_lamp {id} {
+    global lamps
+    return [format {{"id": "%s", "state": "%s", "labels": %s}} $id $lamps($id) [json_labels]]
+}
+
 proc json_lamps {} {
     global lamps
     set items {}
-    foreach id [lsort [array names lamps]] {
-        lappend items [format {{"id": "%s", "state": "%s"}} $id $lamps($id)]
-    }
+    foreach id [lsort [array names lamps]] { lappend items [json_lamp $id] }
     return "\[[join $items ,]\]"
 }
 
@@ -70,7 +86,7 @@ proc handle {sock} {
         {^GET /devices/([^/]+)$} {
             set id [lindex $m 1]
             if {[info exists lamps($id)]} {
-                reply $sock "200 OK" [format {{"id": "%s", "state": "%s"}} $id $lamps($id)]
+                reply $sock "200 OK" [json_lamp $id]
             } else {
                 reply $sock "404 Not Found" {{"error": "no such lamp"}}
             }

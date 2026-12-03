@@ -4,6 +4,7 @@ defmodule ActuatorWeb.Router do
 
     * `/t/:name` (POST), `/t/:name/jobs/:id` (GET) and `/t/openapi.json` (GET): the
       listener API
+    * `/labels/:label`: the label decoder, on both roles
     * `/channel/*`: the deployment API, behind the channel credential
     * `/admin/*`: the admin UI; `/admin/authoring` and `/admin/deployments`
       are the authoring environment's, the rest the runtime's
@@ -95,6 +96,17 @@ defmodule ActuatorWeb.Router do
     pipe_through [:api, ActuatorWeb.Plugs.CallerAuth, ActuatorWeb.Plugs.BodyLimit]
 
     post "/:name", TransducerController, :actuate
+  end
+
+  # The label decoder (PRD PR-06, D4) is served on both roles.
+  scope "/labels", ActuatorWeb do
+    pipe_through :accepts_json
+
+    get "/:label", LabelController, :show
+  end
+
+  pipeline :accepts_json do
+    plug :accepts, ["json"]
   end
 
   pipeline :channel do

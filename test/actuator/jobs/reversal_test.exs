@@ -53,7 +53,8 @@ defmodule Actuator.Jobs.ReversalTest do
         conn |> Plug.Conn.put_status(503) |> Req.Test.json(%{"error" => "stuck"})
       end)
 
-    before = Keyword.get(opts, :before, fn id -> %{"id" => id, "state" => "off"} end)
+    before =
+      Keyword.get(opts, :before, fn id -> labelled(%{"id" => id, "state" => "off"}, version()) end)
 
     ok_put =
       Keyword.get(opts, :ok_put, fn conn, id ->
@@ -69,6 +70,12 @@ defmodule Actuator.Jobs.ReversalTest do
         {"PUT", ["devices", id, "state"]} -> ok_put.(conn, id)
       end
     end)
+  end
+
+  # The one version in this test's database; its label is what a target in scope carries.
+  defp version do
+    import Ecto.Query
+    Actuator.Repo.one!(from v in Actuator.Versions.Version, order_by: [desc: v.id], limit: 1)
   end
 
   defp run(t, token) do
@@ -176,7 +183,7 @@ defmodule Actuator.Jobs.ReversalTest do
     token: token
   } do
     lamp(self(),
-      before: fn id -> %{"id" => id} end,
+      before: fn id -> labelled(%{"id" => id}, version()) end,
       bad: fn conn -> conn |> Plug.Conn.put_status(409) |> Req.Test.json(%{}) end
     )
 
@@ -257,7 +264,9 @@ defmodule Actuator.Jobs.ReversalTest do
         )
 
       lamp(self(),
-        before: fn id -> %{"id" => "/subscriptions/x/lamps/#{id}", "state" => "off"} end,
+        before: fn id ->
+          labelled(%{"id" => "/subscriptions/x/lamps/#{id}", "state" => "off"}, version())
+        end,
         bad: fn conn -> conn |> Plug.Conn.put_status(409) |> Req.Test.json(%{}) end
       )
 

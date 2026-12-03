@@ -86,7 +86,8 @@ defmodule Actuator.Transducers.ListenerSpec do
         "summary" => "Queue a job with the body as the token on #{t.entry_place}",
         "description" =>
           "Body becomes one job; when it runs, the body is the token on `#{t.entry_place}` (type `#{place.type}`). " <>
-            "A body of `{\"type\": \"confirmation\", \"job\": id}` is instead the caller confirming that job's run contained the threat; it ends the MTTC clock.",
+            "A body of `{\"type\": \"confirmation\", \"job\": id}` is instead the caller confirming that job's run contained the threat; it ends the MTTC clock." <>
+            label_sentence(t),
         "requestBody" => %{
           "required" => true,
           "content" => %{
@@ -246,5 +247,16 @@ defmodule Actuator.Transducers.ListenerSpec do
         "finished_at" => %{"type" => "string", "format" => "date-time", "nullable" => true}
       }
     }
+  end
+
+  # PRD PR-06: the policy label a target must carry before this version changes it.
+  defp label_sentence(%Transducer{} = t) do
+    case Actuator.Versions.current(t) do
+      %{label: label} when is_binary(label) ->
+        " Changes are sent only to targets carrying the policy label `#{label}`; GET /labels/#{label} decodes it."
+
+      _ ->
+        ""
+    end
   end
 end

@@ -171,6 +171,7 @@ defmodule ActuatorWeb.DeploymentsLive do
         <:col :let={%{transducer: name}} label="Transducer">{name}</:col>
         <:col :let={%{v: v}} label="Version">{v.number}</:col>
         <:col :let={%{v: v}} label="Status">{v.status}</:col>
+        <:col :let={%{v: v}} label="Label"><code class="ds-data select-all">{v.label}</code></:col>
         <:col :let={%{v: v}} label="Author">{v.author}</:col>
         <:col :let={%{v: v}} label="Approved by">{v.approved_by}</:col>
         <:action :let={%{v: v}}>

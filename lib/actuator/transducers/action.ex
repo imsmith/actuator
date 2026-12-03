@@ -32,9 +32,13 @@ defmodule Actuator.Transducers.Action do
 
   @query_methods ~w(get delete head options)
 
-  @type context :: %{optional(:job_id) => integer}
+  @type context :: %{
+          optional(:job_id) => integer,
+          optional(:transducer) => String.t(),
+          optional(:label) => String.t()
+        }
 
-  @doc "Builds the action for a binding whose `api_spec` is loaded. `context` carries the job id for snapshots."
+  @doc "Builds the action for a binding whose `api_spec` is loaded. `context` carries the job id for snapshots and the version's policy label for scope."
   @spec build(Binding.t(), Transition.t(), context) :: ExCpn.Instance.action()
   def build(
         %Binding{api_spec: %ApiSpec{} = spec} = binding,
@@ -56,6 +60,7 @@ defmodule Actuator.Transducers.Action do
 
     opts = [
       timeout_ms: binding.timeout_ms,
+      label: context[:label],
       snapshot: snapshot_opts(binding, spec, context),
       journal: %{
         job_id: context[:job_id],
@@ -99,9 +104,11 @@ defmodule Actuator.Transducers.Action do
     do: perform(spec, op, token, out_places, slots, [])
 
   @doc """
-  Performs the operation. Options: `:timeout_ms` (default 10_000) and
+  Performs the operation. Options: `:timeout_ms` (default 10_000),
   `:snapshot` (a map as `build/3` makes; the snapshot is taken and recorded
-  before the change is sent, and a snapshot failure is `{:error, {:snapshot, reason}}`).
+  before the change is sent, and a snapshot failure is `{:error, {:snapshot, reason}}`)
+  and `:label` (the policy label the snapshot must carry, PRD PR-06; a target
+  without it is `{:error, {:scope, label}}` and nothing is sent).
   """
   @spec perform(
           ApiSpec.t(),
@@ -116,6 +123,7 @@ defmodule Actuator.Transducers.Action do
     journal = opts[:journal]
 
     with {:ok, snapshot} <- take_snapshot(spec, token, slots, opts[:snapshot], journal),
+         :ok <- in_scope(snapshot, opts[:label], journal),
          {:ok, path, payload} <- shape(spec, op, token, slots) do
       case send_request(
              spec,
@@ -157,6 +165,21 @@ defmodule Actuator.Transducers.Action do
         opts[:timeout_ms] || 10_000,
         opts[:journal]
       )
+    end
+  end
+
+  # Scope at the edge (PRD PR-06): a target that does not carry the label is
+  # refused like a 4xx would be: nothing changed, nothing to set back.
+  defp in_scope(nil, _label, _journal), do: :ok
+  defp in_scope(_snapshot, nil, _journal), do: :ok
+
+  defp in_scope(%Snapshot{} = snapshot, label, journal) do
+    if Actuator.Transducers.Scope.carries?(snapshot.before, label) do
+      :ok
+    else
+      Snapshot.refuse(snapshot)
+      journal(journal, "action.refused", %{"reason" => "scope", "label" => label})
+      {:error, {:scope, label}}
     end
   end
 

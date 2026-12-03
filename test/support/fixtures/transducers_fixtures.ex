@@ -53,6 +53,11 @@ defmodule Actuator.TransducersFixtures do
     token
   end
 
+  @doc "A before-state that carries the version's policy label (PRD PR-06), as a target in scope would."
+  @spec labelled(map, Actuator.Versions.Version.t()) :: map
+  def labelled(before, %Actuator.Versions.Version{label: label}),
+    do: Map.put(before, "labels", [label])
+
   @spec transducer_fixture(map) :: Actuator.Transducers.Transducer.t()
   def transducer_fixture(attrs \\ %{}) do
     {:ok, transducer} =

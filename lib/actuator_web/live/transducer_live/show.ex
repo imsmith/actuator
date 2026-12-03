@@ -27,6 +27,10 @@ defmodule ActuatorWeb.TransducerLive.Show do
       <.key_value class="mb-6">
         <:item key="Listener">POST /t/{@transducer.name} → {@transducer.entry_place}</:item>
         <:item key="Entry type">{entry_type(@net, @transducer.entry_place)}</:item>
+        <:item key="Policy label">
+          <code :if={@version} id="policy-label" class="ds-data select-all">{@version.label}</code>
+          <span :if={is_nil(@version)} style="color:var(--muted)">no version yet</span>
+        </:item>
         <:item key="Bindings">
           <span :if={@bindings == %{}} style="color:var(--muted)">none</span>
           <span :for={{t, b} <- @bindings} class="mr-4">
@@ -203,6 +207,7 @@ defmodule ActuatorWeb.TransducerLive.Show do
      socket
      |> assign(:page_title, transducer.name)
      |> assign(:transducer, transducer)
+     |> assign(:version, Actuator.Versions.current(transducer))
      |> assign(:jobs, Jobs.recent(transducer))
      |> assign(:mttc, Jobs.Mttc.report(transducer))
      |> assign(:inject, to_form(%{"json" => ""}, as: :inject))
