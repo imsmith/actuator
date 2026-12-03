@@ -110,7 +110,7 @@ defmodule Actuator.Transducers.ListenerSpec do
                   %{
                     "type" => "object",
                     "title" => "confirmation",
-                    "description" => "Containment confirmation for a succeeded job",
+                    "description" => "Containment confirmation for a contained job",
                     "required" => ["type", "job"],
                     "properties" => %{
                       "type" => %{"type" => "string", "enum" => ["confirmation"]},
@@ -138,7 +138,7 @@ defmodule Actuator.Transducers.ListenerSpec do
           "400" => %{"description" => "A confirmation without a job id"},
           "409" => %{
             "description" =>
-              "The job is not succeeded, or is already confirmed; `error` names its status"
+              "The job is not contained, or is already confirmed; `error` names its status"
           },
           "503" => %{
             "description" =>
@@ -225,7 +225,7 @@ defmodule Actuator.Transducers.ListenerSpec do
          "responses" => %{
            "200" => %{
              "description" =>
-               "`mttc_s`, `p50_s`, `p95_s` in seconds over confirmed runs; `confirmed`, `unconfirmed_succeeded`, `counts` by status; `reason` when there is nothing to average",
+               "`mttc_s`, `p50_s`, `p95_s` in seconds over confirmed runs; `confirmed`, `unconfirmed_contained`, `counts` by status; `reason` when there is nothing to average",
              "content" => %{"application/json" => %{"schema" => %{"type" => "object"}}}
            },
            "404" => %{"$ref" => "#/components/responses/NotFound"}

@@ -87,7 +87,7 @@ defmodule Actuator.Jobs.ReversalTest do
   test "both succeed: two snapshots, no reversal", %{t: t, token: token} do
     lamp(self())
     job = run(t, %{token | "other" => "lamp-ok2"})
-    assert %Job{status: "succeeded"} = job
+    assert %Job{status: "contained"} = job
 
     assert [
              %Snapshot{transition: "set-b", before: %{"state" => "off"}},

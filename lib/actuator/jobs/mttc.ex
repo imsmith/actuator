@@ -2,7 +2,7 @@ defmodule Actuator.Jobs.Mttc do
   @moduledoc """
   Mean time to containment (PRD PR-10): from a run's acceptance to the
   caller's containment confirmation, both read from the journal, averaged
-  over succeeded runs that were confirmed. Also run counts by status, and
+  over contained runs that were confirmed. Also run counts by status, and
   the p50 and p95 of time to containment.
   """
 
@@ -18,7 +18,7 @@ defmodule Actuator.Jobs.Mttc do
           p50_s: float | nil,
           p95_s: float | nil,
           confirmed: non_neg_integer,
-          unconfirmed_succeeded: non_neg_integer,
+          unconfirmed_contained: non_neg_integer,
           counts: %{String.t() => non_neg_integer},
           reason: String.t() | nil
         }
@@ -36,7 +36,7 @@ defmodule Actuator.Jobs.Mttc do
       |> Map.new()
       |> then(
         &Map.merge(
-          %{"queued" => 0, "running" => 0, "succeeded" => 0, "failed" => 0, "reversed" => 0},
+          %{"queued" => 0, "running" => 0, "contained" => 0, "failed" => 0, "reversed" => 0},
           &1
         )
       )
@@ -45,7 +45,7 @@ defmodule Actuator.Jobs.Mttc do
       Repo.all(
         from j in Job,
           where:
-            j.transducer_id == ^id and j.status == "succeeded" and not is_nil(j.confirmed_at),
+            j.transducer_id == ^id and j.status == "contained" and not is_nil(j.confirmed_at),
           select: j.id
       )
 
@@ -58,7 +58,7 @@ defmodule Actuator.Jobs.Mttc do
     unconfirmed =
       Repo.one(
         from j in Job,
-          where: j.transducer_id == ^id and j.status == "succeeded" and is_nil(j.confirmed_at),
+          where: j.transducer_id == ^id and j.status == "contained" and is_nil(j.confirmed_at),
           select: count(j.id)
       )
 
@@ -69,7 +69,7 @@ defmodule Actuator.Jobs.Mttc do
           p50_s: nil,
           p95_s: nil,
           confirmed: 0,
-          unconfirmed_succeeded: unconfirmed,
+          unconfirmed_contained: unconfirmed,
           counts: counts,
           reason: "no confirmed runs"
         }
@@ -80,7 +80,7 @@ defmodule Actuator.Jobs.Mttc do
           p50_s: percentile(times, 50),
           p95_s: percentile(times, 95),
           confirmed: length(times),
-          unconfirmed_succeeded: unconfirmed,
+          unconfirmed_contained: unconfirmed,
           counts: counts,
           reason: nil
         }

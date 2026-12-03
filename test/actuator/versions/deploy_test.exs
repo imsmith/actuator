@@ -31,7 +31,7 @@ defmodule Actuator.Versions.DeployTest do
     assert new_job.version_id == v2.id
     :ok = Jobs.work()
     assert Jobs.get(t.name, old_job.id).version_id == v1.id
-    assert Jobs.get(t.name, old_job.id).status == "succeeded"
+    assert Jobs.get(t.name, old_job.id).status == "contained"
     assert Versions.get!(v1.id).status == "retired"
     assert t.source == v2.source
   end
@@ -98,7 +98,7 @@ defmodule Actuator.Versions.DeployTest do
     assert %{name: "lamp-" <> _} = ApiSpecs.get_api_spec!(spec.id)
 
     :ok = Jobs.work()
-    assert %{status: "succeeded"} = Jobs.get(t.name, job.id)
+    assert %{status: "contained"} = Jobs.get(t.name, job.id)
   end
 
   test "a run on a version that is not bindable closes failed instead of staying running" do

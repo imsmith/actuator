@@ -30,9 +30,9 @@ defmodule Actuator.JobsTest do
     assert done.status == "running"
 
     finished = Jobs.run(done)
-    assert %Job{status: "succeeded", code: 200} = finished
+    assert %Job{status: "contained", code: 200} = finished
     assert finished.result["marking"]["done"] == [%{"device" => "lamp-1"}]
-    assert_receive {:job, _, %Job{status: "succeeded"}}
+    assert_receive {:job, _, %Job{status: "contained"}}
     assert [%Job{id: ^id}] = Jobs.recent(t)
   end
 
@@ -41,7 +41,7 @@ defmodule Actuator.JobsTest do
     a = Jobs.enqueue(t, %{"n" => 1})
     b = Jobs.enqueue(t, %{"n" => 2})
     :ok = Jobs.work()
-    assert Jobs.get(t.name, to_string(a.id)).status == "succeeded"
+    assert Jobs.get(t.name, to_string(a.id)).status == "contained"
     assert Jobs.get(t.name, b.id).started_at >= Jobs.get(t.name, a.id).started_at
     assert Jobs.get(t.name, "x") == nil
     assert Jobs.get("other", a.id) == nil

@@ -31,7 +31,7 @@ defmodule ActuatorWeb.TransducerControllerTest do
 
     :ok = Jobs.work()
 
-    assert %{"status" => "succeeded", "code" => 200, "result" => %{"marking" => marking}} =
+    assert %{"status" => "contained", "code" => 200, "result" => %{"marking" => marking}} =
              json_response(get(conn, href), 200)
 
     assert marking["done"] == [%{"device" => "lamp-1", "state" => "on"}]

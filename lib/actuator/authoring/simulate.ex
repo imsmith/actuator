@@ -37,7 +37,7 @@ defmodule Actuator.Authoring.Simulate do
           }
   end
 
-  @type outcome :: :succeeded | :failed | :reversed
+  @type outcome :: :contained | :failed | :reversed
 
   @type result :: %{
           fired: [Step.t()],
@@ -80,7 +80,7 @@ defmodule Actuator.Authoring.Simulate do
           else: settle(fired, marking, step)
 
       [] ->
-        finish(fired, marking, :succeeded, nil)
+        finish(fired, marking, :contained, nil)
     end
   end
 

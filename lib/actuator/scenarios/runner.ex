@@ -34,8 +34,8 @@ defmodule Actuator.Scenarios.Runner do
     {~r/^the request of (.+) has (\S+) (.+)$/, :request_has,
      "Then the request of ACTION has FIELD VALUE"},
     {~r/^the run is not reversed$/, :not_reversed, "Then the run is not reversed"},
-    {~r/^the run is (succeeded|failed|reversed)$/, :outcome,
-     "Then the run is succeeded|failed|reversed"},
+    {~r/^the run is (contained|succeeded|failed|reversed)$/, :outcome,
+     "Then the run is contained|failed|reversed"},
     {~r/^every earlier action is set back$/, :earlier_set_back,
      "Then every earlier action is set back"},
     {~r/^nothing is set back$/, :nothing_set_back, "Then nothing is set back"},
@@ -164,8 +164,11 @@ defmodule Actuator.Scenarios.Runner do
     end
   end
 
-  defp do_step(:outcome, [expected], _step, %{outcome: %{outcome: outcome}} = state),
-    do: check(to_string(outcome) == expected, "the run is #{outcome}", state)
+  # `succeeded` is the pre-S7 word for `contained`; catalog features written then still read.
+  defp do_step(:outcome, [expected], _step, %{outcome: %{outcome: outcome}} = state) do
+    expected = if expected == "succeeded", do: "contained", else: expected
+    check(to_string(outcome) == expected, "the run is #{outcome}", state)
+  end
 
   defp do_step(:not_reversed, [], %{} = _step, %{outcome: %{outcome: outcome}} = state),
     do: check(outcome != :reversed, "the run is reversed", state)

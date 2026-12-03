@@ -270,14 +270,14 @@ curl -X POST http://localhost:$PORT/t/two-lamps \
 # {"status":"confirmed","job":6,"confirmed_at":"2026-12-03T01:58:22.477342Z"}
 ```
 
-A second confirmation answers 409. Only a succeeded run can be confirmed.
+A second confirmation answers 409. Only a contained run can be confirmed.
 The clock runs from the journal's `run.accepted` entry to its
 `run.confirmed` entry, and the report is on the transducer page and at:
 
 ```sh
 curl http://localhost:$PORT/t/two-lamps/mttc
 # {"mttc_s":2.113,"p50_s":2.113,"p95_s":2.113,"confirmed":1,
-#  "unconfirmed_succeeded":0,"counts":{"succeeded":1,"reversed":2,...},"reason":null}
+#  "unconfirmed_contained":0,"counts":{"contained":1,"reversed":2,...},"reason":null}
 ```
 
 Export the run as a CloudEvents 1.0 batch and verify it with nothing but
@@ -376,8 +376,8 @@ later. The runtime's journal:
 ```text
 version.deployed  3   03:00:01.430
 version.retired   2   03:00:04.576
-job 4   version 2   started 02:59:56   finished 03:00:04   succeeded
-job 5   version 3   succeeded
+job 4   version 2   started 02:59:56   finished 03:00:04   contained
+job 5   version 3   contained
 ```
 
 The job in flight finished on version 2; version 2 retired when it did; the

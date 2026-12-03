@@ -40,7 +40,7 @@ defmodule Actuator.Transducers.TelemetryTest do
                     %{transducer: ^name, transition: "handle"}}
 
     assert_receive {:telemetry, [:actuator, :job, :finished], %{count: 1},
-                    %{transducer: ^name, status: "succeeded", code: 200}}
+                    %{transducer: ^name, status: "contained", code: 200}}
 
     post(conn, ~p"/t/ghost", %{})
 

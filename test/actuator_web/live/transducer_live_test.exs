@@ -118,7 +118,7 @@ defmodule ActuatorWeb.TransducerLiveTest do
 
       :ok = Jobs.work()
       # the status change arrives over PubSub; render after it is processed
-      assert render(view) =~ "succeeded"
+      assert render(view) =~ "contained"
       assert has_element?(view, "#job-#{job.id}", "lamp-1")
     end
 

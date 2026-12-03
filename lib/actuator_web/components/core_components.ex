@@ -334,8 +334,12 @@ defmodule ActuatorWeb.CoreComponents do
   @tags %{
     "queued" => {"m-system", true},
     "running" => {"m-run", true},
-    "succeeded" => {"m-check", false},
+    "pending_approval" => {"m-lock", true},
+    "contained" => {"m-check", false},
+    "reversed" => {"m-refresh", false},
     "failed" => {"m-critical", false},
+    "rejected" => {"m-critical", false},
+    "restored" => {"m-refresh", false},
     running: {"m-run", true},
     busy: {"m-refresh", true},
     quiescent: {"m-check", false},

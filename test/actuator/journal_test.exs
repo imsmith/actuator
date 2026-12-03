@@ -55,12 +55,12 @@ defmodule Actuator.JournalTest do
     Journal.record!(%{
       topic: "run.terminal",
       job_id: j.id,
-      data: %{"status" => "succeeded"},
+      data: %{"status" => "contained"},
       at: DateTime.add(t0, 50, :second)
     })
 
     assert Journal.status_as_of(j.id, DateTime.add(t0, 10, :second)) == "running"
-    assert Journal.status_as_of(j.id, DateTime.add(t0, 60, :second)) == "succeeded"
+    assert Journal.status_as_of(j.id, DateTime.add(t0, 60, :second)) == "contained"
     assert Journal.status_as_of(j.id, DateTime.add(t0, -10, :second)) == "unknown"
   end
 

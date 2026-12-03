@@ -151,8 +151,8 @@ defmodule Actuator.Jobs do
   end
 
   @doc """
-  Records a caller's containment confirmation for a succeeded job (PRD
-  PR-10, D5). Ends the MTTC clock. Only a `succeeded` job, only once.
+  Records a caller's containment confirmation for a contained job (PRD
+  PR-10, D5). Ends the MTTC clock. Only a `contained` job, only once.
   """
   @spec confirm(String.t(), integer | String.t(), keyword) ::
           {:ok, Job.t()} | {:error, :not_found | :already_confirmed | {:status, String.t()}}
@@ -169,7 +169,7 @@ defmodule Actuator.Jobs do
         %Job{confirmed_at: %DateTime{}} ->
           {:error, :already_confirmed}
 
-        %Job{status: "succeeded"} = job ->
+        %Job{status: "contained"} = job ->
           Journal.record!(%{topic: "run.confirmed", job_id: job.id, transducer: name, at: at})
           job = job |> Ecto.Changeset.change(confirmed_at: at) |> Repo.update!()
           Telemetry.confirmed(%{transducer: name})
@@ -314,7 +314,7 @@ defmodule Actuator.Jobs do
   end
 
   # A run that did not complete is set back from its snapshots (PRD PR-04).
-  defp settle(_job, code, result) when code in 200..299, do: {"succeeded", result}
+  defp settle(_job, code, result) when code in 200..299, do: {"contained", result}
 
   defp settle(job, _code, result) do
     case Snapshot.for_job(job.id) do

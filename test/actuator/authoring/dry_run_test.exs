@@ -41,7 +41,7 @@ defmodule Actuator.Authoring.DryRunTest do
 
   test "a nominal dry run fires every action and sends nothing", %{p: p} do
     r = Simulate.run(p.net, p.templates, p.sample)
-    assert r.outcome == :succeeded and Enum.map(r.fired, & &1.transition) == ["first", "second"]
+    assert r.outcome == :contained and Enum.map(r.fired, & &1.transition) == ["first", "second"]
     assert Enum.all?(r.fired, &(&1.status == 200))
     assert r.failed == nil and r.reversed == [] and r.left_in_effect == []
   end

@@ -49,7 +49,7 @@ defmodule ActuatorWeb.TransducerLive.Show do
         </.stat_tile>
         <.stat_tile label="p95" value={@mttc.p95_s || "—"} unit={@mttc.p95_s && "s"} />
         <.stat_tile label="Confirmed" value={@mttc.confirmed} />
-        <.stat_tile label="Unconfirmed" value={@mttc.unconfirmed_succeeded} />
+        <.stat_tile label="Unconfirmed" value={@mttc.unconfirmed_contained} />
       </div>
 
       <.card id="diagram" title="Net" density={:compact} class="mb-4">

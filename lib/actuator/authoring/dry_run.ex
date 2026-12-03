@@ -38,7 +38,7 @@ defmodule Actuator.Authoring.DryRun do
           do: "action #{t}: slot #{slot} is unbound"
 
     %{
-      passed?: nominal.outcome == :succeeded and reasons == [],
+      passed?: nominal.outcome == :contained and reasons == [],
       nominal: nominal,
       previews: previews,
       reasons: reasons

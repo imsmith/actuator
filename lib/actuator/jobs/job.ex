@@ -1,6 +1,6 @@
 defmodule Actuator.Jobs.Job do
   @moduledoc """
-  One request to a transducer, from `queued` through `running` to `succeeded`
+  One request to a transducer, from `queued` through `running` to `contained`
   or `failed`. `code` is the HTTP status the final response carries and
   `result` its body: the final marking on success, the downstream response or
   error otherwise.
@@ -10,7 +10,7 @@ defmodule Actuator.Jobs.Job do
 
   @type t :: %__MODULE__{}
 
-  @statuses ~w(queued running succeeded failed reversed)
+  @statuses ~w(queued running pending_approval contained reversed failed rejected restored)
 
   schema "jobs" do
     belongs_to :transducer_ref, Actuator.Transducers.Transducer, foreign_key: :transducer_id
@@ -25,6 +25,9 @@ defmodule Actuator.Jobs.Job do
     field :confirmed_at, :utc_datetime_usec
     field :caller, :string
     field :detection_id, :string
+    field :relax_approved_by, :string
+    field :relax_approved_at, :utc_datetime_usec
+    field :restored_by, :string
 
     timestamps(type: :utc_datetime)
   end
@@ -49,7 +52,9 @@ defmodule Actuator.Jobs.Job do
       queued_at: job.inserted_at,
       started_at: job.started_at,
       finished_at: job.finished_at,
-      confirmed_at: job.confirmed_at
+      confirmed_at: job.confirmed_at,
+      relax_approved_by: job.relax_approved_by,
+      restored_by: job.restored_by
     }
   end
 

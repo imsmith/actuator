@@ -16,7 +16,7 @@ defmodule Actuator.Jobs.MttcTest do
       accepted.id
     ])
 
-    job = job |> Ecto.Changeset.change(status: "succeeded", code: 200) |> Repo.update!()
+    job = job |> Ecto.Changeset.change(status: "contained", code: 200) |> Repo.update!()
 
     if confirm? do
       {:ok, job} = Jobs.confirm(t.name, job.id, at: DateTime.add(t0, seconds, :second))
@@ -37,8 +37,8 @@ defmodule Actuator.Jobs.MttcTest do
     assert report.p50_s == 60.0
     assert report.p95_s == 80.0
     assert report.confirmed == 3
-    assert report.unconfirmed_succeeded == 1
-    assert report.counts["succeeded"] == 4 and report.counts["queued"] == 1
+    assert report.unconfirmed_contained == 1
+    assert report.counts["contained"] == 4 and report.counts["queued"] == 1
     assert report.reason == nil
   end
 
@@ -56,7 +56,7 @@ defmodule Actuator.Jobs.MttcTest do
     assert {:error, {:status, "queued"}} = Jobs.confirm(t.name, job.id)
     job |> Ecto.Changeset.change(status: "failed", code: 500) |> Repo.update!()
     assert {:error, {:status, "failed"}} = Jobs.confirm(t.name, job.id)
-    job |> Ecto.Changeset.change(status: "succeeded", code: 200) |> Repo.update!()
+    job |> Ecto.Changeset.change(status: "contained", code: 200) |> Repo.update!()
     assert {:ok, %Job{confirmed_at: %DateTime{} = first}} = Jobs.confirm(t.name, job.id)
     assert {:error, :already_confirmed} = Jobs.confirm(t.name, job.id)
     assert Jobs.get(t.name, job.id).confirmed_at == first

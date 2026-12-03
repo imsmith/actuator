@@ -112,7 +112,7 @@ defmodule Actuator.Transducers.ScopeTest do
     test "labelled targets are changed", %{t: t, version: version, token: token} do
       lamp(self(), version)
       job = run(t, %{token | "other" => "lamp-1"})
-      assert %Job{status: "succeeded"} = job
+      assert %Job{status: "contained"} = job
       assert_received {"PUT", "/devices/lamp-1/state", %{"state" => "on"}}
     end
   end
