@@ -2,7 +2,9 @@ defmodule Actuator.ApiSpecs.ApiSpec do
   @moduledoc """
   An OpenAPI 3 document stored as given (JSON or YAML) plus the connection
   details a client needs: `base_url` (defaults to the spec's first server) and
-  an optional `auth_header` sent verbatim as `Authorization`.
+  an optional `secret_name`, whose value is sent as `Authorization`. Neither
+  is required to store a document. Decoding goes through
+  `Actuator.ApiSpecs.DocumentCache`, once per distinct source.
   """
 
   use Ecto.Schema
@@ -59,7 +61,11 @@ defmodule Actuator.ApiSpecs.ApiSpec do
       {:error, "document must be an object"}
   """
   @spec decode(String.t()) :: {:ok, map} | {:error, String.t()}
-  def decode(source) do
+  def decode(source) when is_binary(source) do
+    Actuator.ApiSpecs.DocumentCache.fetch(source, fn -> do_decode(source) end)
+  end
+
+  defp do_decode(source) do
     case Jason.decode(source) do
       {:ok, %{} = doc} ->
         {:ok, doc}
