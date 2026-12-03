@@ -3,7 +3,7 @@ defmodule Actuator.Repo.Migrations.CreateJournal do
 
   def change do
     create table(:journal) do
-      add :job_id, references(:jobs, on_delete: :nothing)
+      add :job_id, references(:jobs, on_delete: :nilify_all)
       add :transducer, :string
       add :topic, :string, null: false
       add :event, :map, null: false

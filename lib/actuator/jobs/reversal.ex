@@ -63,13 +63,18 @@ defmodule Actuator.Jobs.Reversal do
          template = Template.from_operation(spec.name, ApiSpec.document(spec), op),
          :ok <- body_slots_present(template, ApiSpec.document(spec), op),
          {:ok, request} <- fill_from_before(template, s),
-         {:ok, status, body} <- Action.request(spec, op.method, request, timeout_ms: s.timeout_ms) do
+         {:ok, status, body} <-
+           Action.request(spec, op.method, request,
+             timeout_ms: s.timeout_ms,
+             journal: %{job_id: s.job_id, transition: s.transition, reversal: true}
+           ) do
       if status in 200..299,
         do: :ok,
         else: {:error, "set back answered #{status}: #{inspect(body)}"}
     else
       {:error, {:transport, why}} -> {:error, "set back failed: #{inspect(why)}"}
       {:error, {:secret, name, _}} -> {:error, "secret #{name} cannot be resolved"}
+      {:error, {:journal, why}} -> {:error, "journal unavailable: #{why}"}
       {:error, why} when is_binary(why) -> {:error, why}
       {:error, why} -> {:error, inspect(why)}
     end

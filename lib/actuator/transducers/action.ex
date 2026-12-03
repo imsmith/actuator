@@ -26,6 +26,7 @@ defmodule Actuator.Transducers.Action do
   alias Actuator.ApiSpecs.ApiSpec
   alias Actuator.Authoring.Template
   alias Actuator.Jobs.Snapshot
+  alias Actuator.Journal
   alias Actuator.Transducers.Binding
   alias ExCpn.Net.Transition
 
@@ -55,7 +56,8 @@ defmodule Actuator.Transducers.Action do
 
     opts = [
       timeout_ms: binding.timeout_ms,
-      snapshot: snapshot_opts(binding, spec, context)
+      snapshot: snapshot_opts(binding, spec, context),
+      journal: %{job_id: context[:job_id], transition: binding.transition}
     ]
 
     fn _name, bound ->
@@ -107,7 +109,9 @@ defmodule Actuator.Transducers.Action do
         ) ::
           {:ok, map} | {:error, term}
   def perform(%ApiSpec{} = spec, op, token, out_places, slots, opts) do
-    with {:ok, snapshot} <- take_snapshot(spec, token, slots, opts[:snapshot]),
+    journal = opts[:journal]
+
+    with {:ok, snapshot} <- take_snapshot(spec, token, slots, opts[:snapshot], journal),
          {:ok, path, payload} <- shape(spec, op, token, slots) do
       case send_request(
              spec,
@@ -116,7 +120,8 @@ defmodule Actuator.Transducers.Action do
              op.method,
              path,
              payload,
-             opts[:timeout_ms] || 10_000
+             opts[:timeout_ms] || 10_000,
+             journal
            ) do
         # A 4xx is a definite refusal: the change is not in effect and is not
         # set back, though its before-state stays on record. A 5xx or a
@@ -145,20 +150,21 @@ defmodule Actuator.Transducers.Action do
         path,
         query_or_body(method, query, body),
         headers,
-        opts[:timeout_ms] || 10_000
+        opts[:timeout_ms] || 10_000,
+        opts[:journal]
       )
     end
   end
 
   # ponytail: one snapshot per action, taken inside the action; a visible snapshot transition when the net generator grows beyond a chain
-  defp take_snapshot(_spec, _token, _slots, nil), do: {:ok, nil}
+  defp take_snapshot(_spec, _token, _slots, nil, _journal), do: {:ok, nil}
 
-  defp take_snapshot(spec, token, slots, %{operation: snap_op} = snap) do
+  defp take_snapshot(spec, token, slots, %{operation: snap_op} = snap, journal) do
     template = Template.from_operation(spec.name, ApiSpec.document(spec), snap_op)
 
     with {:ok, req} <- fill(template, slots, token),
          {:ok, status, body} when status in 200..299 <-
-           request(spec, snap_op.method, req, timeout_ms: snap.timeout_ms),
+           request(spec, snap_op.method, req, timeout_ms: snap.timeout_ms, journal: journal),
          {:ok, snapshot} <-
            Snapshot.record(%{
              job_id: snap.job_id,
@@ -169,7 +175,8 @@ defmodule Actuator.Transducers.Action do
              timeout_ms: snap.timeout_ms,
              token: token,
              before: if(is_map(body), do: body, else: %{"value" => body})
-           }) do
+           }),
+         :ok <- journal(journal, "action.snapshot", %{"before" => snapshot.before}) do
       {:ok, snapshot}
     else
       {:ok, status, body} -> {:error, {:snapshot, {:http, status, body}}}
@@ -203,9 +210,10 @@ defmodule Actuator.Transducers.Action do
 
   defp query_or_body(_method, query, body), do: [params: query, json: body || %{}]
 
-  defp send_request(spec, token, out_places, method, path, payload, timeout_ms) do
+  defp send_request(spec, token, out_places, method, path, payload, timeout_ms, journal) do
     with {:ok, headers} <- auth(spec),
-         {:ok, status, body} <- do_request(spec, method, path, payload, headers, timeout_ms) do
+         {:ok, status, body} <-
+           do_request(spec, method, path, payload, headers, timeout_ms, journal) do
       if status in 200..299 do
         produced = Map.merge(token, %{"status" => status, "response" => body})
         {:ok, Map.new(out_places, &{&1, produced})}
@@ -213,6 +221,44 @@ defmodule Actuator.Transducers.Action do
         {:error, {:http, status, body}}
       end
     end
+  end
+
+  # Every request and its outcome are journaled around the send; headers never are (PRD PR-09).
+  defp do_request(spec, method, path, payload, headers, timeout_ms, journal) do
+    with :ok <- journal(journal, "action.request", request_data(method, path, payload)) do
+      case do_request(spec, method, path, payload, headers, timeout_ms) do
+        {:ok, status, body} = ok ->
+          with :ok <- journal(journal, "action.response", %{"status" => status, "body" => body}),
+               do: ok
+
+        {:error, reason} = err ->
+          with :ok <- journal(journal, "action.failed", %{"reason" => inspect(reason)}), do: err
+      end
+    end
+  end
+
+  defp request_data(method, path, payload) do
+    %{
+      "method" => method,
+      "path" => path,
+      "query" => Keyword.get(payload, :params, %{}),
+      "body" => Keyword.get(payload, :json)
+    }
+  end
+
+  defp journal(nil, _topic, _data), do: :ok
+
+  defp journal(%{job_id: job_id, transition: transition} = ctx, topic, data) do
+    Journal.record!(%{
+      topic: topic,
+      job_id: job_id,
+      transducer: ctx[:transducer],
+      data: Map.merge(data, %{"transition" => transition, "reversal" => ctx[:reversal] == true})
+    })
+
+    :ok
+  rescue
+    e in Journal.WriteError -> {:error, {:journal, Exception.message(e)}}
   end
 
   defp do_request(spec, method, path, payload, headers, timeout_ms) do

@@ -111,4 +111,24 @@ defmodule Actuator.JobsTest do
     assert %Job{status: "failed", code: 500, result: result} = Jobs.get(t.name, job.id)
     assert result == %{"transition" => "handle", "error" => "secret ghost cannot be resolved"}
   end
+
+  test "a run with a secret never writes it to the journal" do
+    spec = api_spec_fixture(%{secret_name: "fw", secret_value: "Bearer s3cret"})
+    t = transducer_fixture()
+    {:ok, _} = Transducers.bind(t, "handle", spec, "setState")
+    Req.Test.stub(Action, fn conn -> Req.Test.json(conn, %{"ok" => true}) end)
+    job = Jobs.enqueue(t, %{"id" => "lamp-1"})
+    :ok = Jobs.work()
+    entries = Actuator.Journal.for_job(job.id)
+
+    assert Enum.map(entries, & &1.topic) == [
+             "run.accepted",
+             "run.token",
+             "action.request",
+             "action.response",
+             "run.terminal"
+           ]
+
+    for e <- entries, do: refute(Jason.encode!(e.event) =~ "s3cret")
+  end
 end

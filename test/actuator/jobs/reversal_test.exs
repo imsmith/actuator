@@ -288,4 +288,69 @@ defmodule Actuator.Jobs.ReversalTest do
       assert err =~ "no body slots"
     end
   end
+
+  describe "journal" do
+    alias Actuator.Journal
+
+    test "a successful tighten run journals every event in order, with no secret", %{
+      t: t,
+      token: token
+    } do
+      lamp(self())
+      job = run(t, %{token | "other" => "lamp-ok2"})
+      topics = job.id |> Journal.for_job() |> Enum.map(& &1.topic)
+
+      assert topics == [
+               "run.accepted",
+               "run.token",
+               "action.request",
+               "action.response",
+               "action.snapshot",
+               "action.request",
+               "action.response",
+               "action.request",
+               "action.response",
+               "action.snapshot",
+               "action.request",
+               "action.response",
+               "run.terminal"
+             ]
+
+      for e <- Journal.for_job(job.id), do: refute(Jason.encode!(e.event) =~ "authorization")
+    end
+
+    test "a reversal journals the set-back requests and the reversal summary", %{
+      t: t,
+      token: token
+    } do
+      lamp(self(), bad: fn conn -> conn |> Plug.Conn.put_status(409) |> Req.Test.json(%{}) end)
+      job = run(t, token)
+      entries = Journal.for_job(job.id)
+
+      assert Enum.any?(
+               entries,
+               &(&1.topic == "run.reversal" and &1.event["data"]["reversed"] == ["set-a"])
+             )
+
+      assert Enum.any?(
+               entries,
+               &(&1.topic == "action.request" and &1.event["data"]["reversal"] == true)
+             )
+
+      assert List.last(entries).topic == "run.terminal"
+    end
+
+    test "a journal write failure mid-run fails the run without sending more", %{
+      t: t,
+      token: token
+    } do
+      lamp(self())
+      job = Jobs.enqueue(t, %{token | "other" => "lamp-ok2"})
+      Actuator.Repo.query!("DROP TABLE journal")
+      :ok = Jobs.work()
+      assert %Job{status: "failed", result: %{"error" => err}} = Jobs.get(t.name, job.id)
+      assert err =~ "journal"
+      refute_received {"PUT", _, _}
+    end
+  end
 end

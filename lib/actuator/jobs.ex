@@ -23,6 +23,7 @@ defmodule Actuator.Jobs do
 
   import Ecto.Query, warn: false
 
+  alias Actuator.Journal
   alias Actuator.Jobs.{Job, Reversal, Snapshot}
   alias Actuator.Repo
   alias Actuator.Transducers
@@ -42,7 +43,38 @@ defmodule Actuator.Jobs do
   @spec enqueue(Transducer.t(), map) :: Job.t()
   def enqueue(%Transducer{} = t, token) when is_map(token) do
     job =
-      Repo.insert!(%Job{transducer_id: t.id, transducer: t.name, token: token, status: "queued"})
+      Repo.transaction(fn ->
+        job =
+          Repo.insert!(%Job{
+            transducer_id: t.id,
+            transducer: t.name,
+            token: token,
+            status: "queued"
+          })
+
+        Journal.record!(%{
+          topic: "run.accepted",
+          job_id: job.id,
+          transducer: t.name,
+          data: %{"token" => token}
+        })
+
+        Journal.record!(%{
+          topic: "run.token",
+          job_id: job.id,
+          transducer: t.name,
+          data: %{"place" => t.entry_place}
+        })
+
+        job
+      end)
+      |> case do
+        {:ok, job} ->
+          job
+
+        {:error, reason} ->
+          raise Journal.WriteError, message: "journal unavailable: #{inspect(reason)}"
+      end
 
     broadcast(job)
     Phoenix.PubSub.broadcast(Actuator.PubSub, @wake, :enqueued)
@@ -162,7 +194,16 @@ defmodule Actuator.Jobs do
         {"failed", result}
 
       _ ->
-        case Reversal.reverse(job) do
+        outcome = Reversal.reverse(job)
+
+        Journal.record!(%{
+          topic: "run.reversal",
+          job_id: job.id,
+          transducer: job.transducer,
+          data: %{"reversed" => outcome.reversed, "left_in_effect" => outcome.left_in_effect}
+        })
+
+        case outcome do
           %{reversed: reversed, left_in_effect: []} ->
             {"reversed", Map.put(result, "reversed", reversed)}
 
@@ -195,6 +236,11 @@ defmodule Actuator.Jobs do
   defp outcome({:secret, name, _reason}, t),
     do: {500, %{"transition" => t, "error" => "secret #{name} cannot be resolved"}}
 
+  defp outcome({:journal, message}, t),
+    do: {500, %{"transition" => t, "error" => "journal unavailable: #{message}"}}
+
+  defp outcome({:snapshot, inner}, t), do: outcome(inner, t)
+
   defp outcome({:transport, %{reason: :timeout} = why}, t),
     do: {504, %{"transition" => t, "error" => inspect(why)}}
 
@@ -209,7 +255,25 @@ defmodule Actuator.Jobs do
     end
   end
 
+  # The terminal event is journaled first. If the journal itself cannot be
+  # written, the job row still closes, as failed, so no run is left running.
   defp finish(%Job{} = job, status, code, result) do
+    {status, code, result} =
+      try do
+        Journal.record!(%{
+          topic: "run.terminal",
+          job_id: job.id,
+          transducer: job.transducer,
+          data: %{"status" => status, "code" => code, "result" => result}
+        })
+
+        {status, code, result}
+      rescue
+        e in Journal.WriteError ->
+          {"failed", 500,
+           Map.put(result, "error", "journal unavailable: #{Exception.message(e)}")}
+      end
+
     job =
       job
       |> Ecto.Changeset.change(status: status, code: code, result: result, finished_at: now())
