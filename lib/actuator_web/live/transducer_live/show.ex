@@ -35,6 +35,19 @@ defmodule ActuatorWeb.TransducerLive.Show do
         </:item>
       </.key_value>
 
+      <div
+        id="mttc"
+        class="grid gap-3 mb-4"
+        style="grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr))"
+      >
+        <.stat_tile id="mttc-tile" label="MTTC" value={@mttc.mttc_s || "—"} unit={@mttc.mttc_s && "s"}>
+          <span :if={@mttc.reason} class="ds-label">{@mttc.reason}</span>
+        </.stat_tile>
+        <.stat_tile label="p95" value={@mttc.p95_s || "—"} unit={@mttc.p95_s && "s"} />
+        <.stat_tile label="Confirmed" value={@mttc.confirmed} />
+        <.stat_tile label="Unconfirmed" value={@mttc.unconfirmed_succeeded} />
+      </div>
+
       <.card id="diagram" title="Net" density={:compact} class="mb-4">
         <.net
           id="net-diagram"
@@ -60,7 +73,14 @@ defmodule ActuatorWeb.TransducerLive.Show do
           </thead>
           <tbody>
             <tr :for={job <- @jobs} id={"job-#{job.id}"} class="ds-table__row">
-              <td class="ds-table__td ds-data">{job.id}</td>
+              <td class="ds-table__td ds-data">
+                {job.id}
+                <a
+                  id={"job-#{job.id}-journal"}
+                  href={~p"/t/#{@transducer.name}/jobs/#{job.id}/journal"}
+                  class="ds-label ml-2"
+                >journal</a>
+              </td>
               <td class="ds-table__td"><.state_tag state={job.status} /></td>
               <td class="ds-table__td ds-data">{job.code}</td>
               <td class="ds-table__td" style="word-break:break-all">{Jason.encode!(job.token)}</td>
@@ -143,6 +163,7 @@ defmodule ActuatorWeb.TransducerLive.Show do
      |> assign(:page_title, transducer.name)
      |> assign(:transducer, transducer)
      |> assign(:jobs, Jobs.recent(transducer))
+     |> assign(:mttc, Jobs.Mttc.report(transducer))
      |> assign(:inject, to_form(%{"json" => ""}, as: :inject))
      |> assign(:net, Transducers.Transducer.net(transducer))
      |> assign(:transitions, Transducers.Transducer.net(transducer).transitions)
@@ -219,6 +240,7 @@ defmodule ActuatorWeb.TransducerLive.Show do
 
   @impl true
   def handle_info({:job, _name, _job}, socket) do
-    {:noreply, assign(socket, :jobs, Jobs.recent(socket.assigns.transducer))}
+    t = socket.assigns.transducer
+    {:noreply, socket |> assign(:jobs, Jobs.recent(t)) |> assign(:mttc, Jobs.Mttc.report(t))}
   end
 end

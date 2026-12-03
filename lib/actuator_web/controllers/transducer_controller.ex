@@ -11,7 +11,34 @@ defmodule ActuatorWeb.TransducerController do
   alias Actuator.Journal.Export
   alias Actuator.Transducers.Telemetry
 
-  @doc "POST /t/:name — the JSON body becomes the job's token. 202 queued, 404 if not enabled."
+  @doc """
+  POST /t/:name — a detection: the JSON body becomes the job's token, 202
+  queued, 404 if not enabled. A body with `"type": "confirmation"` and
+  `"job": id` is a containment confirmation instead (PRD D5): 200, 404, or
+  409 with the job's status.
+  """
+  def actuate(conn, %{"name" => name, "type" => "confirmation", "job" => id}) do
+    case Jobs.confirm(name, to_string(id)) do
+      {:ok, job} ->
+        json(conn, %{status: "confirmed", job: job.id, confirmed_at: job.confirmed_at})
+
+      {:error, :not_found} ->
+        conn |> put_status(:not_found) |> json(%{error: "no job #{id} for #{name}"})
+
+      {:error, :already_confirmed} ->
+        conn |> put_status(:conflict) |> json(%{error: "job #{id} is already confirmed"})
+
+      {:error, {:status, status}} ->
+        conn |> put_status(:conflict) |> json(%{error: "job #{id} is #{status}"})
+    end
+  rescue
+    e in Journal.WriteError ->
+      conn
+      |> put_status(:service_unavailable)
+      |> put_resp_header("retry-after", "5")
+      |> json(%{error: "journal unavailable: #{Exception.message(e)}"})
+  end
+
   def actuate(conn, %{"name" => name} = params) do
     case Transducers.get_enabled(name) do
       %{entry_place: place} = t ->
@@ -37,6 +64,14 @@ defmodule ActuatorWeb.TransducerController do
       |> put_status(:service_unavailable)
       |> put_resp_header("retry-after", "5")
       |> json(%{error: "journal unavailable: #{Exception.message(e)}"})
+  end
+
+  @doc "GET /t/:name/mttc — mean time to containment and run counts, from the journal."
+  def mttc(conn, %{"name" => name}) do
+    case Transducers.get_by_name(name) do
+      nil -> conn |> put_status(:not_found) |> json(%{error: "no transducer named #{name}"})
+      t -> json(conn, Actuator.Jobs.Mttc.report(t))
+    end
   end
 
   @doc "GET /t/:name/jobs/:id/journal — the job's journal as a CloudEvents 1.0 batch."

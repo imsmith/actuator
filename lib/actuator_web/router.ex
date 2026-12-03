@@ -60,6 +60,7 @@ defmodule ActuatorWeb.Router do
     post "/:name", TransducerController, :actuate
     get "/:name/jobs/:id", TransducerController, :job
     get "/:name/jobs/:id/journal", TransducerController, :journal
+    get "/:name/mttc", TransducerController, :mttc
   end
 
   scope "/", ActuatorWeb do

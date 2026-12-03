@@ -59,6 +59,8 @@ defmodule ActuatorWeb.Telemetry do
       counter("actuator.listener.accepted.count", tags: [:transducer]),
       counter("actuator.listener.rejected.count", tags: [:transducer, :reason]),
       counter("actuator.journal.recorded.count", tags: [:topic]),
+      counter("actuator.transducer.confirmed.count", tags: [:transducer]),
+      counter("actuator.transducer.reversed.count", tags: [:transducer]),
 
       # Database Metrics
       summary("actuator.repo.query.total_time",

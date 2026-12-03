@@ -53,4 +53,26 @@ defmodule ActuatorWeb.TransducerControllerTest do
     assert ["5"] = get_resp_header(conn, "retry-after")
     assert Actuator.Jobs.recent(t) == []
   end
+
+  test "a typed confirmation is routed by job id; detections still queue", %{
+    conn: conn,
+    transducer: t
+  } do
+    conn1 = post(conn, ~p"/t/#{t.name}", %{"device" => "lamp-1"})
+    %{"job" => id} = json_response(conn1, 202)
+    :ok = Actuator.Jobs.work()
+
+    conn2 = post(build_conn(), ~p"/t/#{t.name}", %{"type" => "confirmation", "job" => id})
+    assert %{"status" => "confirmed", "job" => ^id} = json_response(conn2, 200)
+
+    conn3 = post(build_conn(), ~p"/t/#{t.name}", %{"type" => "confirmation", "job" => id})
+    assert json_response(conn3, 409)["error"] =~ "already"
+
+    conn4 = post(build_conn(), ~p"/t/#{t.name}", %{"type" => "confirmation", "job" => 99_999})
+    assert json_response(conn4, 404)
+
+    conn5 = get(build_conn(), ~p"/t/#{t.name}/mttc")
+    assert %{"confirmed" => 1, "mttc_s" => s} = json_response(conn5, 200)
+    assert is_number(s)
+  end
 end

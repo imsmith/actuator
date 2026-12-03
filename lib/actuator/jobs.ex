@@ -92,6 +92,34 @@ defmodule Actuator.Jobs do
 
   def get(name, id) when is_integer(id), do: Repo.get_by(Job, id: id, transducer: name)
 
+  @doc """
+  Records a caller's containment confirmation for a succeeded job (PRD
+  PR-10, D5). Ends the MTTC clock. Only a `succeeded` job, only once.
+  """
+  @spec confirm(String.t(), integer | String.t(), keyword) ::
+          {:ok, Job.t()} | {:error, :not_found | :already_confirmed | {:status, String.t()}}
+  def confirm(name, id, opts \\ []) do
+    at = Keyword.get(opts, :at) || DateTime.utc_now()
+
+    case get(name, id) do
+      nil ->
+        {:error, :not_found}
+
+      %Job{confirmed_at: %DateTime{}} ->
+        {:error, :already_confirmed}
+
+      %Job{status: "succeeded"} = job ->
+        Journal.record!(%{topic: "run.confirmed", job_id: job.id, transducer: name, at: at})
+        job = job |> Ecto.Changeset.change(confirmed_at: at) |> Repo.update!()
+        Telemetry.confirmed(%{transducer: name})
+        broadcast(job)
+        {:ok, job}
+
+      %Job{status: status} ->
+        {:error, {:status, status}}
+    end
+  end
+
   @doc "Most recent jobs for a transducer, newest first."
   @spec recent(Transducer.t(), pos_integer) :: [Job.t()]
   def recent(%Transducer{id: id}, limit \\ 50) do

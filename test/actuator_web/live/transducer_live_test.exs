@@ -141,4 +141,17 @@ defmodule ActuatorWeb.TransducerLiveTest do
       assert html =~ "Token must be a JSON object."
     end
   end
+
+  describe "MTTC and journal" do
+    test "the show page has the MTTC tile and a journal link per job", %{
+      conn: conn,
+      transducer: t
+    } do
+      job = Actuator.Jobs.enqueue(t, %{"device" => "lamp-1"})
+      :ok = Actuator.Jobs.work()
+      {:ok, view, _} = live(conn, ~p"/admin/transducers/#{t}")
+      assert has_element?(view, "#mttc-tile")
+      assert has_element?(view, "#job-#{job.id}-journal")
+    end
+  end
 end

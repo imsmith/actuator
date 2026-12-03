@@ -21,6 +21,7 @@ defmodule Actuator.Jobs.Job do
     field :result, :map
     field :started_at, :utc_datetime
     field :finished_at, :utc_datetime
+    field :confirmed_at, :utc_datetime_usec
 
     timestamps(type: :utc_datetime)
   end
@@ -41,7 +42,8 @@ defmodule Actuator.Jobs.Job do
       result: job.result,
       queued_at: job.inserted_at,
       started_at: job.started_at,
-      finished_at: job.finished_at
+      finished_at: job.finished_at,
+      confirmed_at: job.confirmed_at
     }
   end
 end
