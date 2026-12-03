@@ -24,6 +24,10 @@ defmodule ActuatorWeb.AuthoringLive do
   effect tighten
   id: $device
   ```
+
+  ```scenarios
+  every-action-fires
+  ```
   """
 
   @tabs [
@@ -33,6 +37,9 @@ defmodule ActuatorWeb.AuthoringLive do
     %{id: "net", label: "Action model"},
     %{id: "templates", label: "Templates"},
     %{id: "simulation", label: "Simulation"},
+    %{id: "dry-run", label: "Dry run"},
+    %{id: "scenarios", label: "Scenarios"},
+    %{id: "drawings", label: "Drawings"},
     %{id: "diagnostics", label: "Diagnostics"}
   ]
 
@@ -46,6 +53,7 @@ defmodule ActuatorWeb.AuthoringLive do
      |> assign(:catalog, catalog)
      |> assign(:source, @starting_document)
      |> assign(:tab, "statement")
+     |> assign(:fail, "none")
      |> assign(:principals, Enum.map(Actuator.Principals.list(), & &1.name))
      |> assign(
        :accept,
@@ -62,6 +70,9 @@ defmodule ActuatorWeb.AuthoringLive do
   end
 
   def handle_event("tab", %{"id" => id}, socket), do: {:noreply, assign(socket, :tab, id)}
+
+  def handle_event("dry_run", %{"dry_run" => %{"fail" => fail}}, socket),
+    do: {:noreply, assign(socket, :fail, fail)}
 
   def handle_event("reload", _params, socket) do
     {:noreply,
@@ -240,6 +251,69 @@ defmodule ActuatorWeb.AuthoringLive do
             </ol>
           </section>
 
+          <section id="authoring-dry-run" hidden={@tab != "dry-run"}>
+            <.state_panel :if={is_nil(@projection.dry_run)} title="Nothing to dry-run." />
+            <div :if={@projection.dry_run}>
+              <form id="dry-run-form" phx-change="dry_run" class="mb-3 max-w-xs">
+                <label class="ds-label" for="dry-run-fail">Make an action fail</label>
+                <select id="dry-run-fail" name="dry_run[fail]" class="ds-input w-full">
+                  <option value="none" selected={@fail == "none"}>none</option>
+                  <option :for={a <- change_actions(@projection)} value={a} selected={@fail == a}>
+                    {a}
+                  </option>
+                </select>
+              </form>
+              <p class="ds-label mb-2">
+                {if @projection.dry_run.passed?, do: "dry run passed", else: "dry run did not pass"}
+                <span :for={r <- @projection.dry_run.reasons}> · {r}</span>
+              </p>
+              <% run = preview(@projection, @fail) %>
+              <div :if={run}>
+                <p class="ds-label mb-2">
+                  outcome {run.outcome}<span :if={run.failed}> · failed at {run.failed}</span>
+                  <span :if={run.reversed != []}> · set back {Enum.join(run.reversed, ", ")}</span>
+                  <span :if={run.left_in_effect != []}>
+                    · left in effect {Enum.join(run.left_in_effect, ", ")}
+                  </span>
+                </p>
+                <ol>
+                  <li :for={step <- run.fired} class="mb-1">
+                    <pre
+                      class="ds-data"
+                      style="white-space:pre;overflow-x:auto"
+                      phx-no-curly-interpolation
+                    ><%= step.transition %>  <%= if step.request, do: String.upcase(step.request.method) <> " " <> step.request.path, else: "no request" %>  → <%= step.status %></pre>
+                  </li>
+                </ol>
+              </div>
+            </div>
+          </section>
+
+          <section id="authoring-scenarios" hidden={@tab != "scenarios"}>
+            <.state_panel :if={@projection.scenarios == []} title="No scenarios.">
+              Add a <code>scenario NAME</code>
+              block or list catalog features in a <code>scenarios</code>
+              block.
+            </.state_panel>
+            <ul :if={@projection.scenarios != []}>
+              <li :for={r <- @projection.scenarios} class="mb-2">
+                <span class="ds-label">{r.name}</span> · {r.status}
+                <span :if={r.failed_step}> · at: {r.failed_step.text}</span>
+                <span :if={r.message} style="color:var(--muted)"> ({r.message})</span>
+              </li>
+            </ul>
+            <details id="scenario-vocabulary" class="mt-3">
+              <summary class="ds-label">Step vocabulary</summary>
+              <ul>
+                <li :for={line <- Actuator.Scenarios.Runner.vocabulary()} class="ds-data">{line}</li>
+              </ul>
+            </details>
+          </section>
+
+          <section id="authoring-drawings" hidden={@tab != "drawings"}>
+            <div id="authoring-context-map">{Phoenix.HTML.raw(@projection.context_map)}</div>
+          </section>
+
           <section id="authoring-diagnostics" hidden={@tab != "diagnostics"}>
             <p :if={@projection.diagnostics == []} style="color:var(--muted)">Nothing to report.</p>
             <ul :if={@projection.diagnostics != []}>
@@ -280,7 +354,12 @@ defmodule ActuatorWeb.AuthoringLive do
                   label="Artifacts directory"
                 />
               </div>
-              <.button id="authoring-accept" type="submit" disabled={@projection.diagnostics != []}>
+              <.button
+                id="authoring-accept"
+                type="submit"
+                disabled={blockers(@projection) != []}
+                title={Enum.join(blockers(@projection), "; ")}
+              >
                 Accept
               </.button>
             </.form>
@@ -296,9 +375,34 @@ defmodule ActuatorWeb.AuthoringLive do
       %{id: "diagnostics"} = t when projection.diagnostics != [] ->
         Map.put(t, :count, length(projection.diagnostics))
 
+      %{id: "scenarios"} = t when projection.scenarios != [] ->
+        Map.put(t, :count, Enum.count(projection.scenarios, &(&1.status == :passed)))
+
       t ->
         t
     end)
+  end
+
+  # The preview the author chose: the nominal run, or the run with one action made to fail.
+  defp preview(%{dry_run: %{nominal: nominal}}, "none"), do: nominal
+
+  defp preview(%{dry_run: %{previews: previews, nominal: nominal}}, fail),
+    do: previews[fail] || nominal
+
+  defp change_actions(projection),
+    do: for({a, _, _, _} <- projection.templates, a.effect in ["tighten", "relax"], do: a.name)
+
+  # Why Accept is disabled, for its title (PRD PR-11).
+  defp blockers(projection) do
+    dry =
+      case projection.dry_run do
+        %{passed?: true} -> []
+        %{reasons: reasons} -> ["the dry run did not pass" | reasons]
+        nil -> ["a dry run and its scenarios are required"]
+      end
+
+    failed = for %{status: :failed, name: n} <- projection.scenarios, do: "scenario #{n} failed"
+    projection.diagnostics ++ dry ++ failed
   end
 
   defp template_labels(projection) do
