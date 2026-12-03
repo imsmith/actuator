@@ -1,0 +1,10 @@
+_build
+deps
+tmp
+artifacts
+*.db
+*.db-*
+.git
+.superpowers
+.elixir_ls
+node_modules

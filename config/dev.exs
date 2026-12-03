@@ -1,8 +1,9 @@
 import Config
 
 # Configure your database
+# DATABASE_PATH lets two dev nodes (a runtime and an authoring environment) keep separate databases.
 config :actuator, Actuator.Repo,
-  database: Path.expand("../actuator_dev.db", __DIR__),
+  database: System.get_env("DATABASE_PATH") || Path.expand("../actuator_dev.db", __DIR__),
   pool_size: 5,
   stacktrace: true,
   show_sensitive_data_on_connection_error: true

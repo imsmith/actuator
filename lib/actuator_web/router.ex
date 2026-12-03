@@ -4,8 +4,13 @@ defmodule ActuatorWeb.Router do
 
     * `/t/:name` (POST), `/t/:name/jobs/:id` (GET) and `/t/openapi.json` (GET): the
       listener API
-    * `/admin/*`: the admin UI
+    * `/channel/*`: the deployment API, behind the channel credential
+    * `/admin/*`: the admin UI; `/admin/authoring` and `/admin/deployments`
+      are the authoring environment's, the rest the runtime's
     * `/dev/dashboard`: LiveDashboard in dev
+
+  A route is served only on a node whose role includes it
+  (`ActuatorWeb.Plugs.Role`).
 
   No authentication. Reaching the port is the credential; who may reach it is
   decided by the network in front of this service.
@@ -26,11 +31,25 @@ defmodule ActuatorWeb.Router do
     }
   end
 
+  pipeline :authoring_node do
+    plug ActuatorWeb.Plugs.Role, only: :authoring
+  end
+
+  pipeline :runtime_node do
+    plug ActuatorWeb.Plugs.Role, only: :runtime
+  end
+
+  # The authoring environment's pages (PRD NFR-04: the `authoring` release).
   scope "/admin", ActuatorWeb do
-    pipe_through :browser
+    pipe_through [:browser, :authoring_node]
 
     live "/authoring", AuthoringLive, :index
     live "/deployments", DeploymentsLive, :index
+  end
+
+  # The runtime's admin pages (the `actuator` release).
+  scope "/admin", ActuatorWeb do
+    pipe_through [:browser, :runtime_node]
 
     live "/transducers", TransducerLive.Index, :index
     live "/transducers/new", TransducerLive.Form, :new
@@ -52,6 +71,7 @@ defmodule ActuatorWeb.Router do
 
   pipeline :api do
     plug :accepts, ["json"]
+    plug ActuatorWeb.Plugs.Role, only: :runtime
   end
 
   scope "/t", ActuatorWeb do
@@ -66,6 +86,7 @@ defmodule ActuatorWeb.Router do
 
   pipeline :channel do
     plug :accepts, ["json"]
+    plug ActuatorWeb.Plugs.Role, only: :runtime
     plug ActuatorWeb.Plugs.ChannelAuth
   end
 

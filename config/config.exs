@@ -15,6 +15,9 @@ config :actuator,
 
 # Configure the endpoint
 # No `url:` or `http:` here: host, interface, and port are set once, in config/runtime.exs.
+# Which deployable this node is: :runtime, :authoring or :both (dev and test). See Actuator.role/0.
+config :actuator, role: :both
+
 config :actuator, Actuator.Authoring,
   catalog_path: Path.expand("../catalog", __DIR__),
   artifacts_path: Path.expand("../artifacts", __DIR__)

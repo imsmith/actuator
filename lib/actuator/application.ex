@@ -1,8 +1,9 @@
 defmodule Actuator.Application do
   @moduledoc """
   OTP application. Children, in order: telemetry, repo, DNS cluster, PubSub,
-  the job worker pool, the endpoint, the channel announcement, and in dev
-  the Busybody client that registers the OS-assigned port with the directory.
+  the job worker pool (runtime role), the endpoint, the channel announcement
+  (runtime role), and in dev the Busybody client that registers the
+  OS-assigned port with the directory. See `Actuator.role/0`.
   """
 
   use Application
@@ -15,12 +16,18 @@ defmodule Actuator.Application do
         Actuator.Repo,
         {DNSCluster, query: Application.get_env(:actuator, :dns_cluster_query) || :ignore},
         {Phoenix.PubSub, name: Actuator.PubSub}
-      ] ++ [Actuator.Jobs.Pool, ActuatorWeb.Endpoint] ++ announce() ++ busybody()
+      ] ++
+        runtime_only([Actuator.Jobs.Pool]) ++
+        [ActuatorWeb.Endpoint] ++ runtime_only(announce()) ++ busybody()
 
     # See https://elixir.hexdocs.pm/Supervisor.html
     # for other strategies and supported options
     opts = [strategy: :one_for_one, name: Actuator.Supervisor]
     Supervisor.start_link(children, opts)
+  end
+
+  defp runtime_only(children) do
+    if Actuator.role() in [:runtime, :both], do: children, else: []
   end
 
   # Tests start the announcement themselves, inside the SQL sandbox.

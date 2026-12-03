@@ -13,7 +13,16 @@ defmodule Actuator.MixProject do
       deps: deps(),
       compilers: [:phoenix_live_view] ++ Mix.compilers(),
       listeners: [Phoenix.CodeReloader],
-      docs: docs()
+      docs: docs(),
+      releases: releases()
+    ]
+  end
+
+  # Two deployables from one application (PRD NFR-04); the role follows the release name.
+  defp releases do
+    [
+      actuator: [include_executables_for: [:unix]],
+      authoring: [include_executables_for: [:unix]]
     ]
   end
 

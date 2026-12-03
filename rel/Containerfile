@@ -1,0 +1,51 @@
+# Actuator deployables (PRD NFR-04): one image recipe, two releases.
+#
+#   podman build -f rel/Containerfile --build-arg RELEASE=actuator  -t actuator:dev .
+#   podman build -f rel/Containerfile --build-arg RELEASE=authoring -t actuator-authoring:dev .
+#
+# Runtime environment:
+#   DATABASE_PATH         SQLite file, default /var/lib/actuator/<release>.db (volume)
+#   SECRET_KEY_BASE       mix phx.gen.secret
+#   ACTUATOR_SECRETS_SEED openssl rand -base64 32
+#   PORT                  listener port; PHX_HOST the public host name
+#   ACTUATOR_CHANNEL_FILE the channel file (runtime writes it, a colocated authoring node reads it)
+#   ACTUATOR_CHANNEL_URL / ACTUATOR_CHANNEL_SECRET  the remote instance, for an authoring node
+#
+# TLS (NFR-05) terminates in front of the container (Caddy); the listener and the
+# channel are plain HTTP inside the pod.
+
+ARG RELEASE=actuator
+
+FROM docker.io/library/debian:trixie-slim AS build
+ARG RELEASE
+ENV MIX_ENV=prod LANG=C.UTF-8
+RUN apt-get update && apt-get install -y --no-install-recommends \
+      elixir erlang-dev erlang-xmerl erlang-os-mon erlang-crypto erlang-ssl \
+      build-essential git ca-certificates \
+    && rm -rf /var/lib/apt/lists/*
+WORKDIR /app
+RUN mix local.hex --force && mix local.rebar --force
+COPY mix.exs mix.lock ./
+COPY config config
+RUN mix deps.get --only prod && mix deps.compile
+COPY lib lib
+COPY priv priv
+COPY assets assets
+COPY catalog catalog
+RUN mix assets.deploy && mix compile && mix release ${RELEASE} --overwrite
+
+FROM docker.io/library/debian:trixie-slim
+ARG RELEASE
+ENV RELEASE=${RELEASE} LANG=C.UTF-8 PHX_SERVER=true \
+    DATABASE_PATH=/var/lib/actuator/${RELEASE}.db ACTUATOR_CHANNEL_FILE=/var/lib/actuator/channel
+RUN apt-get update && apt-get install -y --no-install-recommends \
+      libstdc++6 openssl libncurses6 ca-certificates \
+    && rm -rf /var/lib/apt/lists/* \
+    && useradd --system --home /app --uid 10001 actuator \
+    && mkdir -p /var/lib/actuator && chown actuator /var/lib/actuator
+WORKDIR /app
+COPY --from=build --chown=actuator /app/_build/prod/rel/${RELEASE} ./
+USER actuator
+VOLUME /var/lib/actuator
+EXPOSE 4000
+CMD ["sh", "-c", "exec bin/${RELEASE} start"]

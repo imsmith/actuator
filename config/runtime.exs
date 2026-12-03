@@ -20,6 +20,22 @@ if System.get_env("PHX_SERVER") do
   config :actuator, ActuatorWeb.Endpoint, server: true
 end
 
+# The node's role (PRD NFR-04): ACTUATOR_ROLE wins; otherwise the release name
+# decides (`actuator` is the runtime, `authoring` the authoring environment);
+# otherwise the compiled default, `both`.
+role =
+  case {System.get_env("ACTUATOR_ROLE"), System.get_env("RELEASE_NAME")} do
+    {"runtime", _} -> :runtime
+    {"authoring", _} -> :authoring
+    {"both", _} -> :both
+    {nil, "actuator"} -> :runtime
+    {nil, "authoring"} -> :authoring
+    {nil, _} -> nil
+    {other, _} -> raise "ACTUATOR_ROLE must be runtime, authoring or both, got #{inspect(other)}"
+  end
+
+if role, do: config(:actuator, role: role)
+
 # The one place interface, port, and host are set. Every interface, and
 # port 0 so the OS assigns one; Busybody.Client reads the bound port and
 # registers it with the directory. PHX_HOST overrides the system hostname
