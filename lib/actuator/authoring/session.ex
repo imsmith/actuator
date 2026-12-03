@@ -77,9 +77,11 @@ defmodule Actuator.Authoring.Session do
 
   @doc """
   Writes an accepted projection into the runtime: the YANG module, any
-  catalog spec the document fires that is not yet stored, the transducer,
-  and one slot-bound binding per action. Refused with the diagnostics when
-  there are any. All or nothing.
+  catalog spec the document fires (refreshed from the catalog when stored
+  with other content, keeping a stored base_url), the transducer, and one
+  slot-bound binding per action. Refused with the diagnostics when there are
+  any, and when a data model of the same name exists with different
+  content. All or nothing.
   """
   @spec accept(Projection.t(), String.t(), Catalog.t()) ::
           {:ok, Transducers.Transducer.t()} | {:error, Ecto.Changeset.t() | [String.t()]}
@@ -109,7 +111,8 @@ defmodule Actuator.Authoring.Session do
 
     case YangModules.get_by_name(name) do
       nil -> YangModules.create_yang_module(%{source: source})
-      existing -> YangModules.update_yang_module(existing, %{source: source})
+      %{source: ^source} = existing -> {:ok, existing}
+      _ -> {:error, ["data model #{name} already exists with different content"]}
     end
   end
 
@@ -139,9 +142,18 @@ defmodule Actuator.Authoring.Session do
     }
 
     case ApiSpecs.get_by_name(spec_name) do
-      nil -> ApiSpecs.create_api_spec(attrs)
-      %{source: source} = spec when source == attrs.source -> {:ok, spec}
-      spec -> ApiSpecs.update_api_spec(spec, attrs)
+      nil ->
+        ApiSpecs.create_api_spec(attrs)
+
+      %{source: source} = spec when source == attrs.source ->
+        {:ok, spec}
+
+      # base_url is deployment configuration, not spec content: a stored one stands
+      %{base_url: url} = spec when is_binary(url) and url != "" ->
+        ApiSpecs.update_api_spec(spec, Map.delete(attrs, :base_url))
+
+      spec ->
+        ApiSpecs.update_api_spec(spec, attrs)
     end
   end
 

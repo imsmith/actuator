@@ -76,7 +76,9 @@ defmodule Actuator.Authoring.Template do
 
   @doc """
   Renders the request. `bindings` maps slot name to trigger field; `token`
-  holds the field values. Unfilled slots are returned by name.
+  holds the field values. Path and query values must be scalars and are
+  encoded; body values pass through with their types. Unfilled slots, and
+  path or query slots whose value is not a scalar, are returned by name.
   """
   @spec fill(t, %{String.t() => String.t()}, map()) :: {:ok, request} | {:error, [String.t()]}
   def fill(%__MODULE__{} = t, bindings, token) do
@@ -85,8 +87,14 @@ defmodule Actuator.Authoring.Template do
         field = Map.get(bindings, slot.name, slot.name)
 
         case Map.fetch(token, field) do
-          {:ok, v} -> {[{slot, narrow(to_string(v), slot.schema)} | ok], missing}
-          :error -> {ok, [slot.name | missing]}
+          {:ok, v} when slot.in == :body ->
+            {[{slot, v} | ok], missing}
+
+          {:ok, v} when is_binary(v) or is_number(v) or is_boolean(v) ->
+            {[{slot, narrow(to_string(v), slot.schema)} | ok], missing}
+
+          _ ->
+            {ok, [slot.name | missing]}
         end
       end)
 
@@ -111,8 +119,11 @@ defmodule Actuator.Authoring.Template do
   defp render(t, filled) do
     path =
       Enum.reduce(filled, t.path, fn
-        {%Slot{in: :path, name: n}, v}, p -> String.replace(p, "{#{n}}", v)
-        _, p -> p
+        {%Slot{in: :path, name: n}, v}, p ->
+          String.replace(p, "{#{n}}", URI.encode(v, &URI.char_unreserved?/1))
+
+        _, p ->
+          p
       end)
 
     query = for {%Slot{in: :query, name: n}, v} <- filled, into: %{}, do: {n, v}

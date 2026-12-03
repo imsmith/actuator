@@ -79,15 +79,15 @@ defmodule Actuator.Authoring.Derive do
   # ponytail: chain-shaped net in document order; branching and joins when a policy needs them
   def net(%Document{} = doc, resolved) do
     name = module_name(doc)
-    actions = Enum.map(resolved, fn {a, _, _} -> a.name end)
+    actions = resolved |> Enum.map(fn {a, _, _} -> a.name end) |> Enum.uniq()
     places = ["inbox" | Enum.map(Enum.drop(actions, -1), &"after-#{&1}")] ++ ["done"]
 
     place_lines =
-      for p <- Enum.uniq(places), into: "", do: "place #{p} -type #{name}:trigger\n"
+      for p <- places, into: "", do: "place #{p} -type #{name}:trigger\n"
 
     transitions =
       actions
-      |> Enum.zip(Enum.chunk_every(Enum.uniq(places), 2, 1, :discard))
+      |> Enum.zip(Enum.chunk_every(places, 2, 1, :discard))
       |> Enum.map_join("", fn {t, [from, to]} ->
         "transition #{t} {\n  in  {#{from} r}\n  out {#{to} $r}\n}\n"
       end)
@@ -162,9 +162,21 @@ defmodule Actuator.Authoring.Derive do
   end
 
   defp action_diagnostics({%Action{source: {:use, name}}, nil, _}, catalog, _fields) do
-    if Map.has_key?(catalog.actions, name),
-      do: [],
-      else: ["catalog action #{name} is not in the catalog"]
+    case Map.fetch(catalog.actions, name) do
+      :error ->
+        ["catalog action #{name} is not in the catalog"]
+
+      {:ok, text} ->
+        case Document.action_from_text(name, text, 1) do
+          {:ok, _, _} ->
+            []
+
+          {:error, _} ->
+            [
+              "catalog action #{name} needs a first line fire SPEC OPERATION or use CATALOG_ACTION"
+            ]
+        end
+    end
   end
 
   defp action_diagnostics({%Action{source: {:fire, spec, op}}, nil, _}, catalog, _fields) do
@@ -174,22 +186,32 @@ defmodule Actuator.Authoring.Derive do
   end
 
   defp action_diagnostics(
-         {%Action{name: name}, %Template{slots: slots}, bindings},
+         {%Action{name: name} = action, %Template{} = t, bindings},
          _catalog,
          fields
        ) do
-    for %Template.Slot{name: s} <- slots,
-        field = Map.get(bindings, s),
-        is_nil(field) or field not in fields,
-        do: "slot #{s} of #{name} has no binding"
+    slot_names = Enum.map(t.slots, & &1.name)
+
+    unbound =
+      for s <- slot_names,
+          not bound?(Map.get(bindings, s), fields),
+          do: "slot #{s} of #{name} has no binding"
+
+    unknown =
+      for s <- Map.keys(action.slots) -- slot_names, do: "slot #{s} is not in #{t.operation}"
+
+    unbound ++ unknown
   end
+
+  defp bound?(nil, _fields), do: false
+  defp bound?(field, fields), do: field in fields
 
   defp net_diagnostics(doc, resolved) do
     case ExCpn.parse(net(doc, resolved)) do
       {:ok, net} ->
         case ExCpn.validate(net) do
           {:ok, _} -> []
-          {:error, problems} -> Enum.map(problems, &"net: #{inspect(&1)}")
+          {:error, problems} -> Enum.map(problems, &"net: #{problem_text(&1)}")
         end
 
       {:error, {line, msg}} ->
@@ -199,10 +221,22 @@ defmodule Actuator.Authoring.Derive do
 
   defp yang_diagnostics(doc, catalog) do
     case ExYang.parse(yang(doc, terms(doc, catalog))) do
-      {:ok, _} -> []
-      {:error, reason} -> ["data model: #{inspect(reason)}"]
+      {:ok, _} ->
+        []
+
+      {:error, reasons} when is_list(reasons) ->
+        Enum.map(reasons, &"data model: #{problem_text(&1)}")
+
+      {:error, reason} ->
+        ["data model: #{problem_text(reason)}"]
     end
   end
+
+  defp problem_text(%{message: m}) when is_binary(m), do: m
+  defp problem_text({:error, m}), do: problem_text(m)
+  defp problem_text({_, m}) when is_binary(m), do: m
+  defp problem_text(m) when is_binary(m), do: m
+  defp problem_text(other), do: inspect(other)
 
   defp expand(%Action{source: {:use, name}} = action, catalog) do
     case Map.fetch(catalog.actions, name) do

@@ -1,5 +1,5 @@
 defmodule Actuator.Authoring.AcceptTest do
-  use Actuator.DataCase, async: true
+  use Actuator.DataCase, async: false
   alias Actuator.{ApiSpecs, Transducers, YangModules}
   alias Actuator.Authoring.{Catalog, Session}
   alias Actuator.Transducers.Binding
@@ -69,6 +69,36 @@ defmodule Actuator.Authoring.AcceptTest do
     assert {:ok, _} = Session.accept(p, "lights", c)
     fresh = ApiSpecs.get_api_spec!(stale.id)
     assert fresh.source == Jason.encode!(c.specs["lamp"])
-    assert fresh.base_url == "http://localhost:4100"
+    assert fresh.base_url == stale.base_url
+  end
+
+  test "a stored spec keeps its base_url when refreshed", %{catalog: c, projection: p} do
+    {:ok, _} =
+      ApiSpecs.create_api_spec(%{
+        name: "lamp",
+        source: Actuator.ApiSpecsFixtures.valid_yaml(),
+        base_url: "http://prod.lamp:9000"
+      })
+
+    assert {:ok, _} = Session.accept(p, "lights", c)
+    assert ApiSpecs.get_by_name("lamp").base_url == "http://prod.lamp:9000"
+  end
+
+  test "a document whose module name is taken by different content is refused", %{
+    catalog: c,
+    projection: p
+  } do
+    assert {:ok, _} = Session.accept(p, "porch", c)
+
+    other =
+      Session.evaluate(
+        "# Lights\n\n```trigger\nwho: device-id\n```\n\n```action a\nfire lamp getDevice\nid: $who\n```\n",
+        c
+      )
+
+    assert {:error, ["data model lights already exists with different content"]} =
+             Session.accept(other, "garage", c)
+
+    assert YangModules.get_by_name("lights").source == p.yang_source
   end
 end

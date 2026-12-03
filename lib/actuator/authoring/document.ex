@@ -61,6 +61,9 @@ defmodule Actuator.Authoring.Document do
 
       :unterminated ->
         scan([], problem(doc, line, "fence opened at line #{line} is not closed"), prose)
+
+      {:unterminated, rest} ->
+        scan(rest, problem(doc, line, "fence opened at line #{line} is not closed"), prose)
     end
   end
 
@@ -70,7 +73,15 @@ defmodule Actuator.Authoring.Document do
   defp scan([{text, _} | rest], doc, prose), do: scan(rest, doc, [text | prose])
 
   defp take_fence([], _acc), do: :unterminated
-  defp take_fence([{"```" <> _, _} | rest], acc), do: {:ok, Enum.reverse(acc), rest}
+
+  # A fence line with an info string inside an open fence is the next block's
+  # header: the open fence was never closed. Hand that line back unconsumed.
+  defp take_fence([{"```" <> info, _} = header | rest], acc) do
+    if String.trim(info) == "",
+      do: {:ok, Enum.reverse(acc), rest},
+      else: {:unterminated, [header | rest]}
+  end
+
   defp take_fence([{text, line} | rest], acc), do: take_fence(rest, [{text, line} | acc])
 
   defp block(doc, "trigger", body, _line) when is_nil(doc.trigger) do

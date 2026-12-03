@@ -132,4 +132,54 @@ defmodule Actuator.Authoring.DeriveTest do
 
     assert diag.("# X\n") == ["no trigger block", "no action blocks"]
   end
+
+  describe "review fixes" do
+    setup %{catalog: c} do
+      diag = fn md ->
+        d = Document.parse(md)
+        Derive.diagnostics(d, c, Derive.resolve_actions(d, c))
+      end
+
+      %{diag: diag}
+    end
+
+    test "a slot with no binding at all is a diagnostic", %{diag: diag} do
+      assert "slot state of a has no binding" in diag.(
+               "# X\n\n```trigger\ndevice: device-id\n```\n\n```action a\nfire lamp setState\nid: $device\n```\n"
+             )
+    end
+
+    test "a slot the operation does not have is a diagnostic", %{diag: diag} do
+      md =
+        "# X\n\n```trigger\ndevice: device-id\nstate: lamp-state\n```\n\n```action a\nfire lamp setState\nid: $device\ncolour: $state\n```\n"
+
+      assert "slot colour is not in setState" in diag.(md)
+    end
+
+    test "duplicate action names never duplicate transitions and later actions survive", %{
+      catalog: c
+    } do
+      md =
+        "# X\n\n```trigger\ndevice: device-id\nstate: lamp-state\n```\n\n```action a\nfire lamp setState\nid: $device\n```\n\n```action a\nfire lamp setState\nid: $device\n```\n\n```action b\nfire lamp getDevice\nid: $device\n```\n"
+
+      d = Document.parse(md)
+      {:ok, net} = ExCpn.parse(Derive.net(d, Derive.resolve_actions(d, c)))
+      names = Enum.map(net.transitions, & &1.name)
+      assert names == Enum.uniq(names)
+      assert "b" in names
+    end
+
+    test "parse problems are rendered as messages, not inspected structs", %{diag: diag} do
+      md =
+        "# X\n\n```trigger\ndevice: bad\n```\n\n```term bad\ntype nonsense {\n```\n\n```action a\nfire lamp getDevice\nid: $device\n```\n"
+
+      for line <- diag.(md), do: refute(line =~ "%ExYang" or line =~ "{:error")
+    end
+
+    test "a catalog action whose text does not parse is a diagnostic", %{diag: diag} do
+      assert "catalog action broken needs a first line fire SPEC OPERATION or use CATALOG_ACTION" in diag.(
+               "# X\n\n```trigger\ndevice: device-id\n```\n\n```action a\nuse broken\n```\n"
+             )
+    end
+  end
 end

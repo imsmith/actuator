@@ -70,4 +70,14 @@ defmodule Actuator.Authoring.DocumentTest do
     d = Document.parse("# X\n\n```action set\nuse lamp-set-state\n```\n")
     assert [%Document.Action{source: {:use, "lamp-set-state"}}] = d.actions
   end
+
+  test "an unterminated fence followed by another block names the first fence and keeps the block" do
+    d =
+      Document.parse(
+        "# X\n\n```trigger\ndevice: device-id\n\n```action a\nfire lamp getDevice\n```\n"
+      )
+
+    assert {3, "fence opened at line 3 is not closed"} in d.problems
+    assert [%Document.Action{name: "a"}] = d.actions
+  end
 end

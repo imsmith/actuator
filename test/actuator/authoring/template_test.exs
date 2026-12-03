@@ -45,4 +45,34 @@ defmodule Actuator.Authoring.TemplateTest do
     t = Template.from_operation("lazy", doc, op)
     assert Enum.map(t.slots, &{&1.name, &1.in}) == [{"id", :path}]
   end
+
+  test "fill keeps body value types, encodes path values, and refuses non-scalar values" do
+    doc = %{
+      "paths" => %{
+        "/d/{id}" => %{
+          "put" => %{
+            "operationId" => "p",
+            "requestBody" => %{
+              "content" => %{
+                "application/json" => %{
+                  "schema" => %{
+                    "required" => ["n"],
+                    "properties" => %{"n" => %{"type" => "integer"}}
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+
+    op = %{id: "p", method: "put", path: "/d/{id}", summary: ""}
+    t = Template.from_operation("x", doc, op)
+
+    assert {:ok, %{path: "/d/a%2Fb", body: %{"n" => 5}}} =
+             Template.fill(t, %{}, %{"id" => "a/b", "n" => 5})
+
+    assert {:error, ["id"]} = Template.fill(t, %{}, %{"id" => %{"nested" => true}, "n" => 5})
+  end
 end
