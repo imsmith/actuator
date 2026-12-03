@@ -65,6 +65,43 @@ defmodule ActuatorWeb.TransducerLiveTest do
       assert has_element?(form_live, "#transducer_name[value=lights-2]")
     end
 
+    test "reviews source, saves disabled by default, and enables explicitly", %{conn: conn} do
+      {:ok, editor, _} = live(conn, ~p"/admin/transducers/new")
+      refute has_element?(editor, "#transducer_enabled[checked]")
+      assert has_element?(editor, "#save-transducer", "Save disabled")
+
+      attrs = Map.delete(@create_attrs, :enabled)
+      editor |> form("#transducer-form", transducer: attrs) |> render_change()
+      assert has_element?(editor, "#source-preview-place-inbox", "ENTRY")
+      assert has_element?(editor, "#listener-preview", "POST /t/new-one")
+      refute Actuator.Transducers.get_by_name("new-one")
+      refute Instances.lookup("new-one")
+
+      {:ok, detail, _} =
+        editor
+        |> form("#transducer-form", transducer: attrs)
+        |> render_submit()
+        |> follow_redirect(conn)
+
+      refute has_element?(detail, "#inject-form")
+      refute Instances.lookup("new-one")
+
+      {:ok, editor, _} =
+        detail |> element("#edit-workflow") |> render_click() |> follow_redirect(conn)
+
+      editor |> form("#transducer-form", transducer: %{enabled: true}) |> render_change()
+      assert has_element?(editor, "#save-transducer", "Save and enable")
+
+      {:ok, detail, _} =
+        editor
+        |> form("#transducer-form", transducer: %{enabled: true})
+        |> render_submit()
+        |> follow_redirect(conn)
+
+      assert Instances.lookup("new-one")
+      assert has_element?(detail, "#inject-form")
+    end
+
     test "updates and deletes", %{conn: conn, transducer: transducer} do
       {:ok, index_live, _html} = live(conn, ~p"/admin/transducers")
 

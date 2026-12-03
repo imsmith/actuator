@@ -9,61 +9,69 @@ defmodule ActuatorWeb.TransducerLive.Index do
   def render(assigns) do
     ~H"""
     <Layouts.app flash={@flash} section={:transducers}>
-      <.header>
-        Transducers
-        <:subtitle>One running net per enabled definition. A row opens the live marking.</:subtitle>
-        <:actions>
-          <.button variant={:primary} icon="m-add" navigate={~p"/admin/transducers/new"}>
-            New transducer
-          </.button>
-        </:actions>
-      </.header>
+      <div class="workflow-workspace">
+        <.header>
+          Transducers
+          <:subtitle>
+            Open a transducer to inspect its workflow, API bindings, and execution.
+          </:subtitle>
+          <:actions>
+            <.button variant={:primary} icon="m-add" navigate={~p"/admin/transducers/new"}>
+              New transducer
+            </.button>
+          </:actions>
+        </.header>
 
-      <.table
-        id="transducers"
-        rows={@streams.transducers}
-        row_click={fn {_id, transducer} -> JS.navigate(~p"/admin/transducers/#{transducer}") end}
-      >
-        <:col :let={{_id, transducer}} label="Name">{transducer.name}</:col>
-        <:col :let={{_id, transducer}} label="Entry">{transducer.entry_place}</:col>
-        <:col :let={{_id, transducer}} label="Listener">POST /t/{transducer.name}</:col>
-        <:col :let={{_id, transducer}} label="State">
-          <.state_tag state={transducer.state} />
-        </:col>
-        <:action :let={{_id, transducer}}>
-          <.button size={:sm} icon="m-edit" navigate={~p"/admin/transducers/#{transducer}/edit"}>
-            Edit
-          </.button>
-        </:action>
-        <:action :let={{_id, transducer}}>
-          <.button
-            size={:sm}
-            variant={:text}
-            icon="m-delete"
-            phx-click="confirm-delete"
-            phx-value-id={transducer.id}
+        <div class="overflow-x-auto">
+          <.table
+            id="transducers"
+            rows={@streams.transducers}
           >
-            Delete
-          </.button>
-        </:action>
-        <:empty>
-          <.state_panel title="No transducers.">
-            Upload a cpn-spec net to create one.
-            <:action>
-              <.button variant={:primary} icon="m-add" navigate={~p"/admin/transducers/new"}>
-                New transducer
+            <:col :let={{_id, transducer}} label="Name">
+              <.link class="ds-link" navigate={~p"/admin/transducers/#{transducer}"}>{transducer.name}</.link>
+            </:col>
+            <:col :let={{_id, transducer}} label="Entry">{transducer.entry_place}</:col>
+            <:col :let={{_id, transducer}} label="Listener">POST /t/{transducer.name}</:col>
+            <:col :let={{_id, transducer}} label="Execution">
+              <.state_tag :if={transducer.enabled} state={transducer.state} />
+              <span :if={!transducer.enabled} class="ds-tag" data-role="status">Disabled</span>
+            </:col>
+            <:action :let={{_id, transducer}}>
+              <.button size={:sm} icon="m-edit" navigate={~p"/admin/transducers/#{transducer}/edit"}>
+                Edit
               </.button>
             </:action>
-          </.state_panel>
-        </:empty>
-      </.table>
+            <:action :let={{_id, transducer}}>
+              <.button
+                size={:sm}
+                variant={:text}
+                icon="m-delete"
+                phx-click="confirm-delete"
+                phx-value-id={transducer.id}
+              >
+                Delete
+              </.button>
+            </:action>
+            <:empty>
+              <.state_panel title="No transducers.">
+                Paste a workflow or load a cpn-spec file.
+                <:action>
+                  <.button variant={:primary} icon="m-add" navigate={~p"/admin/transducers/new"}>
+                    New transducer
+                  </.button>
+                </:action>
+              </.state_panel>
+            </:empty>
+          </.table>
+        </div>
 
-      <.delete_modal
-        :if={@deleting}
-        name={@deleting.name}
-        consequence="Its instance stops and its bindings are removed."
-        typed={@typed}
-      />
+        <.delete_modal
+          :if={@deleting}
+          name={@deleting.name}
+          consequence="Its instance stops and its bindings are removed."
+          typed={@typed}
+        />
+      </div>
     </Layouts.app>
     """
   end

@@ -28,6 +28,13 @@ defmodule Actuator.Transducers.Transducer do
   """
   @spec changeset(t, map) :: Ecto.Changeset.t()
   def changeset(transducer, attrs) do
+    {changeset, _net} = review(transducer, attrs)
+    changeset
+  end
+
+  @doc "Builds the changeset and returns the validated source net for inspection."
+  @spec review(t, map) :: {Ecto.Changeset.t(), ExCpn.Net.t() | nil}
+  def review(transducer, attrs) do
     transducer
     |> cast(attrs, [:name, :source, :entry_place, :enabled])
     |> validate_required([:name, :source, :entry_place])
@@ -35,8 +42,8 @@ defmodule Actuator.Transducers.Transducer do
       message: "must be lowercase letters, digits, and dashes"
     )
     |> validate_length(:name, max: 64)
-    |> validate_net()
     |> unique_constraint(:name)
+    |> validate_net()
   end
 
   @doc "Parses the stored source. Raises if it does not parse; the changeset guarantees it does."
@@ -51,19 +58,19 @@ defmodule Actuator.Transducers.Transducer do
          {:ok, net} <- ExCpn.parse(source),
          {:ok, net} <- ExCpn.validate(net),
          [] <- Actuator.YangModules.resolve(net) do
-      validate_entry_place(changeset, net)
+      {validate_entry_place(changeset, net), net}
     else
       nil ->
-        changeset
+        {changeset, nil}
 
       {:error, {line, msg}} ->
-        add_error(changeset, :source, "line #{line}: #{msg}")
+        {add_error(changeset, :source, "line #{line}: #{msg}"), nil}
 
       {:error, problems} ->
-        Enum.reduce(problems, changeset, &add_problem/2)
+        {Enum.reduce(problems, changeset, &add_problem/2), nil}
 
       unresolved when is_list(unresolved) ->
-        Enum.reduce(unresolved, changeset, &add_error(&2, :source, &1))
+        {Enum.reduce(unresolved, changeset, &add_error(&2, :source, &1)), nil}
     end
   end
 

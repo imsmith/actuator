@@ -2,6 +2,7 @@ defmodule Actuator.TransducersTest do
   use Actuator.DataCase, async: true
 
   import Actuator.TransducersFixtures
+  import Actuator.ApiSpecsFixtures
   alias Actuator.Transducers
   alias Actuator.Transducers.{Instances, Transducer}
 
@@ -98,6 +99,31 @@ defmodule Actuator.TransducersTest do
       new_source = valid_source() <> "place extra -type m:n\n"
       {:ok, _} = Transducers.update_transducer(t, %{source: new_source})
       assert Map.has_key?(ExCpn.Instance.marking(Instances.via(t.name)), "extra")
+    end
+
+    test "renaming stops the listener registered under the old name" do
+      t = transducer_fixture()
+      renamed = "#{t.name}-renamed"
+      on_exit(fn -> Instances.stop(renamed) end)
+      on_exit(fn -> Instances.stop(t.name) end)
+
+      assert {:ok, %{name: ^renamed}} = Transducers.update_transducer(t, %{name: renamed})
+      refute Instances.lookup(t.name)
+      assert Instances.lookup(renamed)
+    end
+
+    test "an update cannot remove a transition that still has an API binding" do
+      t = transducer_fixture()
+      on_exit(fn -> Instances.stop(t.name) end)
+      assert {:ok, _} = Transducers.bind(t, "handle", api_spec_fixture(), "setState")
+      pid = Instances.lookup(t.name)
+      source = String.replace(valid_source(), "transition handle", "transition changed")
+
+      assert {:error, changeset} = Transducers.update_transducer(t, %{source: source})
+      assert %{source: [message]} = errors_on(changeset)
+      assert message =~ "Transition handle has a binding."
+      assert Instances.lookup(t.name) == pid
+      assert Transducers.get_transducer!(t.id).source == t.source
     end
 
     test "boot starts every enabled transducer" do

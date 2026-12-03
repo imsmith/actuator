@@ -32,7 +32,12 @@ defmodule Actuator.Transducers do
   @spec update_transducer(Transducer.t(), map) ::
           {:ok, Transducer.t()} | {:error, Ecto.Changeset.t()}
   def update_transducer(%Transducer{} = t, attrs) do
-    t |> Transducer.changeset(attrs) |> Repo.update() |> synced()
+    {changeset, _net} = review_transducer(t, attrs, list_bindings(t))
+
+    with {:ok, updated} <- Repo.update(changeset) do
+      if updated.name != t.name, do: Instances.stop(t.name)
+      synced({:ok, updated})
+    end
   end
 
   @doc "Deletes a definition and stops its instance."
@@ -83,4 +88,31 @@ defmodule Actuator.Transducers do
   @doc "Changeset for forms."
   @spec change_transducer(Transducer.t(), map) :: Ecto.Changeset.t()
   def change_transducer(%Transducer{} = t, attrs \\ %{}), do: Transducer.changeset(t, attrs)
+
+  @doc "Inspects a definition against its bindings without saving it or starting an instance."
+  @spec review_transducer(Transducer.t(), map, [Binding.t()]) ::
+          {Ecto.Changeset.t(), ExCpn.Net.t() | nil}
+  def review_transducer(%Transducer{} = t, attrs, bindings) do
+    {changeset, net} = Transducer.review(t, attrs)
+
+    if net do
+      changeset =
+        Enum.reduce(bindings, changeset, fn binding, changeset ->
+          if ExCpn.Net.transition(net, binding.transition) do
+            changeset
+          else
+            Ecto.Changeset.add_error(
+              changeset,
+              :source,
+              "Transition %{transition} has a binding. Restore the transition or remove its binding before saving.",
+              transition: binding.transition
+            )
+          end
+        end)
+
+      {changeset, net}
+    else
+      {changeset, nil}
+    end
+  end
 end
