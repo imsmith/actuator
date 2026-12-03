@@ -342,6 +342,7 @@ defmodule Actuator.Jobs do
       |> Repo.update!()
 
     Telemetry.job(:finished, %{transducer: job.transducer, status: status, code: code})
+    _ = Versions.retire_if_quiescent(job.version_id)
     broadcast(job)
   end
 

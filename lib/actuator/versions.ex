@@ -8,8 +8,9 @@ defmodule Actuator.Versions do
 
   import Ecto.Query, only: [from: 2]
 
-  alias Actuator.Repo
-  alias Actuator.Transducers.Transducer
+  alias Actuator.{Journal, Repo}
+  alias Actuator.Jobs.Job
+  alias Actuator.Transducers.{Telemetry, Transducer}
   alias Actuator.Versions.Version
 
   @doc "Creates the next draft version of a transducer, authored by `author`."
@@ -50,30 +51,106 @@ defmodule Actuator.Versions do
     net
   end
 
+  @doc "Marks a draft approved. The principal rules arrive with Task 3."
+  @spec approve(Version.t(), String.t()) :: {:ok, Version.t()} | {:error, :not_draft}
+  def approve(%Version{status: "draft"} = v, by) when is_binary(by) do
+    v
+    |> Ecto.Changeset.change(status: "approved", approved_by: by, approved_at: DateTime.utc_now())
+    |> Repo.update()
+  end
+
+  def approve(%Version{}, _by), do: {:error, :not_draft}
+
   @doc """
-  Makes a version the one its transducer runs: sets `current_version_id`
-  and mirrors the content onto the transducer row. The version is marked
-  `deployed`. Approval and retirement of the previous version arrive with
-  the next tasks.
+  Makes an approved version the one its transducer runs (PRD PR-19). In one
+  transaction: the version becomes `deployed`, the previous deployed version
+  becomes `retiring` (or `retired` at once when no job is queued or running
+  on it), `current_version_id` and the mirror columns on the transducer are
+  updated, and `version.deployed` is journaled. Jobs already accepted keep
+  running on their own version.
   """
-  @spec deploy(Version.t()) :: {:ok, Version.t()}
-  def deploy(%Version{} = v) do
-    Repo.transaction(fn ->
-      v =
-        v
-        |> Ecto.Changeset.change(status: "deployed", deployed_at: DateTime.utc_now())
+  @spec deploy(Version.t()) :: {:ok, Version.t()} | {:error, {:status, String.t()}}
+  def deploy(%Version{status: "approved"} = v) do
+    Journal.serialized(fn ->
+      Repo.transaction(fn ->
+        t = Repo.get!(Transducer, v.transducer_id)
+        previous = current(t)
+
+        v =
+          v
+          |> Ecto.Changeset.change(status: "deployed", deployed_at: DateTime.utc_now())
+          |> Repo.update!()
+
+        t
+        |> Ecto.Changeset.change(
+          current_version_id: v.id,
+          enabled: true,
+          source: v.source,
+          entry_place: v.entry_place,
+          time_budget_ms: v.time_budget_ms
+        )
         |> Repo.update!()
 
-      Repo.get!(Transducer, v.transducer_id)
-      |> Ecto.Changeset.change(
-        current_version_id: v.id,
-        source: v.source,
-        entry_place: v.entry_place,
-        time_budget_ms: v.time_budget_ms
-      )
-      |> Repo.update!()
+        Journal.record!(%{
+          topic: "version.deployed",
+          transducer: t.name,
+          data: %{
+            "transducer" => t.name,
+            "number" => v.number,
+            "label" => v.label,
+            "approved_by" => v.approved_by,
+            "previous" => previous && previous.number
+          }
+        })
 
-      v
+        Telemetry.deployed(%{transducer: t.name})
+
+        if previous do
+          previous |> Ecto.Changeset.change(status: "retiring") |> Repo.update!()
+          retire_if_quiescent(previous.id)
+        end
+
+        v
+      end)
     end)
+  end
+
+  def deploy(%Version{status: status}), do: {:error, {:status, status}}
+
+  @doc """
+  Retires a `retiring` version once no job is queued or running on it.
+  Called after every job closes, with that job's version.
+  """
+  @spec retire_if_quiescent(integer | nil) :: :retired | :busy | :not_retiring
+  def retire_if_quiescent(nil), do: :not_retiring
+
+  def retire_if_quiescent(version_id) do
+    busy? =
+      Repo.exists?(
+        from j in Job, where: j.version_id == ^version_id and j.status in ["queued", "running"]
+      )
+
+    case Repo.get(Version, version_id) do
+      %Version{status: "retiring"} when busy? ->
+        :busy
+
+      %Version{status: "retiring", transducer_id: tid} = v ->
+        v
+        |> Ecto.Changeset.change(status: "retired", retired_at: DateTime.utc_now())
+        |> Repo.update!()
+
+        name = Repo.one(from t in Transducer, where: t.id == ^tid, select: t.name)
+
+        Journal.record!(%{
+          topic: "version.retired",
+          transducer: name,
+          data: %{"transducer" => name, "number" => v.number}
+        })
+
+        :retired
+
+      _ ->
+        :not_retiring
+    end
   end
 end

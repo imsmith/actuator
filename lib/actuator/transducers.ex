@@ -44,6 +44,7 @@ defmodule Actuator.Transducers do
     Repo.transaction(fn ->
       with {:ok, t} <- %Transducer{} |> Transducer.changeset(attrs) |> Repo.insert(),
            {:ok, v} <- Versions.create_draft(t, content(t), "system"),
+           {:ok, v} <- Versions.approve(v, "system"),
            {:ok, _} <- Versions.deploy(v) do
         Repo.get!(Transducer, t.id)
       else
@@ -80,6 +81,7 @@ defmodule Actuator.Transducers do
   defp redeploy(t, true) do
     with {:ok, v} <- Versions.create_draft(t, content(t), "system"),
          :ok <- copy_bindings(Versions.current(t), v),
+         {:ok, v} <- Versions.approve(v, "system"),
          {:ok, _} <- Versions.deploy(v) do
       {:ok, Repo.get!(Transducer, t.id)}
     end

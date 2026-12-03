@@ -9,6 +9,7 @@ defmodule Actuator.Transducers.Telemetry do
   | `[:actuator, :listener, :accepted]` | `%{count: 1}` | `%{transducer, place}` |
   | `[:actuator, :listener, :rejected]` | `%{count: 1}` | `%{transducer, reason}` |
   | `[:actuator, :job, :finished]` | `%{count: 1}` | `%{transducer, status, code}` |
+  | `[:actuator, :version, :deployed]` | `%{count: 1}` | `%{transducer}` |
   """
 
   @doc "Emits the event for an `ExCpn.Instance` journal entry."
@@ -33,6 +34,11 @@ defmodule Actuator.Transducers.Telemetry do
   def reversed(metadata) do
     :telemetry.execute([:actuator, :transducer, :reversed], %{count: 1}, metadata)
   end
+
+  @doc "Emits a version deployment."
+  @spec deployed(map) :: :ok
+  def deployed(metadata),
+    do: :telemetry.execute([:actuator, :version, :deployed], %{count: 1}, metadata)
 
   @doc "Emits a containment confirmation."
   @spec confirmed(map) :: :ok
