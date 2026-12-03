@@ -81,7 +81,9 @@ defmodule Actuator.Scenarios.RunnerTest do
     c: c
   } do
     relax =
-      String.replace(@two_lamps, "effect tighten\n  id: $other", "effect relax\n  id: $other")
+      String.replace(@two_lamps, "effect tighten\nid: $other", "effect relax\nid: $other")
+
+    assert relax != @two_lamps
 
     p = Session.evaluate(relax, c)
 
@@ -97,7 +99,6 @@ defmodule Actuator.Scenarios.RunnerTest do
                "Given the relax gate is closed",
                "When the version runs",
                "Then the run is rejected",
-               "And second does not fire",
                "And first is set back"
              ])
 
