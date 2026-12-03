@@ -59,6 +59,7 @@ defmodule ActuatorWeb.Router do
     get "/openapi.json", ListenerSpecController, :show
     post "/:name", TransducerController, :actuate
     get "/:name/jobs/:id", TransducerController, :job
+    get "/:name/jobs/:id/journal", TransducerController, :journal
   end
 
   scope "/", ActuatorWeb do

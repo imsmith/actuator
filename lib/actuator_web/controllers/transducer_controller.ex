@@ -6,8 +6,9 @@ defmodule ActuatorWeb.TransducerController do
   """
   use ActuatorWeb, :controller
 
-  alias Actuator.{Jobs, Transducers}
+  alias Actuator.{Jobs, Journal, Transducers}
   alias Actuator.Jobs.Job
+  alias Actuator.Journal.Export
   alias Actuator.Transducers.Telemetry
 
   @doc "POST /t/:name — the JSON body becomes the job's token. 202 queued, 404 if not enabled."
@@ -26,6 +27,30 @@ defmodule ActuatorWeb.TransducerController do
       nil ->
         Telemetry.listener(:rejected, %{transducer: name, reason: :not_enabled})
         conn |> put_status(:not_found) |> json(%{error: "no enabled transducer named #{name}"})
+    end
+  rescue
+    # No run starts unrecorded (PRD PR-09): the caller retries once the journal is back.
+    e in Journal.WriteError ->
+      Telemetry.listener(:rejected, %{transducer: name, reason: :journal_unavailable})
+
+      conn
+      |> put_status(:service_unavailable)
+      |> put_resp_header("retry-after", "5")
+      |> json(%{error: "journal unavailable: #{Exception.message(e)}"})
+  end
+
+  @doc "GET /t/:name/jobs/:id/journal — the job's journal as a CloudEvents 1.0 batch."
+  def journal(conn, %{"name" => name, "id" => id}) do
+    case Jobs.get(name, id) do
+      %Job{} = job ->
+        events = job.id |> Journal.for_job() |> Export.to_cloudevents()
+
+        conn
+        |> put_resp_content_type("application/cloudevents-batch+json")
+        |> send_resp(200, Jason.encode!(events))
+
+      nil ->
+        conn |> put_status(:not_found) |> json(%{error: "no job #{id} for #{name}"})
     end
   end
 

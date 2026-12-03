@@ -31,4 +31,26 @@ defmodule ActuatorWeb.TransducerControllerTest do
 
     assert marking["done"] == [%{"device" => "lamp-1", "state" => "on"}]
   end
+
+  test "exports a job's journal as a CloudEvents batch", %{conn: conn, transducer: t} do
+    conn = post(conn, ~p"/t/#{t.name}", %{"device" => "lamp-1"})
+    %{"job" => id} = json_response(conn, 202)
+    :ok = Actuator.Jobs.work()
+    conn = get(build_conn(), ~p"/t/#{t.name}/jobs/#{id}/journal")
+    assert ["application/cloudevents-batch+json" <> _] = get_resp_header(conn, "content-type")
+    events = Jason.decode!(conn.resp_body)
+    assert Enum.map(events, & &1["type"]) |> List.first() == "org.actuator.run.accepted"
+    assert :ok = Actuator.Journal.Export.verify(events)
+  end
+
+  test "answers 503 and queues nothing when the journal cannot be written", %{
+    conn: conn,
+    transducer: t
+  } do
+    Actuator.Repo.query!("DROP TABLE journal")
+    conn = post(conn, ~p"/t/#{t.name}", %{"device" => "lamp-1"})
+    assert json_response(conn, 503)["error"] =~ "journal"
+    assert ["5"] = get_resp_header(conn, "retry-after")
+    assert Actuator.Jobs.recent(t) == []
+  end
 end

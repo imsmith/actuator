@@ -17,7 +17,7 @@ defmodule Actuator.Transducers.ListenerSpec do
       iex> source = "cpn-spec 1.0\\nplace inbox -type home:request\\n"
       iex> doc = ListenerSpec.document([%Transducer{name: "lights", source: source, entry_place: "inbox"}], "https://a.example")
       iex> Map.keys(doc["paths"])
-      ["/t/lights", "/t/lights/jobs/{id}"]
+      ["/t/lights", "/t/lights/jobs/{id}", "/t/lights/jobs/{id}/journal"]
       iex> get_in(doc, ["paths", "/t/lights", "post", "requestBody", "content", "application/json", "schema", "title"])
       "home:request"
   """
@@ -48,7 +48,12 @@ defmodule Actuator.Transducers.ListenerSpec do
         }
       },
       "paths" =>
-        Map.new(Enum.flat_map(transducers, &[{"/t/#{&1.name}", path_item(&1)}, job_path(&1)]))
+        Map.new(
+          Enum.flat_map(
+            transducers,
+            &[{"/t/#{&1.name}", path_item(&1)}, job_path(&1), journal_path(&1)]
+          )
+        )
     }
   end
 
@@ -93,6 +98,34 @@ defmodule Actuator.Transducers.ListenerSpec do
         }
       }
     }
+  end
+
+  defp journal_path(%Transducer{name: name}) do
+    {"/t/#{name}/jobs/{id}/journal",
+     %{
+       "get" => %{
+         "operationId" => "journal-#{name}",
+         "summary" =>
+           "The job's journal as a CloudEvents 1.0 batch; verify it with mix actuator.verify",
+         "parameters" => [
+           %{
+             "name" => "id",
+             "in" => "path",
+             "required" => true,
+             "schema" => %{"type" => "integer"}
+           }
+         ],
+         "responses" => %{
+           "200" => %{
+             "description" => "Every event of the run, content-addressed and chained",
+             "content" => %{
+               "application/cloudevents-batch+json" => %{"schema" => %{"type" => "array"}}
+             }
+           },
+           "404" => %{"$ref" => "#/components/responses/NotFound"}
+         }
+       }
+     }}
   end
 
   defp job_path(%Transducer{name: name}) do
