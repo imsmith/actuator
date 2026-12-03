@@ -108,6 +108,23 @@ HTTPS request ──▶ POST /t/<name> ──▶ job row (queued) ──▶ 202 
   runtime as `version.lineage`. `GET /t/<name>/detections/<id>/journal` and
   `?lineage=true` on a job's journal export the run with the policy behind
   it. `Actuator.Journal.for_version/2`, `Actuator.Journal.Export.with_lineage/1`.
+* **Run states** are the PRD's: `queued`, `running`, `pending_approval`,
+  `contained`, `reversed`, `failed`, `rejected`, `restored`.
+* **Restoration**: a principal holding `restore` undoes a `contained` run
+  with a reason; the before-states are written back newest first, exactly as
+  reversal does, and `run.restored` records who, when and why. A set-back
+  that fails leaves the run `contained` and journals what stands.
+  `Actuator.Jobs.restore/3`.
+* **Relax gate**: a `relax` action pauses the run in `pending_approval`
+  after its snapshot and scope check until `corroboration_n` callers with
+  distinct credentials have posted `{"type":"corroboration","job":N}` and a
+  principal holding `approve_relax` has approved; a gate still closed at the
+  end of the time budget ends the run `rejected` with earlier changes set
+  back. The simulator and the scenario vocabulary know the gate
+  (`Given the relax gate is closed`). `Actuator.Jobs.Gate`.
+* **Run views** at `/admin/runs`: every run live with its state, the action
+  in flight and the gate's counts; a run page with its journal, corroborations,
+  approve-relax and restore, acting as a chosen principal. `ActuatorWeb.RunsLive`.
 
 ## Running it
 
@@ -559,6 +576,83 @@ The gap is the version's entries sitting elsewhere in the chain than the
 run's. A `lineage.json` altered in transit (`alice` to `mallory`, say) is
 refused at `POST /channel/deploy` with `lineage altered at entry N`, and
 nothing of the bundle takes effect.
+
+## Demo: relax on corroboration, restore on decision
+
+The two-lamp policy with `second` declared `effect relax`, accepted, approved
+by `bob`, deployed, the lamp labelled, two credentials issued (`sentinel`
+and `edr`), and principals `carol` (`approve_relax`) and `dana` (`restore`).
+The dry run already shows the gate: its previews include `gate closed`,
+which reverses `first` and ends `rejected`.
+
+A detection tightens `lamp-1` and then stops at the relax:
+
+```sh
+curl -X POST http://localhost:$PORT/t/two-lamps -H "authorization: Bearer $SENTINEL" \
+  -H 'content-type: application/json' \
+  -d '{"id":"INC-5001","device":"lamp-1","other":"lamp-2","state":"on"}'
+# {"status":"queued","job":1,...}                                            202
+# lamp terminal:  21:46:30  lamp-1: off -> on
+curl http://localhost:$PORT/t/two-lamps/jobs/1
+# {"status":"pending_approval","corroborations":[],"relax_approved_by":null,...}
+```
+
+`/admin/runs` shows the run `pending_approval`, `second` in flight and the
+gate at `0/2`. The same caller twice counts once; the second credential
+counts; neither opens the gate without `carol`:
+
+```sh
+curl -X POST http://localhost:$PORT/t/two-lamps -H "authorization: Bearer $SENTINEL" \
+  -H 'content-type: application/json' -d '{"type":"corroboration","job":1}'
+# {"status":"corroborated","job":1,"corroborations":1,"required":2}          200  (twice)
+curl -X POST http://localhost:$PORT/t/two-lamps -H "authorization: Bearer $EDR" \
+  -H 'content-type: application/json' -d '{"type":"corroboration","job":1}'
+# {"status":"corroborated","job":1,"corroborations":2,"required":2}          200
+```
+
+On the run page, acting as `alice` the approve button is disabled and the
+context refuses anyway (`{:error, :forbidden}`); acting as `carol` it
+approves, the gate opens and the relax fires:
+
+```text
+lamp terminal:  21:46:34  lamp-2: off -> on
+
+run.accepted · run.token
+run.pending_approval   {"corroborations":0,"required":2}
+run.corroborated       sentinel 1/2
+run.corroborated       edr 2/2
+run.relax_approved     {"by":"carol"}
+run.gate_opened        {"approved_by":"carol","corroborations":2,"required":2}
+run.terminal           200 · contained
+```
+
+A second detection left alone expires at the end of the time budget: nothing
+is sent to `lamp-2`, `first` is set back, and the run reads `rejected`:
+
+```text
+job 2   rejected   403   relax not approved within the time budget
+        gate {"approved_by":null,"corroborations":0,"required":2}   reversed ["first"]
+lamp terminal:  21:46:37  lamp-1: on -> off      (first)
+                21:47:37  lamp-1: off -> on      (first set back)
+```
+
+The owner says the first detection was a false positive. `alice`, an author
+and approver, is refused; `dana` holds `restore`:
+
+```text
+restore as alice:  {:error, :forbidden}
+restore as dana:   job 1 restored by dana
+
+action.request   PUT /devices/lamp-2/state {"state":"off"}   restoration true
+action.request   PUT /devices/lamp-1/state {"state":"off"}   restoration true
+run.restored     {"by":"dana","reason":"false positive confirmed by the owner","reversed":["second","first"]}
+lamp terminal:   21:47:44  lamp-2: on -> off
+                 21:47:44  lamp-1: on -> off
+```
+
+The before-states went back newest first, as reversal does; the run page
+offers the restore form only to a principal holding `restore`, and the
+context would refuse anyone else.
 
 ## Model: preparing an order to ship
 

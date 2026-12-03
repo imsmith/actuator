@@ -89,10 +89,12 @@ defmodule Actuator.Jobs.Gate do
       if wait <= 0 do
         {:error, {:gate, :expired, counts(job)}}
       else
+        # Woken by every corroboration and approval; re-read once a second
+        # anyway, so a change recorded on another node is not missed.
         receive do
           :gate_changed -> loop(job, deadline)
         after
-          wait -> {:error, {:gate, :expired, counts(job)}}
+          min(wait, 1_000) -> loop(job, deadline)
         end
       end
     end
