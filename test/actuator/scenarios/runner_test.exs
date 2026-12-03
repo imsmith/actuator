@@ -77,6 +77,37 @@ defmodule Actuator.Scenarios.RunnerTest do
              Enum.filter(p.scenarios, &(&1.name == "Second refused"))
   end
 
+  test "the relax gate: open by default, closed rejects the run and sets earlier changes back", %{
+    c: c
+  } do
+    relax =
+      String.replace(@two_lamps, "effect tighten\n  id: $other", "effect relax\n  id: $other")
+
+    p = Session.evaluate(relax, c)
+
+    assert %{status: :passed} =
+             run_steps(p, [
+               "When the version runs",
+               "Then the run is contained",
+               "And second fires"
+             ])
+
+    assert %{status: :passed} =
+             run_steps(p, [
+               "Given the relax gate is closed",
+               "When the version runs",
+               "Then the run is rejected",
+               "And second does not fire",
+               "And first is set back"
+             ])
+
+    assert "Given the relax gate is open|closed" in Runner.vocabulary()
+    assert p.dry_run.passed?
+
+    assert %{"gate closed" => %{outcome: :rejected}} =
+             Map.take(p.dry_run.previews, ["gate closed"])
+  end
+
   test "detections, positions and declared responses", %{p: p} do
     assert %{status: :passed} =
              run_steps(p, [

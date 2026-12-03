@@ -23,7 +23,8 @@ defmodule Actuator.Authoring.Simulate do
               unfilled: [],
               status: nil,
               response: nil,
-              effect: "observe"
+              effect: "observe",
+              gate: nil
 
     @type t :: %__MODULE__{
             transition: String.t(),
@@ -33,11 +34,12 @@ defmodule Actuator.Authoring.Simulate do
             unfilled: [String.t()],
             status: integer | nil,
             response: map | nil,
-            effect: String.t()
+            effect: String.t(),
+            gate: nil | :open | :closed
           }
   end
 
-  @type outcome :: :contained | :failed | :reversed
+  @type outcome :: :contained | :failed | :reversed | :rejected
 
   @type result :: %{
           fired: [Step.t()],
@@ -50,7 +52,8 @@ defmodule Actuator.Authoring.Simulate do
 
   @type opts :: [
           responses: %{({String.t(), String.t()} | String.t()) => {integer, map}},
-          fail: String.t() | nil
+          fail: String.t() | nil,
+          gate: :open | :closed
         ]
 
   @doc """
@@ -58,13 +61,22 @@ defmodule Actuator.Authoring.Simulate do
   renders each fired action's request. `opts[:responses]` declares
   `{spec, operation} => {status, body}` for every action on that operation,
   or `action_name => {status, body}` for one action; `opts[:fail]` names an
-  action whose operation answers `409` unless a response is declared for it.
+  action whose operation answers `409` unless a response is declared for it;
+  `opts[:gate]` is `:open` (default) or `:closed`: a `relax` step waits for
+  corroboration and approval (PRD PR-08), and a closed gate expires it, so
+  nothing is sent, earlier changes are set back and the run is `rejected`.
   """
   @spec run(Net.t(), [Derive.resolved()], map(), opts) :: result
   def run(%Net{} = net, resolved, sample, opts \\ []) do
     by_name = Map.new(resolved, fn {%Action{} = a, t, b, s} -> {a.name, {a, t, b, s}} end)
     marking = Marking.put(Marking.initial(net), "inbox", sample)
-    ctx = %{responses: Keyword.get(opts, :responses, %{}), fail: Keyword.get(opts, :fail)}
+
+    ctx = %{
+      responses: Keyword.get(opts, :responses, %{}),
+      fail: Keyword.get(opts, :fail),
+      gate: Keyword.get(opts, :gate, :open)
+    }
+
     step(net, marking, by_name, nil, [], ctx)
   end
 
@@ -90,10 +102,11 @@ defmodule Actuator.Authoring.Simulate do
   # The runtime's rule: completed changes before the failure are set back,
   # newest first; one without a reversal stays in effect; nothing done means failed.
   defp settle([failed | earlier], marking, step) do
-    # A refusal (4xx) of a change is not set back; a 5xx after its snapshot is, like the runtime.
+    # A refusal (4xx) of a change is not set back; a 5xx after its snapshot is,
+    # like the runtime. An expired gate sent nothing.
     own =
       if failed.effect in ["tighten", "relax"] and failed.unfilled == [] and
-           failed.status not in 400..499,
+           failed.status not in 400..499 and failed.gate != :closed,
          do: [failed],
          else: []
 
@@ -104,8 +117,9 @@ defmodule Actuator.Authoring.Simulate do
     outcome =
       cond do
         step.unfilled != [] and changes == [] -> :failed
-        reversed == [] -> :failed
         left != [] -> :failed
+        step.gate == :closed -> :rejected
+        reversed == [] -> :failed
         true -> :reversed
       end
 
@@ -129,6 +143,20 @@ defmodule Actuator.Authoring.Simulate do
 
   # Nothing is sent: the operation answers from a declared response, the failure injection, or a stand-in.
   defp answer(%Step{} = step, nil, _ctx), do: %{step | status: 200, response: %{}}
+
+  # A relax waits at the gate (PRD PR-08); closed, it expires and sends nothing.
+  defp answer(%Step{effect: "relax"} = step, _resolved, %{gate: :closed}),
+    do: %{
+      step
+      | status: 403,
+        gate: :closed,
+        response: %{"error" => "relax not approved within the time budget"}
+    }
+
+  defp answer(%Step{effect: "relax"} = step, resolved, ctx),
+    do:
+      answer(%{step | gate: :open, effect: "relax-open"}, resolved, ctx)
+      |> Map.put(:effect, "relax")
 
   defp answer(%Step{} = step, {%Action{name: name}, template, _b, _s}, ctx) do
     key = template && {template.spec, template.operation}

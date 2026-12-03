@@ -32,6 +32,12 @@ defmodule Actuator.Authoring.DryRun do
 
     previews = Map.new(changes, &{&1, Simulate.run(net, templates, sample, fail: &1)})
 
+    # A relax waits at the gate (PRD PR-08): the preview of it never opening.
+    previews =
+      if Enum.any?(templates, fn {a, _, _, _} -> a.effect == "relax" end),
+        do: Map.put(previews, "gate closed", Simulate.run(net, templates, sample, gate: :closed)),
+        else: previews
+
     reasons =
       for %Simulate.Step{transition: t, unfilled: slots} <- nominal.fired,
           slot <- slots,

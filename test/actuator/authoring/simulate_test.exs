@@ -93,4 +93,24 @@ defmodule Actuator.Authoring.SimulateTest do
     %{fired: [step]} = Simulate.run(net, resolved, Derive.sample(d, Derive.terms(d, catalog)))
     assert step.reversal
   end
+
+  @relax_doc "# Lights\n\n```trigger\ndevice: device-id\nother: device-id\nstate: lamp-state\n```\n\n```action first\nfire lamp setState\nsnapshot getDevice\neffect tighten\nid: $device\nstate: $state\n```\n\n```action second\nfire lamp setState\nsnapshot getDevice\neffect relax\nid: $other\nstate: $state\n```\n"
+
+  test "a relax step is gated: open by default, and a closed gate rejects the run and sets earlier changes back" do
+    {net, resolved, sample} = prepare(@relax_doc)
+
+    %{fired: [first, second], outcome: :contained} = Simulate.run(net, resolved, sample)
+    assert first.gate == nil and second.gate == :open and second.status == 200
+
+    %{
+      fired: [_, second],
+      outcome: :rejected,
+      failed: "second",
+      reversed: ["first"],
+      left_in_effect: []
+    } =
+      Simulate.run(net, resolved, sample, gate: :closed)
+
+    assert second.gate == :closed and second.status == 403
+  end
 end

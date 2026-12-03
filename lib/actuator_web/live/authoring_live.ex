@@ -241,6 +241,9 @@ defmodule ActuatorWeb.AuthoringLive do
                   phx-no-curly-interpolation
                 >reversal  <%= String.upcase(step.reversal.method) %> <%= step.reversal.path %><%= if step.reversal.body do %>
     <%= Jason.encode!(step.reversal.body) %><% end %></pre>
+                <p :if={step.gate} style="color:var(--muted)">
+                  gate: waits for corroborating callers and an approve_relax principal
+                </p>
                 <p :if={step.unfilled != []} style="color:var(--muted)">
                   unfilled: {Enum.join(step.unfilled, ", ")}
                 </p>
@@ -282,7 +285,7 @@ defmodule ActuatorWeb.AuthoringLive do
                       class="ds-data"
                       style="white-space:pre;overflow-x:auto"
                       phx-no-curly-interpolation
-                    ><%= step.transition %>  <%= if step.request, do: String.upcase(step.request.method) <> " " <> step.request.path, else: "no request" %>  → <%= step.status %></pre>
+                    ><%= step.transition %>  <%= if step.request, do: String.upcase(step.request.method) <> " " <> step.request.path, else: "no request" %>  → <%= step.status %><%= if step.gate, do: "  gate #{step.gate}" %></pre>
                   </li>
                 </ol>
               </div>

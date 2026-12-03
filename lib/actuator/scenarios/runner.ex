@@ -27,6 +27,7 @@ defmodule Actuator.Scenarios.Runner do
      "Given SPEC OPERATION answers STATUS (optional JSON doc string body)"},
     {~r/^(.+) answers (\d{3})$/, :action_answers,
      "Given ACTION answers STATUS (optional JSON doc string body)"},
+    {~r/^the relax gate is (open|closed)$/, :gate, "Given the relax gate is open|closed"},
     {~r/^the version runs$/, :runs, "When the version runs"},
     {~r/^every action fires$/, :every_fires, "Then every action fires"},
     {~r/^(.+) does not fire$/, :not_fires, "Then ACTION does not fire"},
@@ -34,8 +35,8 @@ defmodule Actuator.Scenarios.Runner do
     {~r/^the request of (.+) has (\S+) (.+)$/, :request_has,
      "Then the request of ACTION has FIELD VALUE"},
     {~r/^the run is not reversed$/, :not_reversed, "Then the run is not reversed"},
-    {~r/^the run is (contained|succeeded|failed|reversed)$/, :outcome,
-     "Then the run is contained|failed|reversed"},
+    {~r/^the run is (contained|succeeded|failed|reversed|rejected)$/, :outcome,
+     "Then the run is contained|failed|reversed|rejected"},
     {~r/^every earlier action is set back$/, :earlier_set_back,
      "Then every earlier action is set back"},
     {~r/^nothing is set back$/, :nothing_set_back, "Then nothing is set back"},
@@ -51,7 +52,16 @@ defmodule Actuator.Scenarios.Runner do
   @spec run(Scenario.t(), Projection.t()) :: result
   def run(%Scenario{name: name, steps: steps}, %Projection{} = p) do
     actions = Enum.map(p.templates, fn {a, t, _, _} -> {a.name, t} end)
-    state = %{sample: p.sample, responses: %{}, fail: nil, outcome: nil, p: p, actions: actions}
+
+    state = %{
+      sample: p.sample,
+      responses: %{},
+      fail: nil,
+      gate: :open,
+      outcome: nil,
+      p: p,
+      actions: actions
+    }
 
     steps
     |> Enum.reduce_while({:ok, state}, fn step, {:ok, state} ->
@@ -121,9 +131,16 @@ defmodule Actuator.Scenarios.Runner do
 
   # --- When
 
+  defp do_step(:gate, ["open"], _step, state), do: {:ok, %{state | gate: :open}}
+  defp do_step(:gate, ["closed"], _step, state), do: {:ok, %{state | gate: :closed}}
+
   defp do_step(:runs, [], _step, %{p: p} = state) do
     outcome =
-      Simulate.run(p.net, p.templates, state.sample, responses: state.responses, fail: state.fail)
+      Simulate.run(p.net, p.templates, state.sample,
+        responses: state.responses,
+        fail: state.fail,
+        gate: state.gate
+      )
 
     {:ok, %{state | outcome: outcome}}
   end
