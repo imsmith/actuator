@@ -60,6 +60,28 @@ defmodule ActuatorWeb.AuthoringLive do
      socket |> assign(:catalog, Catalog.load(socket.assigns.catalog.path)) |> evaluate()}
   end
 
+  def handle_event("accept", %{"accept" => %{"name" => name}}, socket) do
+    case Session.accept(socket.assigns.projection, name, socket.assigns.catalog) do
+      {:ok, transducer} ->
+        {:noreply,
+         socket
+         |> put_flash(:info, "Created #{transducer.name}.")
+         |> push_navigate(to: ~p"/admin/transducers/#{transducer}")}
+
+      {:error, %Ecto.Changeset{} = changeset} ->
+        {:noreply, put_flash(socket, :error, first_error(changeset))}
+
+      {:error, [first | _]} ->
+        {:noreply, put_flash(socket, :error, first)}
+    end
+  end
+
+  defp first_error(changeset) do
+    changeset
+    |> Ecto.Changeset.traverse_errors(fn {msg, _} -> msg end)
+    |> Enum.map_join("; ", fn {field, msgs} -> "#{field} #{Enum.join(msgs, ", ")}" end)
+  end
+
   defp evaluate(socket) do
     assign(socket, :projection, Session.evaluate(socket.assigns.source, socket.assigns.catalog))
   end
@@ -100,7 +122,14 @@ defmodule ActuatorWeb.AuthoringLive do
         </.card>
 
         <.card id="authoring-projection" title="Projection" density={:compact}>
-          <.tabs id="authoring-tabs" tabs={@tabs} active={@tab} select="tab" class="mb-3" />
+          <.tabs
+            id="authoring-tabs"
+            tabs={@tabs}
+            active={@tab}
+            select="tab"
+            class="mb-3"
+            style="overflow-x:auto"
+          />
 
           <section id="authoring-statement" hidden={@tab != "statement"}>
             <p style="white-space: pre-wrap">{@projection.statement}</p>
@@ -108,11 +137,11 @@ defmodule ActuatorWeb.AuthoringLive do
 
           <section id="authoring-trigger" hidden={@tab != "trigger"}>
             <p class="ds-label mb-2">POST /t/&lt;name&gt; with</p>
-            <pre class="ds-data" phx-no-curly-interpolation><%= Jason.encode!(@projection.sample, pretty: true) %></pre>
+            <pre class="ds-data" style="white-space:pre;overflow-x:auto" phx-no-curly-interpolation><%= Jason.encode!(@projection.sample, pretty: true) %></pre>
           </section>
 
           <section id="authoring-yang" hidden={@tab != "yang"}>
-            <pre class="ds-data" phx-no-curly-interpolation><%= @projection.yang_source %></pre>
+            <pre class="ds-data" style="white-space:pre;overflow-x:auto" phx-no-curly-interpolation><%= @projection.yang_source %></pre>
           </section>
 
           <section id="authoring-net" hidden={@tab != "net"}>
@@ -128,7 +157,12 @@ defmodule ActuatorWeb.AuthoringLive do
                 The net does not parse; see Diagnostics.
               </p>
             </div>
-            <pre id="authoring-net-source" class="ds-data mt-3" phx-no-curly-interpolation><%= @projection.net_source %></pre>
+            <pre
+              id="authoring-net-source"
+              class="ds-data mt-3"
+              style="white-space:pre;overflow-x:auto"
+              phx-no-curly-interpolation
+            ><%= @projection.net_source %></pre>
           </section>
 
           <section id="authoring-templates" hidden={@tab != "templates"}>
@@ -139,9 +173,15 @@ defmodule ActuatorWeb.AuthoringLive do
                 no template: the spec or operation is not in the catalog
               </p>
               <div :if={template}>
-                <p class="ds-data">{String.upcase(template.method)} {template.path}</p>
+                <p class="ds-data" style="white-space:pre;overflow-x:auto">
+                  {String.upcase(template.method)} {template.path}
+                </p>
                 <ul>
-                  <li :for={slot <- template.slots} class="ds-data">
+                  <li
+                    :for={slot <- template.slots}
+                    class="ds-data"
+                    style="white-space:pre;overflow-x:auto"
+                  >
                     {slot.name} ({slot.in}) ← {bindings[slot.name] && "$" <> bindings[slot.name]}
                     <span :if={is_nil(bindings[slot.name])} style="color:var(--muted)">no binding</span>
                   </li>
@@ -155,7 +195,12 @@ defmodule ActuatorWeb.AuthoringLive do
             <ol :if={@projection.simulation}>
               <li :for={step <- @projection.simulation.fired} class="mb-2">
                 <span class="ds-label">{step.transition}</span>
-                <pre :if={step.request} class="ds-data" phx-no-curly-interpolation><%= String.upcase(step.request.method) %> <%= step.request.path %><%= if step.request.body do %>
+                <pre
+                  :if={step.request}
+                  class="ds-data"
+                  style="white-space:pre;overflow-x:auto"
+                  phx-no-curly-interpolation
+                ><%= String.upcase(step.request.method) %> <%= step.request.path %><%= if step.request.body do %>
     <%= Jason.encode!(step.request.body) %><% end %></pre>
                 <p :if={step.unfilled != []} style="color:var(--muted)">
                   unfilled: {Enum.join(step.unfilled, ", ")}

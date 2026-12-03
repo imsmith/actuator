@@ -5,7 +5,10 @@ defmodule Actuator.Authoring.Session do
   database, no network. `accept/3` is the one function that writes.
   """
 
+  alias Actuator.{ApiSpecs, Repo, Transducers, YangModules}
   alias Actuator.Authoring.{Catalog, Derive, Document, Simulate}
+  alias Actuator.Authoring.Document.Action
+  alias Actuator.Authoring.Template
 
   defmodule Projection do
     @moduledoc "Everything the authoring page shows for one document."
@@ -70,5 +73,88 @@ defmodule Actuator.Authoring.Session do
         Enum.map(doc.problems, fn {l, m} -> "line #{l}: #{m}" end) ++
           Derive.diagnostics(doc, catalog, resolved)
     }
+  end
+
+  @doc """
+  Writes an accepted projection into the runtime: the YANG module, any
+  catalog spec the document fires that is not yet stored, the transducer,
+  and one slot-bound binding per action. Refused with the diagnostics when
+  there are any. All or nothing.
+  """
+  @spec accept(Projection.t(), String.t(), Catalog.t()) ::
+          {:ok, Transducers.Transducer.t()} | {:error, Ecto.Changeset.t() | [String.t()]}
+  def accept(%Projection{diagnostics: [_ | _] = diagnostics}, _name, _catalog),
+    do: {:error, diagnostics}
+
+  def accept(%Projection{} = p, name, %Catalog{} = catalog) do
+    Repo.transaction(fn ->
+      with {:ok, _module} <- upsert_module(p.yang_source),
+           {:ok, specs} <- ensure_specs(p.templates, catalog),
+           {:ok, transducer} <-
+             Transducers.create_transducer(%{
+               name: name,
+               source: p.net_source,
+               entry_place: "inbox"
+             }),
+           :ok <- bind_all(transducer, p.templates, specs) do
+        transducer
+      else
+        {:error, reason} -> Repo.rollback(reason)
+      end
+    end)
+  end
+
+  defp upsert_module(source) do
+    {:ok, %{name: name}} = ExYang.parse(source)
+
+    case YangModules.get_by_name(name) do
+      nil -> YangModules.create_yang_module(%{source: source})
+      existing -> YangModules.update_yang_module(existing, %{source: source})
+    end
+  end
+
+  defp ensure_specs(templates, catalog) do
+    templates
+    |> Enum.flat_map(fn
+      {_, %Template{spec: spec}, _} -> [spec]
+      _ -> []
+    end)
+    |> Enum.uniq()
+    |> Enum.reduce_while({:ok, %{}}, fn spec_name, {:ok, acc} ->
+      case store_spec(spec_name, catalog) do
+        {:ok, spec} -> {:cont, {:ok, Map.put(acc, spec_name, spec)}}
+        {:error, changeset} -> {:halt, {:error, changeset}}
+      end
+    end)
+  end
+
+  # The catalog is the source of truth: a stored spec of the same name is refreshed from it.
+  defp store_spec(spec_name, catalog) do
+    document = Map.fetch!(catalog.specs, spec_name)
+
+    attrs = %{
+      name: spec_name,
+      source: Jason.encode!(document),
+      base_url: get_in(document, ["servers", Access.at(0), "url"])
+    }
+
+    case ApiSpecs.get_by_name(spec_name) do
+      nil -> ApiSpecs.create_api_spec(attrs)
+      %{source: source} = spec when source == attrs.source -> {:ok, spec}
+      spec -> ApiSpecs.update_api_spec(spec, attrs)
+    end
+  end
+
+  defp bind_all(transducer, templates, specs) do
+    Enum.reduce_while(templates, :ok, fn
+      {%Action{name: t}, %Template{spec: spec, operation: op}, bindings}, :ok ->
+        case Transducers.bind(transducer, t, specs[spec], op, bindings) do
+          {:ok, _} -> {:cont, :ok}
+          {:error, changeset} -> {:halt, {:error, changeset}}
+        end
+
+      _, :ok ->
+        {:cont, :ok}
+    end)
   end
 end

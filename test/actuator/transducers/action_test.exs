@@ -94,4 +94,34 @@ defmodule Actuator.Transducers.ActionTest do
     assert Transducers.list_bindings(t) == []
     assert Transducers.actions(t, Transducers.Transducer.net(t)) == %{}
   end
+
+  test "a binding with slots renders the request through its template" do
+    spec = api_spec_fixture(%{source: Actuator.ApiSpecsFixtures.lamp_json()})
+    op = ApiSpec.operation(spec, "setState")
+    test = self()
+
+    Req.Test.stub(Action, fn conn ->
+      send(test, {:request, conn.method, conn.request_path, conn.body_params})
+      Req.Test.json(conn, %{"ok" => true})
+    end)
+
+    slots = %{"id" => "device", "state" => "state"}
+
+    assert {:ok, _} =
+             Action.perform(spec, op, %{"device" => "lamp-2", "state" => "on"}, ["done"], slots)
+
+    assert_received {:request, "PUT", "/devices/lamp-2/state", %{"state" => "on"}}
+  end
+
+  test "a binding with slots that the token cannot fill is an error, nothing sent" do
+    spec = api_spec_fixture(%{source: Actuator.ApiSpecsFixtures.lamp_json()})
+    op = ApiSpec.operation(spec, "setState")
+    Req.Test.stub(Action, fn conn -> Req.Test.json(conn, %{}) end)
+
+    assert {:error, {:unfilled, ["state"]}} =
+             Action.perform(spec, op, %{"device" => "lamp-2"}, ["done"], %{
+               "id" => "device",
+               "state" => "state"
+             })
+  end
 end

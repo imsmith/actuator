@@ -38,4 +38,11 @@ defmodule Actuator.Authoring.TemplateTest do
 
     assert Template.narrow("10.4.2.17/32", %{"type" => "string"}) == "10.4.2.17/32"
   end
+
+  test "path parameters come from the path even when the spec declares none" do
+    doc = %{"paths" => %{"/devices/{id}/state" => %{"put" => %{"operationId" => "setState"}}}}
+    op = %{id: "setState", method: "put", path: "/devices/{id}/state", summary: ""}
+    t = Template.from_operation("lazy", doc, op)
+    assert Enum.map(t.slots, &{&1.name, &1.in}) == [{"id", :path}]
+  end
 end

@@ -42,9 +42,12 @@ defmodule Actuator.Authoring.Template do
     op = Map.get(item, method, %{})
     params = (Map.get(item, "parameters") || []) ++ (Map.get(op, "parameters") || [])
 
+    declared =
+      for %{"name" => n, "in" => "path"} = p <- params, into: %{}, do: {n, p["schema"] || %{}}
+
     path_slots =
-      for %{"name" => n, "in" => "path"} = p <- params,
-          do: %Slot{name: n, in: :path, required: true, schema: p["schema"] || %{}}
+      for [_, n] <- Regex.scan(~r/\{([^}]+)\}/, path),
+          do: %Slot{name: n, in: :path, required: true, schema: Map.get(declared, n, %{})}
 
     query_slots =
       for %{"name" => n, "in" => "query", "required" => true} = p <- params,

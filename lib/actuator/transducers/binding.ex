@@ -16,18 +16,53 @@ defmodule Actuator.Transducers.Binding do
   schema "bindings" do
     field :transition, :string
     field :operation_id, :string
+    field :slots, :string
     belongs_to :transducer, Transducer
     belongs_to :api_spec, ApiSpec
 
     timestamps(type: :utc_datetime)
   end
 
+  @doc """
+  The slot bindings as a map, slot name to trigger field. Empty when the
+  binding has none, in which case the whole token is the request.
+
+      iex> Actuator.Transducers.Binding.slots_map(%Actuator.Transducers.Binding{slots: "id device state state"})
+      %{"id" => "device", "state" => "state"}
+      iex> Actuator.Transducers.Binding.slots_map(%Actuator.Transducers.Binding{slots: nil})
+      %{}
+  """
+  @spec slots_map(t) :: %{String.t() => String.t()}
+  def slots_map(%__MODULE__{slots: nil}), do: %{}
+  def slots_map(%__MODULE__{slots: ""}), do: %{}
+
+  def slots_map(%__MODULE__{slots: text}) do
+    case ExCpn.Tcl.words(text) do
+      {:ok, words} ->
+        words |> Enum.chunk_every(2, 2, :discard) |> Map.new(fn [s, f] -> {s, f} end)
+
+      _ ->
+        %{}
+    end
+  end
+
+  @doc "Serializes a slots map as the Tcl word list `slots_map/1` reads."
+  @spec encode_slots(%{String.t() => String.t()}) :: String.t()
+  def encode_slots(map),
+    do: map |> Enum.sort() |> Enum.map_join(" ", fn {s, f} -> "#{s} #{f}" end)
+
   @doc "Validates that `transition` is in the transducer's net and `operation_id` is in the spec."
   @spec changeset(t, map, Transducer.t(), ApiSpec.t()) :: Ecto.Changeset.t()
   def changeset(binding, attrs, %Transducer{} = transducer, %ApiSpec{} = spec) do
     binding
-    |> cast(attrs, [:transition, :operation_id])
+    |> cast(attrs, [:transition, :operation_id, :slots])
     |> validate_required([:transition, :operation_id])
+    |> validate_change(:slots, fn :slots, text ->
+      case ExCpn.Tcl.words(text) do
+        {:ok, words} when rem(length(words), 2) == 0 -> []
+        _ -> [slots: "must be a Tcl list of slot field pairs"]
+      end
+    end)
     |> put_change(:transducer_id, transducer.id)
     |> put_change(:api_spec_id, spec.id)
     |> validate_change(:transition, fn :transition, name ->

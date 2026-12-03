@@ -16,6 +16,7 @@ defmodule Actuator.Transducers.Action do
   """
 
   alias Actuator.ApiSpecs.ApiSpec
+  alias Actuator.Authoring.Template
   alias Actuator.Transducers.Binding
   alias ExCpn.Net.Transition
 
@@ -36,22 +37,55 @@ defmodule Actuator.Transducers.Action do
 
     out_places = Enum.map(transition.out, & &1.place)
 
+    slots = Binding.slots_map(binding)
+
     fn _name, bound ->
       token = if in_var, do: Map.get(bound, in_var, %{}), else: %{}
-      perform(spec, op, token, out_places)
+      perform(spec, op, token, out_places, slots)
     end
   end
 
-  @doc "Performs the operation. Public so it can be tested without an instance."
+  @doc "Performs the operation with the whole token as the request. Public so it can be tested without an instance."
   @spec perform(ApiSpec.t(), ApiSpec.operation(), map, [String.t()]) ::
           {:ok, map} | {:error, term}
-  def perform(%ApiSpec{} = spec, op, token, out_places) do
+  def perform(%ApiSpec{} = spec, op, token, out_places),
+    do: perform(spec, op, token, out_places, %{})
+
+  @doc """
+  Performs the operation. With a non-empty `slots` map the request is the
+  operation's template filled from the token (PRD PR-03); a slot the token
+  cannot fill is `{:error, {:unfilled, names}}` and nothing is sent.
+  """
+  @spec perform(ApiSpec.t(), ApiSpec.operation(), map, [String.t()], %{String.t() => String.t()}) ::
+          {:ok, map} | {:error, term}
+  def perform(%ApiSpec{} = spec, op, token, out_places, slots) when map_size(slots) > 0 do
+    template = Template.from_operation(spec.name, ApiSpec.document(spec), op)
+
+    case Template.fill(template, slots, token) do
+      {:ok, %{path: path, query: query, body: body}} ->
+        send_request(spec, op, token, out_places, path, query_or_body(op.method, query, body))
+
+      {:error, names} ->
+        {:error, {:unfilled, names}}
+    end
+  end
+
+  def perform(%ApiSpec{} = spec, op, token, out_places, _slots) do
     {path, rest} = fill_path(op.path, token)
+    send_request(spec, op, token, out_places, path, payload(op.method, rest))
+  end
+
+  defp query_or_body(method, query, body) when method in @query_methods,
+    do: [params: Map.merge(query, body || %{})]
+
+  defp query_or_body(_method, query, body), do: [params: query, json: body || %{}]
+
+  defp send_request(spec, op, token, out_places, path, payload) do
     method = String.to_existing_atom(op.method)
 
     req =
       [method: method, url: (spec.base_url || "") <> path, headers: auth(spec), retry: false]
-      |> Keyword.merge(payload(op.method, rest))
+      |> Keyword.merge(payload)
       |> Keyword.merge(Application.get_env(:actuator, :req_options, []))
       |> Req.new()
 

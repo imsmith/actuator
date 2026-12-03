@@ -59,11 +59,19 @@ defmodule Actuator.Transducers do
     )
   end
 
-  @doc "Binds a transition to an operation. Takes effect on the next job."
-  @spec bind(Transducer.t(), String.t(), ApiSpec.t(), String.t()) ::
+  @doc """
+  Binds a transition to an operation. Takes effect on the next job. `slots`
+  maps template slot names to token fields; empty means the whole token is
+  the request.
+  """
+  @spec bind(Transducer.t(), String.t(), ApiSpec.t(), String.t(), %{String.t() => String.t()}) ::
           {:ok, Binding.t()} | {:error, Ecto.Changeset.t()}
-  def bind(%Transducer{} = t, transition, %ApiSpec{} = spec, operation_id) do
-    attrs = %{transition: transition, operation_id: operation_id}
+  def bind(%Transducer{} = t, transition, %ApiSpec{} = spec, operation_id, slots \\ %{}) do
+    attrs = %{
+      transition: transition,
+      operation_id: operation_id,
+      slots: if(slots == %{}, do: nil, else: Binding.encode_slots(slots))
+    }
 
     with {:ok, binding} <- %Binding{} |> Binding.changeset(attrs, t, spec) |> Repo.insert() do
       {:ok, %{binding | api_spec: spec}}

@@ -22,4 +22,17 @@ defmodule ActuatorWeb.AuthoringLiveTest do
     view |> element("#authoring-tabs button[phx-value-id=yang]") |> render_click()
     assert has_element?(view, "#authoring-yang:not([hidden])", "container trigger")
   end
+
+  test "accepting the starting document creates the transducer and navigates to it", %{conn: conn} do
+    {:ok, view, _} = live(conn, ~p"/admin/authoring")
+
+    view
+    |> form("#authoring-accept-form", accept: %{name: "lights"})
+    |> render_submit()
+
+    transducer = Actuator.Transducers.get_by_name("lights")
+    assert transducer
+    {path, %{"info" => "Created lights."}} = assert_redirect(view)
+    assert path == ~p"/admin/transducers/#{transducer}"
+  end
 end

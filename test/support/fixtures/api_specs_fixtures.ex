@@ -19,6 +19,10 @@ defmodule Actuator.ApiSpecsFixtures do
   @spec valid_yaml() :: String.t()
   def valid_yaml, do: @yaml
 
+  @doc "The lamp spec from the catalog fixtures, with declared parameters and request body."
+  @spec lamp_json() :: String.t()
+  def lamp_json, do: File.read!(Path.expand("catalog/specs/lamp.json", __DIR__))
+
   @spec valid_json() :: String.t()
   def valid_json do
     Jason.encode!(%{
