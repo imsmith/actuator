@@ -11,6 +11,7 @@ defmodule Actuator.Transducers.Telemetry do
   | `[:actuator, :listener, :duplicate]` | `%{count: 1}` | `%{transducer, place}` |
   | `[:actuator, :job, :finished]` | `%{count: 1}` | `%{transducer, status, code}` |
   | `[:actuator, :job, :restored]` | `%{count: 1}` | `%{transducer, by}` |
+  | `[:actuator, :job, :approval_pending]` | `%{count: 1}` | `%{transducer}` |
   | `[:actuator, :version, :deployed]` | `%{count: 1}` | `%{transducer}` |
   """
 
@@ -59,8 +60,8 @@ defmodule Actuator.Transducers.Telemetry do
     do: :telemetry.execute([:actuator, :job, :restored], %{count: 1}, metadata)
 
   @doc "Emits a job outcome. Metadata carries `:transducer`, `:status`, and `:code`."
-  @spec job(:finished, map) :: :ok
-  def job(:finished, metadata) do
-    :telemetry.execute([:actuator, :job, :finished], %{count: 1}, metadata)
+  @spec job(:finished | :approval_pending, map) :: :ok
+  def job(outcome, metadata) when outcome in [:finished, :approval_pending] do
+    :telemetry.execute([:actuator, :job, outcome], %{count: 1}, metadata)
   end
 end

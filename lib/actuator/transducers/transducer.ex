@@ -18,6 +18,7 @@ defmodule Actuator.Transducers.Transducer do
     field :enabled, :boolean, default: true
     field :time_budget_ms, :integer, default: 60_000
     field :dedupe_window_s, :integer, default: 3600
+    field :corroboration_n, :integer, default: 2
     field :current_version_id, :integer
 
     timestamps(type: :utc_datetime)
@@ -35,8 +36,17 @@ defmodule Actuator.Transducers.Transducer do
   @spec changeset(t, map) :: Ecto.Changeset.t()
   def changeset(transducer, attrs) do
     transducer
-    |> cast(attrs, [:name, :source, :entry_place, :enabled, :time_budget_ms, :dedupe_window_s])
+    |> cast(attrs, [
+      :name,
+      :source,
+      :entry_place,
+      :enabled,
+      :time_budget_ms,
+      :dedupe_window_s,
+      :corroboration_n
+    ])
     |> validate_number(:dedupe_window_s, greater_than: 0)
+    |> validate_number(:corroboration_n, greater_than_or_equal_to: 2)
     |> default_entry_place()
     |> validate_required([:name, :source, :entry_place, :time_budget_ms])
     |> validate_number(:time_budget_ms, greater_than: 0)

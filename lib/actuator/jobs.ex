@@ -24,7 +24,7 @@ defmodule Actuator.Jobs do
   import Ecto.Query, warn: false
 
   alias Actuator.Journal
-  alias Actuator.Jobs.{Dedupe, Job, Reversal, Snapshot}
+  alias Actuator.Jobs.{Corroboration, Dedupe, Gate, Job, Reversal, Snapshot}
   alias Actuator.Repo
   alias Actuator.Transducers
   alias Actuator.Transducers.{Telemetry, Transducer}
@@ -148,6 +148,78 @@ defmodule Actuator.Jobs do
         limit: 1,
         preload: :version
     )
+  end
+
+  @doc """
+  Records one caller's corroboration for a run paused at a relax (PRD PR-08).
+  Callers are counted by distinct credential; the same caller again counts
+  once. Journaled as `run.corroborated`; wakes the gate.
+  """
+  @spec corroborate(String.t(), integer | String.t(), String.t()) ::
+          {:ok, Gate.counts()} | {:error, :not_found | {:status, String.t()}}
+  def corroborate(name, id, caller) when is_binary(caller) do
+    case get(name, id) do
+      nil ->
+        {:error, :not_found}
+
+      %Job{status: "pending_approval"} = job ->
+        Repo.insert!(%Corroboration{job_id: job.id, caller: caller},
+          on_conflict: :nothing,
+          conflict_target: [:job_id, :caller]
+        )
+
+        counts = Gate.counts(job)
+
+        Journal.record!(%{
+          topic: "run.corroborated",
+          job_id: job.id,
+          transducer: name,
+          data: %{
+            "caller" => caller,
+            "corroborations" => counts.corroborations,
+            "required" => counts.required
+          }
+        })
+
+        Gate.changed(job.id)
+        {:ok, counts}
+
+      %Job{status: status} ->
+        {:error, {:status, status}}
+    end
+  end
+
+  @doc "A principal holding `approve_relax` approves the relax a run is paused at (PRD PR-08). Journaled; wakes the gate."
+  @spec approve_relax(Job.t(), String.t()) ::
+          {:ok, Job.t()} | {:error, :forbidden | :already_approved | {:status, String.t()}}
+  def approve_relax(%Job{} = job, by) when is_binary(by) do
+    cond do
+      not Actuator.Principals.can?(by, "approve_relax") ->
+        {:error, :forbidden}
+
+      job.status != "pending_approval" ->
+        {:error, {:status, job.status}}
+
+      is_binary(job.relax_approved_by) ->
+        {:error, :already_approved}
+
+      true ->
+        job =
+          job
+          |> Ecto.Changeset.change(relax_approved_by: by, relax_approved_at: DateTime.utc_now())
+          |> Repo.update!()
+
+        Journal.record!(%{
+          topic: "run.relax_approved",
+          job_id: job.id,
+          transducer: job.transducer,
+          data: %{"by" => by}
+        })
+
+        Gate.changed(job.id)
+        broadcast(job)
+        {:ok, job}
+    end
   end
 
   @doc """
@@ -341,7 +413,9 @@ defmodule Actuator.Jobs do
           Transducers.actions(v, net, %{
             job_id: job.id,
             transducer: job.transducer,
-            label: v.label
+            label: v.label,
+            # A relax gate gives up a little before the budget, so the run settles as rejected, not as expired.
+            deadline: System.monotonic_time(:millisecond) + v.time_budget_ms - 500
           })
 
         execute(net, actions, v.entry_place, v.time_budget_ms, job, journal)
@@ -377,6 +451,15 @@ defmodule Actuator.Jobs do
 
   # A run that did not complete is set back from its snapshots (PRD PR-04).
   defp settle(_job, code, result) when code in 200..299, do: {"contained", result}
+
+  # A relax not approved within the budget (PRD PR-08): earlier changes are set back and the run is rejected.
+  defp settle(job, 403, %{"gate" => _} = result) do
+    case settle(job, 500, result) do
+      {"reversed", result} -> {"rejected", result}
+      {"failed", %{"left_in_effect" => _} = result} -> {"failed", result}
+      {"failed", result} -> {"rejected", result}
+    end
+  end
 
   defp settle(job, _code, result) do
     case Snapshot.for_job(job.id) do
@@ -439,6 +522,15 @@ defmodule Actuator.Jobs do
     do: {500, %{"transition" => t, "error" => message}}
 
   defp outcome({:snapshot, inner}, t), do: outcome(inner, t)
+
+  defp outcome({:gate, :expired, counts}, t),
+    do:
+      {403,
+       %{
+         "transition" => t,
+         "error" => "relax not approved within the time budget",
+         "gate" => Map.new(counts, fn {k, v} -> {to_string(k), v} end)
+       }}
 
   defp outcome({:scope, label}, t),
     do: {500, %{"transition" => t, "error" => "target does not carry policy label #{label}"}}

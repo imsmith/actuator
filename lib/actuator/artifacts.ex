@@ -172,7 +172,9 @@ defmodule Actuator.Artifacts do
          {:ok, transducer} <- required(one.("transducer"), "manifest.tcl: transducer"),
          {:ok, budget} <-
            integer(one.("time_budget_ms") || "60000", "manifest.tcl: time_budget_ms"),
-         {:ok, number} <- integer(one.("version") || "1", "manifest.tcl: version") do
+         {:ok, number} <- integer(one.("version") || "1", "manifest.tcl: version"),
+         {:ok, corroboration} <-
+           integer(one.("corroboration") || "2", "manifest.tcl: corroboration") do
       secrets =
         Map.new(Map.get(m, "secret", []), fn
           [spec, secret | _] -> {spec, secret}
@@ -202,6 +204,7 @@ defmodule Actuator.Artifacts do
            entry_place: one.("entry_place"),
            time_budget_ms: budget,
            detection_id_field: dash(one.("detection_id_field")),
+           corroboration_n: corroboration,
            statement: dash(one.("statement"))
          },
          bindings: bindings,
@@ -269,6 +272,7 @@ defmodule Actuator.Artifacts do
       ["entry_place", v.entry_place],
       ["time_budget_ms", Integer.to_string(v.time_budget_ms)],
       ["detection_id_field", v.detection_id_field],
+      ["corroboration", Integer.to_string(t.corroboration_n || 2)],
       ["statement", v.statement],
       ["catalog", path, revision]
     ]

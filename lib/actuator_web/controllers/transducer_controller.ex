@@ -24,6 +24,28 @@ defmodule ActuatorWeb.TransducerController do
     end
   end
 
+  def actuate(conn, %{"name" => name, "type" => "corroboration"} = params) do
+    caller = conn.assigns[:caller] && conn.assigns.caller.name
+
+    case Jobs.corroborate(name, to_string(params["job"] || ""), caller) do
+      {:ok, counts} ->
+        json(conn, %{
+          status: "corroborated",
+          job: params["job"],
+          corroborations: counts.corroborations,
+          required: counts.required
+        })
+
+      {:error, :not_found} ->
+        conn |> put_status(:not_found) |> json(%{error: "no job #{params["job"]} for #{name}"})
+
+      {:error, {:status, status}} ->
+        conn
+        |> put_status(:conflict)
+        |> json(%{error: "the run is #{status}, not pending approval"})
+    end
+  end
+
   def actuate(conn, %{"name" => name} = params) do
     case Transducers.get_enabled(name) do
       %{entry_place: place} = t ->

@@ -109,6 +109,17 @@ defmodule Actuator.Transducers.ListenerSpec do
                   },
                   %{
                     "type" => "object",
+                    "title" => "corroboration",
+                    "description" =>
+                      "One caller's agreement that the run paused at a relax may proceed (PRD PR-08); callers are counted by credential",
+                    "required" => ["type", "job"],
+                    "properties" => %{
+                      "type" => %{"type" => "string", "enum" => ["corroboration"]},
+                      "job" => %{"type" => "integer"}
+                    }
+                  },
+                  %{
+                    "type" => "object",
                     "title" => "confirmation",
                     "description" => "Containment confirmation for a contained job",
                     "required" => ["type", "job"],

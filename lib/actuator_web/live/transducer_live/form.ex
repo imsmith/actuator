@@ -45,6 +45,11 @@ defmodule ActuatorWeb.TransducerLive.Form do
             placeholder="defaults to the place the net reads but never writes"
           />
           <.input field={@form[:dedupe_window_s]} type="text" label="Idempotency window (seconds)" />
+          <.input
+            field={@form[:corroboration_n]}
+            type="text"
+            label="Corroborating callers required before a relax (at least 2)"
+          />
           <.input field={@form[:enabled]} type="checkbox" label="Enabled" />
         </.fieldset>
         <footer class="mt-4 flex justify-end gap-2">

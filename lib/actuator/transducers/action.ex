@@ -61,6 +61,7 @@ defmodule Actuator.Transducers.Action do
     opts = [
       timeout_ms: binding.timeout_ms,
       label: context[:label],
+      gate: gate_opts(binding, context),
       snapshot: snapshot_opts(binding, spec, context),
       journal: %{
         job_id: context[:job_id],
@@ -90,6 +91,12 @@ defmodule Actuator.Transducers.Action do
   end
 
   defp snapshot_opts(_binding, _spec, _context), do: nil
+
+  defp gate_opts(%Binding{effect: "relax"}, %{job_id: job_id, deadline: deadline})
+       when is_integer(job_id) and is_integer(deadline),
+       do: %{job_id: job_id, deadline: deadline}
+
+  defp gate_opts(_binding, _context), do: nil
 
   @doc "Performs the operation with the whole token as the request. Public so it can be tested without an instance."
   @spec perform(ApiSpec.t(), ApiSpec.operation(), map, [String.t()]) ::
@@ -124,6 +131,7 @@ defmodule Actuator.Transducers.Action do
 
     with {:ok, snapshot} <- take_snapshot(spec, token, slots, opts[:snapshot], journal),
          :ok <- in_scope(snapshot, opts[:label], journal),
+         :ok <- gate(snapshot, opts[:gate]),
          {:ok, path, payload} <- shape(spec, op, token, slots) do
       case send_request(
              spec,
@@ -165,6 +173,21 @@ defmodule Actuator.Transducers.Action do
         opts[:timeout_ms] || 10_000,
         opts[:journal]
       )
+    end
+  end
+
+  # A relax (PRD PR-08) waits for corroboration and approval before the change
+  # is sent; an expired wait sends nothing, so its snapshot is not set back.
+  defp gate(_snapshot, nil), do: :ok
+
+  defp gate(snapshot, %{job_id: job_id, deadline: deadline}) do
+    case Actuator.Jobs.Gate.await(job_id, deadline) do
+      :ok ->
+        :ok
+
+      {:error, {:gate, :expired, counts}} ->
+        if snapshot, do: Snapshot.refuse(snapshot)
+        {:error, {:gate, :expired, counts}}
     end
   end
 
