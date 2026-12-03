@@ -1,7 +1,13 @@
 defmodule Actuator.Authoring.Simulate do
   @moduledoc """
   Runs the generated net on a sample trigger token and renders the request
-  each fired action would send (PRD PR-01, §1.4). Nothing is sent.
+  each fired action would send (PRD PR-01, §1.4). Nothing is sent. With
+  `opts`, this is the dry run (PR-11): each operation answers from a declared
+  response or a stand-in, one action can be made to fail, and the result
+  carries the outcome and the reversal path by the runtime's own rules
+  (`Actuator.Jobs`): a refusal of a change is not set back, the changes
+  completed before it are, newest first, and a change without a usable
+  reversal is left in effect.
   """
 
   alias Actuator.Authoring.{Derive, Template}
@@ -10,47 +16,140 @@ defmodule Actuator.Authoring.Simulate do
 
   defmodule Step do
     @moduledoc "One firing in the simulated run."
-    defstruct transition: nil, snapshot: nil, request: nil, reversal: nil, unfilled: []
+    defstruct transition: nil,
+              snapshot: nil,
+              request: nil,
+              reversal: nil,
+              unfilled: [],
+              status: nil,
+              response: nil,
+              effect: "observe"
 
     @type t :: %__MODULE__{
             transition: String.t(),
             snapshot: Template.request() | nil,
             request: Template.request() | nil,
             reversal: Template.request() | nil,
-            unfilled: [String.t()]
+            unfilled: [String.t()],
+            status: integer | nil,
+            response: map | nil,
+            effect: String.t()
           }
   end
 
-  @type result :: %{fired: [Step.t()], marking: Marking.marking()}
+  @type outcome :: :succeeded | :failed | :reversed
 
-  @doc "Puts `sample` on `inbox`, runs to quiescence, renders each fired action's request."
-  @spec run(Net.t(), [Derive.resolved()], map()) :: result
-  def run(%Net{} = net, resolved, sample) do
-    by_name = Map.new(resolved, fn {%Action{name: n}, t, b, s} -> {n, {t, b, s}} end)
+  @type result :: %{
+          fired: [Step.t()],
+          marking: Marking.marking(),
+          outcome: outcome,
+          failed: String.t() | nil,
+          reversed: [String.t()],
+          left_in_effect: [String.t()]
+        }
+
+  @type opts :: [
+          responses: %{{String.t(), String.t()} => {integer, map}},
+          fail: String.t() | nil
+        ]
+
+  @doc """
+  Puts `sample` on `inbox`, runs to quiescence or to the first failure,
+  renders each fired action's request. `opts[:responses]` declares
+  `{spec, operation} => {status, body}`; `opts[:fail]` names an action whose
+  operation answers `409` unless a response is declared for it.
+  """
+  @spec run(Net.t(), [Derive.resolved()], map(), opts) :: result
+  def run(%Net{} = net, resolved, sample, opts \\ []) do
+    by_name = Map.new(resolved, fn {%Action{} = a, t, b, s} -> {a.name, {a, t, b, s}} end)
     marking = Marking.put(Marking.initial(net), "inbox", sample)
-    step(net, marking, by_name, nil, [])
+    ctx = %{responses: Keyword.get(opts, :responses, %{}), fail: Keyword.get(opts, :fail)}
+    step(net, marking, by_name, nil, [], ctx)
   end
 
-  defp step(net, marking, by_name, last, fired) do
+  defp step(net, marking, by_name, last, fired, ctx) do
     case Marking.enabled(net, marking, after: last) do
       [{t, binding} | _] ->
         consumed = binding |> Map.values() |> List.first() || %{}
-        next = Marking.fire(t, marking, binding)
-        step(net, next, by_name, t.name, [render(t.name, by_name[t.name], consumed) | fired])
+        step = t.name |> render(by_name[t.name], consumed) |> answer(by_name[t.name], ctx)
+        fired = [step | fired]
+
+        if ok?(step),
+          do: step(net, Marking.fire(t, marking, binding), by_name, t.name, fired, ctx),
+          else: settle(fired, marking, step)
 
       [] ->
-        %{fired: Enum.reverse(fired), marking: marking}
+        finish(fired, marking, :succeeded, nil)
     end
   end
 
-  defp render(name, nil, _token), do: %Step{transition: name}
-  defp render(name, {nil, _bindings, _snap}, _token), do: %Step{transition: name}
+  defp ok?(%Step{unfilled: [_ | _]}), do: false
+  defp ok?(%Step{status: status}), do: status in 200..299
 
-  defp render(name, {%Template{} = template, bindings, snap}, token) do
+  # The runtime's rule: completed changes before the failure are set back,
+  # newest first; one without a reversal stays in effect; nothing done means failed.
+  defp settle([failed | earlier], marking, step) do
+    changes = Enum.filter(earlier, &(&1.effect in ["tighten", "relax"]))
+    reversed = for %Step{reversal: r, transition: n} <- changes, not is_nil(r), do: n
+    left = for %Step{reversal: nil, transition: n} <- changes, do: n
+
+    outcome =
+      cond do
+        step.unfilled != [] and changes == [] -> :failed
+        reversed == [] -> :failed
+        left != [] -> :failed
+        true -> :reversed
+      end
+
+    %{
+      finish([failed | earlier], marking, outcome, failed.transition)
+      | reversed: reversed,
+        left_in_effect: left
+    }
+  end
+
+  defp finish(fired, marking, outcome, failed) do
+    %{
+      fired: Enum.reverse(fired),
+      marking: marking,
+      outcome: outcome,
+      failed: failed,
+      reversed: [],
+      left_in_effect: []
+    }
+  end
+
+  # Nothing is sent: the operation answers from a declared response, the failure injection, or a stand-in.
+  defp answer(%Step{} = step, nil, _ctx), do: %{step | status: 200, response: %{}}
+
+  defp answer(%Step{} = step, {%Action{name: name}, template, _b, _s}, ctx) do
+    key = template && {template.spec, template.operation}
+
+    {status, body} =
+      case {Map.get(ctx.responses, key), ctx.fail == name} do
+        {{status, body}, _} -> {status, body}
+        {nil, true} -> {409, %{"error" => "refused"}}
+        {nil, false} -> {200, stand_in_response(template)}
+      end
+
+    %{step | status: status, response: body}
+  end
+
+  defp stand_in_response(%Template{response: %{"properties" => props}}) when is_map(props),
+    do: Map.new(props, fn {k, schema} -> {k, sample_value(k, schema, nil)} end)
+
+  defp stand_in_response(_), do: %{}
+
+  defp render(name, nil, _token), do: %Step{transition: name}
+
+  defp render(name, {%Action{effect: effect}, nil, _bindings, _snap}, _token),
+    do: %Step{transition: name, effect: effect}
+
+  defp render(name, {%Action{effect: effect}, %Template{} = template, bindings, snap}, token) do
     step =
       case Template.fill(template, bindings, token) do
-        {:ok, request} -> %Step{transition: name, request: request}
-        {:error, unfilled} -> %Step{transition: name, unfilled: unfilled}
+        {:ok, request} -> %Step{transition: name, request: request, effect: effect}
+        {:error, unfilled} -> %Step{transition: name, unfilled: unfilled, effect: effect}
       end
 
     case snap do
