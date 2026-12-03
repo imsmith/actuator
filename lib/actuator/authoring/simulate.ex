@@ -49,15 +49,16 @@ defmodule Actuator.Authoring.Simulate do
         }
 
   @type opts :: [
-          responses: %{{String.t(), String.t()} => {integer, map}},
+          responses: %{({String.t(), String.t()} | String.t()) => {integer, map}},
           fail: String.t() | nil
         ]
 
   @doc """
   Puts `sample` on `inbox`, runs to quiescence or to the first failure,
   renders each fired action's request. `opts[:responses]` declares
-  `{spec, operation} => {status, body}`; `opts[:fail]` names an action whose
-  operation answers `409` unless a response is declared for it.
+  `{spec, operation} => {status, body}` for every action on that operation,
+  or `action_name => {status, body}` for one action; `opts[:fail]` names an
+  action whose operation answers `409` unless a response is declared for it.
   """
   @spec run(Net.t(), [Derive.resolved()], map(), opts) :: result
   def run(%Net{} = net, resolved, sample, opts \\ []) do
@@ -126,7 +127,7 @@ defmodule Actuator.Authoring.Simulate do
     key = template && {template.spec, template.operation}
 
     {status, body} =
-      case {Map.get(ctx.responses, key), ctx.fail == name} do
+      case {Map.get(ctx.responses, name) || Map.get(ctx.responses, key), ctx.fail == name} do
         {{status, body}, _} -> {status, body}
         {nil, true} -> {409, %{"error" => "refused"}}
         {nil, false} -> {200, stand_in_response(template)}

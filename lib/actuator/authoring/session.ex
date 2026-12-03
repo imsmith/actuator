@@ -21,6 +21,8 @@ defmodule Actuator.Authoring.Session do
               templates: [],
               sample: %{},
               simulation: nil,
+              scenarios: [],
+              dry_run: nil,
               diagnostics: [],
               elapsed_ms: 0
 
@@ -34,6 +36,8 @@ defmodule Actuator.Authoring.Session do
             templates: [Derive.resolved()],
             sample: map(),
             simulation: Simulate.result() | nil,
+            scenarios: [Actuator.Scenarios.Runner.result()],
+            dry_run: Actuator.Authoring.DryRun.t() | nil,
             diagnostics: [String.t()],
             elapsed_ms: non_neg_integer
           }
@@ -59,7 +63,7 @@ defmodule Actuator.Authoring.Session do
         {:error, _} -> {nil, nil}
       end
 
-    %Projection{
+    projection = %Projection{
       document: doc,
       statement: Derive.statement(doc, resolved),
       terms: terms,
@@ -73,6 +77,22 @@ defmodule Actuator.Authoring.Session do
         Enum.map(doc.problems, fn {l, m} -> "line #{l}: #{m}" end) ++
           Derive.diagnostics(doc, catalog, resolved)
     }
+
+    # The dry run and the scenarios (PRD PR-11, PR-16): re-derived on every edit, pure.
+    case net do
+      nil ->
+        projection
+
+      _ ->
+        %{
+          projection
+          | dry_run: Actuator.Authoring.DryRun.record(projection),
+            scenarios:
+              doc
+              |> Derive.scenarios(catalog)
+              |> Enum.map(&Actuator.Scenarios.Runner.run(&1, projection))
+        }
+    end
   end
 
   @doc """
