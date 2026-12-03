@@ -27,4 +27,13 @@ defmodule Actuator.Authoring.CatalogTest do
     on_exit(fn -> File.rm_rf!(dir) end)
     assert {:error, _} = Catalog.update(dir)
   end
+
+  test "scenario features load and a broken one is skipped" do
+    c = Catalog.load(@fixtures)
+
+    assert %{"every-action-fires" => %{scenarios: [_]}, "change-refused" => %{scenarios: [_]}} =
+             c.scenarios
+
+    assert Enum.any?(c.skipped, fn {file, _} -> String.ends_with?(file, "broken.feature") end)
+  end
 end

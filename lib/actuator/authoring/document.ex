@@ -15,7 +15,14 @@ defmodule Actuator.Authoring.Document do
 
   alias __MODULE__.Action
 
-  defstruct name: nil, prose: "", trigger: nil, terms: %{}, actions: [], problems: []
+  defstruct name: nil,
+            prose: "",
+            trigger: nil,
+            terms: %{},
+            actions: [],
+            scenarios: [],
+            scenario_refs: [],
+            problems: []
 
   @type problem :: {pos_integer, String.t()}
   @type t :: %__MODULE__{
@@ -24,6 +31,8 @@ defmodule Actuator.Authoring.Document do
           trigger: [{String.t(), String.t()}] | nil,
           terms: %{String.t() => String.t()},
           actions: [Action.t()],
+          scenarios: [%{name: String.t(), body: String.t(), line: pos_integer}],
+          scenario_refs: [String.t()],
           problems: [problem]
         }
 
@@ -116,9 +125,19 @@ defmodule Actuator.Authoring.Document do
     end
   end
 
+  defp block(doc, "scenario " <> name, body, line) do
+    text = body |> Enum.map(&elem(&1, 0)) |> Enum.join("\n") |> String.trim_trailing()
+    %{doc | scenarios: doc.scenarios ++ [%{name: String.trim(name), body: text, line: line}]}
+  end
+
+  defp block(doc, "scenarios", body, _line) do
+    refs = for {text, _} <- body, stem = String.trim(text), stem != "", do: stem
+    %{doc | scenario_refs: doc.scenario_refs ++ refs}
+  end
+
   defp block(doc, info, _body, line) do
     kind = info |> String.split() |> List.first() || ""
-    problem(doc, line, "block kind #{kind} is not trigger, term or action")
+    problem(doc, line, "block kind #{kind} is not trigger, term, action, scenario or scenarios")
   end
 
   @doc """

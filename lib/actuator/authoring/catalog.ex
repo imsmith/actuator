@@ -6,8 +6,8 @@ defmodule Actuator.Authoring.Catalog do
       specs/      OpenAPI 3 documents, JSON or YAML, named by file stem
       terms/      YANG modules whose typedefs are the vocabulary
       actions/    reusable action blocks, `.action` files
-      scenarios/  Gherkin features (not read in S1)
-      drawings/   drawing elements (not read in S1)
+      scenarios/  Gherkin features, `.feature` files, by stem
+      drawings/   drawing elements (S5 Task 5)
 
   Loading never raises. A file that does not parse goes in `skipped` with
   its reason and the rest still load.
@@ -15,13 +15,14 @@ defmodule Actuator.Authoring.Catalog do
 
   alias Actuator.ApiSpecs.ApiSpec
 
-  defstruct path: nil, specs: %{}, terms: %{}, actions: %{}, skipped: []
+  defstruct path: nil, specs: %{}, terms: %{}, actions: %{}, scenarios: %{}, skipped: []
 
   @type t :: %__MODULE__{
           path: Path.t() | nil,
           specs: %{String.t() => map()},
           terms: %{String.t() => ExYang.Model.Typedef.t()},
           actions: %{String.t() => String.t()},
+          scenarios: %{String.t() => Actuator.Scenarios.Gherkin.Feature.t()},
           skipped: [{Path.t(), String.t()}]
         }
 
@@ -37,13 +38,15 @@ defmodule Actuator.Authoring.Catalog do
     {specs, s1} = load_kind(path, "specs", ~w(.json .yaml .yml), &load_spec/1)
     {terms, s2} = load_kind(path, "terms", ~w(.yang), &load_terms/1)
     {actions, s3} = load_kind(path, "actions", ~w(.action), &load_action/1)
+    {scenarios, s4} = load_kind(path, "scenarios", ~w(.feature), &load_feature/1)
 
     %__MODULE__{
       path: path,
       specs: Map.new(specs),
       terms: terms |> Enum.flat_map(fn {_, typedefs} -> typedefs end) |> Map.new(),
       actions: Map.new(actions),
-      skipped: s1 ++ s2 ++ s3
+      scenarios: Map.new(scenarios),
+      skipped: s1 ++ s2 ++ s3 ++ s4
     }
   end
 
@@ -108,6 +111,13 @@ defmodule Actuator.Authoring.Catalog do
     else
       [] -> {:error, "no operations"}
       {:error, reason} -> {:error, reason}
+    end
+  end
+
+  defp load_feature(text) do
+    case Actuator.Scenarios.Gherkin.parse(text) do
+      {:ok, feature} -> {:ok, feature}
+      {:error, {line, msg}} -> {:error, "line #{line}: #{msg}"}
     end
   end
 

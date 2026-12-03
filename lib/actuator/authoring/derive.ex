@@ -170,7 +170,46 @@ defmodule Actuator.Authoring.Derive do
         for(f <- fields, f not in used_fields, do: "trigger field #{f} is not used by any action")
       ])
 
-    structural ++ net_diagnostics(doc, resolved) ++ yang_diagnostics(doc, catalog)
+    structural ++
+      net_diagnostics(doc, resolved) ++
+      yang_diagnostics(doc, catalog) ++ scenario_diagnostics(doc, catalog)
+  end
+
+  @doc """
+  The version's scenarios (PRD PR-16): the document's inline `scenario`
+  blocks, then every scenario of each catalog feature the `scenarios` block
+  names, in document order. Bodies that do not parse are left out and
+  reported by `diagnostics/3`.
+  """
+  @spec scenarios(Document.t(), Catalog.t()) :: [Actuator.Scenarios.Gherkin.Scenario.t()]
+  def scenarios(%Document{} = doc, %Catalog{} = catalog) do
+    inline =
+      for %{name: name, body: body} <- doc.scenarios,
+          {:ok, %{scenarios: [s]}} <- [parse_inline(name, body)],
+          do: s
+
+    from_catalog =
+      for stem <- doc.scenario_refs, %{scenarios: ss} <- [catalog.scenarios[stem]], s <- ss, do: s
+
+    inline ++ from_catalog
+  end
+
+  defp parse_inline(name, body) do
+    Actuator.Scenarios.Gherkin.parse("Feature: inline\nScenario: #{name}\n#{body}\n")
+  end
+
+  defp scenario_diagnostics(doc, catalog) do
+    unknown =
+      for stem <- doc.scenario_refs,
+          is_nil(catalog.scenarios[stem]),
+          do: "scenarios: no catalog feature named #{stem}"
+
+    broken =
+      for %{name: name, body: body, line: line} <- doc.scenarios,
+          {:error, {l, msg}} <- [parse_inline(name, body)],
+          do: "scenario #{name} line #{line + l - 2}: #{msg}"
+
+    unknown ++ broken
   end
 
   defp action_diagnostics({action, template, bindings, snapshot}, catalog, fields) do

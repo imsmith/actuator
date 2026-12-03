@@ -250,4 +250,19 @@ defmodule Actuator.Authoring.DeriveTest do
              Derive.resolve_actions(d, c)
            )
   end
+
+  test "scenarios compose inline blocks and catalog features; an unknown stem is a diagnostic" do
+    c = Catalog.load(@fixtures)
+
+    doc =
+      Document.parse(
+        "# X\n\n```trigger\ndevice: device-id\n```\n\n```action a\nfire lamp getDevice\nid: $device\n```\n\n```scenario Mine\nWhen the version runs\nThen a fires\n```\n\n```scenarios\nevery-action-fires\nnope\n```\n"
+      )
+
+    assert [%{name: "Mine"}, %{name: "Every action fires on the sample detection"}] =
+             Derive.scenarios(doc, c)
+
+    resolved = Derive.resolve_actions(doc, c)
+    assert "scenarios: no catalog feature named nope" in Derive.diagnostics(doc, c, resolved)
+  end
 end

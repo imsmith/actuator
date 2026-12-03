@@ -49,7 +49,9 @@ defmodule Actuator.Authoring.DocumentTest do
 
   test "an unknown block kind is a problem, not a crash" do
     d = Document.parse("# X\n\n```yaml\na: 1\n```\n")
-    assert [{3, "block kind yaml is not trigger, term or action"}] = d.problems
+
+    assert [{3, "block kind yaml is not trigger, term, action, scenario or scenarios"}] =
+             d.problems
   end
 
   test "a second trigger block is reported and the first stands" do
@@ -99,5 +101,17 @@ defmodule Actuator.Authoring.DocumentTest do
   test "an action without those lines observes and has no snapshot" do
     d = Document.parse("# X\n\n```action get\nfire lamp getDevice\nid: $device\n```\n")
     assert [%Document.Action{snapshot: nil, effect: "observe"}] = d.actions
+  end
+
+  test "scenario blocks and a scenarios list are read" do
+    doc =
+      Document.parse(
+        "# X\n\n```scenario Refused\nGiven second answers 409\nWhen the version runs\n```\n\n```scenarios\nevery-action-fires\nchange-refused\n```\n"
+      )
+
+    assert [%{name: "Refused", body: body, line: 3}] = doc.scenarios
+    assert body =~ "Given second answers 409"
+    assert doc.scenario_refs == ["every-action-fires", "change-refused"]
+    assert doc.problems == []
   end
 end
