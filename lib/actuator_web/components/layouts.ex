@@ -8,6 +8,7 @@ defmodule ActuatorWeb.Layouts do
   embed_templates "layouts/*"
 
   @sections [
+    {:authoring, "Authoring", "m-edit", "/admin/authoring"},
     {:transducers, "Transducers", "m-hub", "/admin/transducers"},
     {:api_specs, "API specs", "m-external", "/admin/api_specs"},
     {:yang_modules, "YANG", "m-tool", "/admin/yang_modules"},

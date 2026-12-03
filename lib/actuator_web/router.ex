@@ -29,6 +29,8 @@ defmodule ActuatorWeb.Router do
   scope "/admin", ActuatorWeb do
     pipe_through :browser
 
+    live "/authoring", AuthoringLive, :index
+
     live "/transducers", TransducerLive.Index, :index
     live "/transducers/new", TransducerLive.Form, :new
     live "/transducers/:id", TransducerLive.Show, :show
