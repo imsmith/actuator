@@ -166,7 +166,7 @@ Priority: **M** must for first paying customer, **S** should, **C** could. "Trac
 | MR-10 | Keep enforcing when the SIEM, SOAR or IdP is down; inbound integrations are loose, and nothing on the action path depends on them | M | §5.3 |
 | MR-11 | Dry-run any workflow against a detection and show the actions and blast radius it would produce, before it is enabled | M | §7 gatekeeper, P-05 |
 | MR-12 | Fail in documented, testable ways: an action that cannot complete yields an explicit error state, never a hang or partial silent change | M | P-05 |
-| MR-13 | Change workflows and API bindings through auditable configuration without restarting in-flight containments | S | P-06 |
+| MR-13 | Change workflows and API bindings through auditable configuration without restarting in-flight containments | M | P-06 |
 | MR-14 | Keep outbound credentials for enforcement points out of the workflow store; resolve them at call time from a secrets broker | M | §7 gatekeeper |
 | MR-15 | Idempotent handling of duplicate detections (SIEMs re-fire) | M | MR-03 |
 | MR-16 | Executable acceptance tests (Gherkin) shipped with each workflow, runnable against stubs in CI | S | P-07 |
