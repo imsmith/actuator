@@ -47,7 +47,8 @@ defmodule Actuator.Authoring.SimulateTest do
     assert step.snapshot.method == "get" and step.snapshot.path == "/devices/example-device"
     assert step.request.path == "/devices/example-device/state"
     assert step.reversal.path == "/devices/example-device/state"
-    assert %{"state" => _} = step.reversal.body
+    # The stand-in before-state differs from the change so the reversal reads as one.
+    assert step.request.body == %{"state" => "on"} and step.reversal.body == %{"state" => "off"}
   end
 
   test "an observe step has neither snapshot nor reversal" do

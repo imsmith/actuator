@@ -76,17 +76,26 @@ defmodule Actuator.Authoring.Simulate do
   # ponytail: the stand-in before-state is a sample built from the snapshot operation's response schema, or the slot names when it has none
   defp reversal(%Template{slots: slots} = template, bindings, %Template{} = snap, token) do
     body_names = for %Template.Slot{in: :body, name: n} <- slots, do: n
-    before = Map.new(body_names, &{&1, Map.get(stand_in(snap), &1, "<#{&1} from snapshot>")})
+    change = fill_or_nil(template, bindings, token)
+    changed = (change && change.body) || %{}
+
+    before =
+      Map.new(body_names, fn n ->
+        {n, Map.get(stand_in(snap, changed), n, "<#{n} from snapshot>")}
+      end)
+
     values = Map.merge(Map.drop(token, body_names), before)
     fill_or_nil(template, Map.merge(bindings, Map.new(body_names, &{&1, &1})), values)
   end
 
-  defp stand_in(%Template{response: %{"properties" => props}}) when is_map(props) do
-    Map.new(props, fn {k, schema} -> {k, sample_value(k, schema)} end)
+  defp stand_in(%Template{response: %{"properties" => props}}, changed) when is_map(props) do
+    Map.new(props, fn {k, schema} -> {k, sample_value(k, schema, changed[k])} end)
   end
 
-  defp stand_in(_), do: %{}
+  defp stand_in(_, _changed), do: %{}
 
-  defp sample_value(_k, %{"enum" => [first | _]}), do: first
-  defp sample_value(k, _), do: "example-#{k}"
+  defp sample_value(_k, %{"enum" => enums}, changed),
+    do: Enum.find(enums, hd(enums), &(&1 != changed))
+
+  defp sample_value(k, _, _), do: "example-#{k}"
 end

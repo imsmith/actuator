@@ -125,6 +125,65 @@ vocabulary, `actions/` holds reusable action blocks. Drop a spec file in
 `fire`. [Writing transducers](guides/writing-transducers.md) explains the
 cpn-spec notation the action model is generated in.
 
+## Demo: reversal when a change is refused
+
+Every `tighten` or `relax` action names a snapshot: the operation that reads
+what it is about to change. The read happens first and its response is
+kept. If a later action fails, or the run outlives its time budget, each
+completed action's own operation is fired again with its body filled from
+the before-state, newest first, so the enforcement point is set back to
+what the snapshot read. A lamp whose id ends in `-stuck` refuses every
+change with 503, which is enough to show it. Author this and accept it as
+`two-lamps`:
+
+````markdown
+# Two lamps
+
+Set both lamps, or neither.
+
+```trigger
+device: device-id
+other: device-id
+state: lamp-state
+```
+
+```action first
+fire lamp setState
+snapshot getDevice
+effect tighten
+id: $device
+```
+
+```action second
+fire lamp setState
+snapshot getDevice
+effect tighten
+id: $other
+```
+````
+
+The Simulation tab shows, per action, the snapshot it takes, the change it
+sends, and the reversal it would send. Then:
+
+```sh
+curl -X POST http://localhost:$PORT/t/two-lamps \
+  -H "Content-Type: application/json" \
+  -d '{"device": "lamp-2", "other": "lamp-stuck", "state": "on"}'
+# lamp terminal:  17:24:34  lamp-2: off -> on
+#                 17:24:34  lamp-stuck: refused (stuck)
+#                 17:24:34  lamp-2: on -> off
+```
+
+The job ends `reversed` with code 503 and `"reversed": ["first"]`. A change
+the enforcement point refused was never in effect, so only the actions
+before it are set back; a change lost in transit may have landed, so that
+action is set back too. A set-back that itself fails leaves the job `failed`
+with `"left_in_effect"` naming the action and the state it should hold.
+
+Credentials never sit on an API spec. The spec names a secret; the value
+is locked with `Comn.Secrets` under the seed in `ACTUATOR_SECRETS_SEED`
+and unlocked for each call.
+
 ## Model: preparing an order to ship
 
 [The shipping net](demo/shipping.cpn.tcl) models two independent pieces of
