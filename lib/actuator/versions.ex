@@ -84,7 +84,6 @@ defmodule Actuator.Versions do
         t
         |> Ecto.Changeset.change(
           current_version_id: v.id,
-          enabled: true,
           source: v.source,
           entry_place: v.entry_place,
           time_budget_ms: v.time_budget_ms

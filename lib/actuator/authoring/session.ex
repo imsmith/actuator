@@ -108,13 +108,14 @@ defmodule Actuator.Authoring.Session do
     end)
   end
 
-  # A new transducer row carries the draft's content, disabled and without a
-  # current version until a deploy; an existing one is left as it is.
+  # A new transducer row carries the draft's content and has no current
+  # version until a deploy, so the listener does not know it yet; an existing
+  # one is left as it is.
   defp transducer_for(name, content) do
     case Transducers.get_by_name(name) do
       nil ->
         %Transducers.Transducer{}
-        |> Transducers.Transducer.changeset(Map.merge(content, %{name: name, enabled: false}))
+        |> Transducers.Transducer.changeset(Map.put(content, :name, name))
         |> Repo.insert()
 
       transducer ->

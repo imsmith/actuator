@@ -31,8 +31,8 @@ defmodule Actuator.Authoring.AcceptTest do
     assert {:ok, v} = Session.accept(p, "lights", c, author: "alice")
     assert v.entry_place == "inbox" and v.status == "draft" and v.author == "alice"
     t = Transducers.get_by_name("lights")
-    refute t.enabled
     assert is_nil(t.current_version_id)
+    assert is_nil(Transducers.get_enabled("lights"))
     assert [%Binding{transition: "set"} = b] = Transducers.list_bindings(v)
     assert Binding.slots_map(b) == %{"id" => "device", "state" => "state"}
     assert b.api_spec.name == "lamp"
