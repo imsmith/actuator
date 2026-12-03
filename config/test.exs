@@ -10,6 +10,9 @@ config :actuator, Actuator.Repo,
   pool: Ecto.Adapters.SQL.Sandbox,
   pool_size: 5
 
+config :actuator, Actuator.Authoring,
+  catalog_path: Path.expand("../test/support/fixtures/catalog", __DIR__)
+
 # Outbound API calls are stubbed with Req.Test.
 config :actuator, req_options: [plug: {Req.Test, Actuator.Transducers.Action}]
 

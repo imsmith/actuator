@@ -1,0 +1,106 @@
+defmodule Actuator.Authoring.Catalog do
+  @moduledoc """
+  The catalog directory the author composes from (PRD PR-16, D10): one
+  repository, one directory per kind.
+
+      specs/      OpenAPI 3 documents, JSON or YAML, named by file stem
+      terms/      YANG modules whose typedefs are the vocabulary
+      actions/    reusable action blocks, `.action` files
+      scenarios/  Gherkin features (not read in S1)
+      drawings/   drawing elements (not read in S1)
+
+  Loading never raises. A file that does not parse goes in `skipped` with
+  its reason and the rest still load.
+  """
+
+  alias Actuator.ApiSpecs.ApiSpec
+
+  defstruct path: nil, specs: %{}, terms: %{}, actions: %{}, skipped: []
+
+  @type t :: %__MODULE__{
+          path: Path.t() | nil,
+          specs: %{String.t() => map()},
+          terms: %{String.t() => ExYang.Model.Typedef.t()},
+          actions: %{String.t() => String.t()},
+          skipped: [{Path.t(), String.t()}]
+        }
+
+  @doc "The configured catalog path."
+  @spec default_path() :: Path.t()
+  def default_path do
+    Application.fetch_env!(:actuator, Actuator.Authoring) |> Keyword.fetch!(:catalog_path)
+  end
+
+  @doc "Loads a catalog directory. An absent directory loads as empty."
+  @spec load(Path.t()) :: t
+  def load(path) do
+    {specs, s1} = load_kind(path, "specs", ~w(.json .yaml .yml), &load_spec/1)
+    {terms, s2} = load_kind(path, "terms", ~w(.yang), &load_terms/1)
+    {actions, s3} = load_kind(path, "actions", ~w(.action), &load_action/1)
+
+    %__MODULE__{
+      path: path,
+      specs: Map.new(specs),
+      terms: terms |> Enum.flat_map(fn {_, typedefs} -> typedefs end) |> Map.new(),
+      actions: Map.new(actions),
+      skipped: s1 ++ s2 ++ s3
+    }
+  end
+
+  @doc "Pulls the catalog repository. Fails when `path` is not a git repository."
+  @spec update(Path.t()) :: :ok | {:error, String.t()}
+  def update(path) do
+    case System.cmd("git", ["-C", path, "pull", "--ff-only"], stderr_to_stdout: true) do
+      {_, 0} -> :ok
+      {out, _} -> {:error, String.trim(out)}
+    end
+  end
+
+  @doc "The catalog name of a file: its stem."
+  @spec spec_name(Path.t()) :: String.t()
+  def spec_name(path), do: Path.basename(path, Path.extname(path))
+
+  defp load_kind(path, dir, exts, loader) do
+    Path.join(path, dir)
+    |> File.ls()
+    |> case do
+      {:ok, files} -> files
+      {:error, _} -> []
+    end
+    |> Enum.sort()
+    |> Enum.filter(&(Path.extname(&1) in exts))
+    |> Enum.map(&Path.join([path, dir, &1]))
+    |> Enum.reduce({[], []}, fn file, {ok, skipped} ->
+      case File.read(file) do
+        {:ok, text} ->
+          case loader.(text) do
+            {:ok, value} -> {[{spec_name(file), value} | ok], skipped}
+            {:error, reason} -> {ok, [{file, reason} | skipped]}
+          end
+
+        {:error, reason} ->
+          {ok, [{file, inspect(reason)} | skipped]}
+      end
+    end)
+    |> then(fn {ok, skipped} -> {Enum.reverse(ok), Enum.reverse(skipped)} end)
+  end
+
+  defp load_spec(text) do
+    with {:ok, doc} <- ApiSpec.decode(text),
+         [_ | _] <- ApiSpec.operations(doc) do
+      {:ok, doc}
+    else
+      [] -> {:error, "no operations"}
+      {:error, reason} -> {:error, reason}
+    end
+  end
+
+  defp load_terms(text) do
+    case ExYang.parse(text) do
+      {:ok, %ExYang.Model.Module{typedefs: typedefs}} -> {:ok, Map.new(typedefs, &{&1.name, &1})}
+      {:error, reason} -> {:error, inspect(reason)}
+    end
+  end
+
+  defp load_action(text), do: {:ok, text}
+end

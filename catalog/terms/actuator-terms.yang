@@ -1,0 +1,20 @@
+module actuator-terms {
+  namespace "urn:actuator:terms";
+  prefix at;
+  import ietf-inet-types { prefix inet; }
+
+  typedef device-id {
+    type string;
+    description "An identifier the enforcement point assigned.";
+  }
+  typedef address {
+    type inet:ip-prefix;
+    description "An address always carries its netmask.";
+  }
+  typedef hostname {
+    type inet:domain-name;
+  }
+  typedef lamp-state {
+    type enumeration { enum on; enum off; }
+  }
+}

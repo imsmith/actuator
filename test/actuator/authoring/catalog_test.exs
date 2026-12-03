@@ -1,0 +1,27 @@
+defmodule Actuator.Authoring.CatalogTest do
+  use ExUnit.Case, async: true
+  alias Actuator.Authoring.Catalog
+  @fixtures Path.expand("../../support/fixtures/catalog", __DIR__)
+
+  test "loads specs, terms and actions by name" do
+    c = Catalog.load(@fixtures)
+    assert %{"paths" => _} = c.specs["lamp"]
+    assert Map.keys(c.terms) |> Enum.sort() == ["address", "device-id", "hostname", "lamp-state"]
+    assert c.actions["lamp-set-state"] =~ "fire lamp setState"
+  end
+
+  test "a spec without paths is skipped by name and the rest load" do
+    c = Catalog.load(@fixtures)
+    assert Enum.any?(c.skipped, fn {p, _} -> String.ends_with?(p, "specs/broken.json") end)
+    assert Map.has_key?(c.specs, "lamp")
+  end
+
+  test "an absent directory loads as empty" do
+    c = Catalog.load("/nonexistent/catalog")
+    assert c.specs == %{} and c.terms == %{} and c.actions == %{}
+  end
+
+  test "update on a non-repository returns an error" do
+    assert {:error, _} = Catalog.update(@fixtures)
+  end
+end

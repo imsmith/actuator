@@ -15,6 +15,8 @@ config :actuator,
 
 # Configure the endpoint
 # No `url:` or `http:` here: host, interface, and port are set once, in config/runtime.exs.
+config :actuator, Actuator.Authoring, catalog_path: Path.expand("../catalog", __DIR__)
+
 config :actuator, ActuatorWeb.Endpoint,
   adapter: Bandit.PhoenixAdapter,
   render_errors: [

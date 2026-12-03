@@ -1,0 +1,13 @@
+{"openapi": "3.0.3",
+ "info": {"title": "Demo lamp", "version": "1"},
+ "servers": [{"url": "http://localhost:4100"}],
+ "paths": {
+   "/devices": {"get": {"operationId": "listDevices", "summary": "List lamps"}},
+   "/devices/{id}": {"get": {"operationId": "getDevice", "summary": "One lamp",
+     "parameters": [{"name": "id", "in": "path", "required": true, "schema": {"type": "string"}}]}},
+   "/devices/{id}/state": {"put": {"operationId": "setState", "summary": "Set a lamp on or off",
+     "parameters": [{"name": "id", "in": "path", "required": true, "schema": {"type": "string"}}],
+     "requestBody": {"required": true, "content": {"application/json": {"schema":
+       {"type": "object", "required": ["state"],
+        "properties": {"state": {"type": "string", "enum": ["on", "off"]}}}}}}}}
+ }}

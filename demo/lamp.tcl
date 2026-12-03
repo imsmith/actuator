@@ -31,8 +31,13 @@ proc openapi {} {
  "servers": [{"url": "http://localhost:PORT"}],
  "paths": {
    "/devices": {"get": {"operationId": "listDevices", "summary": "List lamps"}},
-   "/devices/{id}": {"get": {"operationId": "getDevice", "summary": "One lamp"}},
-   "/devices/{id}/state": {"put": {"operationId": "setState", "summary": "Set a lamp on or off"}}
+   "/devices/{id}": {"get": {"operationId": "getDevice", "summary": "One lamp",
+     "parameters": [{"name": "id", "in": "path", "required": true, "schema": {"type": "string"}}]}},
+   "/devices/{id}/state": {"put": {"operationId": "setState", "summary": "Set a lamp on or off",
+     "parameters": [{"name": "id", "in": "path", "required": true, "schema": {"type": "string"}}],
+     "requestBody": {"required": true, "content": {"application/json": {"schema":
+       {"type": "object", "required": ["state"],
+        "properties": {"state": {"type": "string", "enum": ["on", "off"]}}}}}}}}
  }}
 }]
 }
