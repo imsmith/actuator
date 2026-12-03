@@ -24,7 +24,7 @@ defmodule Actuator.JournalTest do
     c = Journal.record!(%{topic: "test.three"})
     assert b.prev == a.address and c.prev == b.address
     assert Journal.head() == c.address
-    assert :ok = Journal.verify_all()
+    assert {:ok, %{gaps: 0}} = Journal.verify_all()
 
     assert Enum.map(Journal.for_job(j.id), & &1.topic) -- ["run.accepted", "run.token"] == [
              "test.one",
@@ -83,6 +83,6 @@ defmodule Actuator.JournalTest do
     assert length(entries) >= 20
     prevs = Enum.map(entries, & &1.prev)
     assert length(Enum.uniq(prevs)) == length(prevs)
-    assert :ok = Journal.verify_all()
+    assert {:ok, %{gaps: 0}} = Journal.verify_all()
   end
 end

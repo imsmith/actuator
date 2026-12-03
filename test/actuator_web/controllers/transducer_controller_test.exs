@@ -40,7 +40,7 @@ defmodule ActuatorWeb.TransducerControllerTest do
     assert ["application/cloudevents-batch+json" <> _] = get_resp_header(conn, "content-type")
     events = Jason.decode!(conn.resp_body)
     assert Enum.map(events, & &1["type"]) |> List.first() == "org.actuator.run.accepted"
-    assert :ok = Actuator.Journal.Export.verify(events)
+    assert {:ok, %{gaps: 0}} = Actuator.Journal.Export.verify(events)
   end
 
   test "answers 503 and queues nothing when the journal cannot be written", %{
@@ -70,6 +70,15 @@ defmodule ActuatorWeb.TransducerControllerTest do
 
     conn4 = post(build_conn(), ~p"/t/#{t.name}", %{"type" => "confirmation", "job" => 99_999})
     assert json_response(conn4, 404)
+
+    conn6 = post(build_conn(), ~p"/t/#{t.name}", %{"type" => "confirmation"})
+    assert json_response(conn6, 400)["error"] =~ "job"
+
+    conn7 =
+      post(build_conn(), ~p"/t/#{t.name}", %{"type" => "confirmation", "job" => %{"a" => 1}})
+
+    assert json_response(conn7, 400)["error"] =~ "job"
+    assert length(Actuator.Jobs.recent(t)) == 1
 
     conn5 = get(build_conn(), ~p"/t/#{t.name}/mttc")
     assert %{"confirmed" => 1, "mttc_s" => s} = json_response(conn5, 200)

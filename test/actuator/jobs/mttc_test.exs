@@ -63,4 +63,18 @@ defmodule Actuator.Jobs.MttcTest do
     assert {:error, :not_found} = Jobs.confirm(t.name, 99_999)
     assert Enum.count(Journal.for_job(job.id), &(&1.topic == "run.confirmed")) == 1
   end
+
+  test "two concurrent confirmations: one stands, one is refused, one entry" do
+    t = transducer_fixture()
+    job = contained(t, 1, false)
+
+    results =
+      1..2
+      |> Task.async_stream(fn _ -> Jobs.confirm(t.name, job.id) end, timeout: :infinity)
+      |> Enum.map(fn {:ok, r} -> r end)
+
+    assert Enum.count(results, &match?({:ok, _}, &1)) == 1
+    assert Enum.count(results, &(&1 == {:error, :already_confirmed})) == 1
+    assert Enum.count(Journal.for_job(job.id), &(&1.topic == "run.confirmed")) == 1
+  end
 end

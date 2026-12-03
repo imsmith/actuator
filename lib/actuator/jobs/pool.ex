@@ -2,8 +2,8 @@ defmodule Actuator.Jobs.Pool do
   @moduledoc """
   `:workers` (config, default 4) `Actuator.Jobs.Worker` processes. Zero
   workers means jobs are only run by explicit `Actuator.Jobs.work/0` calls,
-  which is how tests run them inside the SQL sandbox. The first worker, on
-  its first pass, puts jobs a dead worker left `running` back on the queue.
+  which is how tests run them inside the SQL sandbox. The first worker, once
+  per node boot, closes the runs a restart left `running` by setting them back.
   """
   use Supervisor
 

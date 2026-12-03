@@ -6,8 +6,11 @@ defmodule Mix.Tasks.Actuator.Verify do
 
       mix actuator.verify run.json
 
-  Prints `intact (N entries)` and exits 0, or `altered at entry I (address)`
-  and exits 1. Needs no database and no running Actuator.
+  Prints `intact (N entries, first prev taken on trust)` and exits 0, or
+  `altered at entry I (address)` and exits 1. A per-job export is a
+  subsequence of one chain; where another run's entries sat between two of
+  this job's, that is reported as a gap. Needs no database and no running
+  Actuator.
   """
   use Mix.Task
 
@@ -29,12 +32,19 @@ defmodule Mix.Tasks.Actuator.Verify do
     with {:ok, text} <- File.read(file),
          {:ok, events} when is_list(events) <- Jason.decode(text) do
       case Export.verify(events) do
-        :ok -> {:ok, "intact (#{length(events)} entries)"}
+        {:ok, %{entries: n, gaps: gaps}} -> {:ok, intact(n, gaps)}
         {:error, {:altered, i, address}} -> {:error, "altered at entry #{i} (#{address})"}
       end
     else
       {:ok, _} -> {:error, "#{file} is not a JSON array"}
+      {:error, %Jason.DecodeError{} = e} -> {:error, "#{file}: #{Exception.message(e)}"}
       {:error, reason} -> {:error, "#{file}: #{inspect(reason)}"}
     end
   end
+
+  defp intact(n, 0), do: "intact (#{n} entries, first prev taken on trust)"
+
+  defp intact(n, gaps),
+    do:
+      "intact (#{n} entries, first prev taken on trust, #{gaps} gap#{if gaps == 1, do: "", else: "s"} where other runs interleave)"
 end

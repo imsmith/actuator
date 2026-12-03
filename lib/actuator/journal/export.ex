@@ -37,23 +37,15 @@ defmodule Actuator.Journal.Export do
 
   @doc """
   Recomputes every address from the batch. The first entry's `prev` is taken
-  as given, so an export that starts mid-chain verifies from its own start.
+  as given, so an export that starts mid-chain verifies from its own start;
+  entries of other runs between two of ours are counted as gaps. See
+  `Actuator.Journal.check_chain/1`.
   """
-  @spec verify([cloudevent]) :: :ok | {:error, {:altered, non_neg_integer, String.t()}}
+  @spec verify([cloudevent]) :: Journal.verification()
   def verify(events) do
     events
-    |> Enum.with_index()
-    |> Enum.reduce_while({:ok, nil}, fn {ce, i}, {:ok, expected_prev} ->
-      prev_ok? = is_nil(expected_prev) or ce["prev"] == expected_prev
-
-      if prev_ok? and Journal.address(ce["prev"], event_map(ce)) == ce["address"],
-        do: {:cont, {:ok, ce["address"]}},
-        else: {:halt, {:error, {:altered, i, ce["address"]}}}
-    end)
-    |> case do
-      {:ok, _} -> :ok
-      error -> error
-    end
+    |> Enum.map(&{&1["prev"], &1["address"], event_map(&1)})
+    |> Journal.check_chain()
   end
 
   # The inverse of to_cloudevents/1 for the chained fields.

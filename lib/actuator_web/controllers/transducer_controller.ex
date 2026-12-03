@@ -17,26 +17,11 @@ defmodule ActuatorWeb.TransducerController do
   `"job": id` is a containment confirmation instead (PRD D5): 200, 404, or
   409 with the job's status.
   """
-  def actuate(conn, %{"name" => name, "type" => "confirmation", "job" => id}) do
-    case Jobs.confirm(name, to_string(id)) do
-      {:ok, job} ->
-        json(conn, %{status: "confirmed", job: job.id, confirmed_at: job.confirmed_at})
-
-      {:error, :not_found} ->
-        conn |> put_status(:not_found) |> json(%{error: "no job #{id} for #{name}"})
-
-      {:error, :already_confirmed} ->
-        conn |> put_status(:conflict) |> json(%{error: "job #{id} is already confirmed"})
-
-      {:error, {:status, status}} ->
-        conn |> put_status(:conflict) |> json(%{error: "job #{id} is #{status}"})
+  def actuate(conn, %{"name" => name, "type" => "confirmation"} = params) do
+    case params["job"] do
+      id when is_integer(id) or is_binary(id) -> confirm(conn, name, to_string(id))
+      _ -> conn |> put_status(:bad_request) |> json(%{error: "a confirmation names its job"})
     end
-  rescue
-    e in Journal.WriteError ->
-      conn
-      |> put_status(:service_unavailable)
-      |> put_resp_header("retry-after", "5")
-      |> json(%{error: "journal unavailable: #{Exception.message(e)}"})
   end
 
   def actuate(conn, %{"name" => name} = params) do
@@ -57,13 +42,35 @@ defmodule ActuatorWeb.TransducerController do
     end
   rescue
     # No run starts unrecorded (PRD PR-09): the caller retries once the journal is back.
-    e in Journal.WriteError ->
+    Journal.WriteError ->
       Telemetry.listener(:rejected, %{transducer: name, reason: :journal_unavailable})
+      unavailable(conn)
+  end
 
-      conn
-      |> put_status(:service_unavailable)
-      |> put_resp_header("retry-after", "5")
-      |> json(%{error: "journal unavailable: #{Exception.message(e)}"})
+  defp confirm(conn, name, id) do
+    case Jobs.confirm(name, id) do
+      {:ok, job} ->
+        json(conn, %{status: "confirmed", job: job.id, confirmed_at: job.confirmed_at})
+
+      {:error, :not_found} ->
+        conn |> put_status(:not_found) |> json(%{error: "no job #{id} for #{name}"})
+
+      {:error, :already_confirmed} ->
+        conn |> put_status(:conflict) |> json(%{error: "job #{id} is already confirmed"})
+
+      {:error, {:status, status}} ->
+        conn |> put_status(:conflict) |> json(%{error: "job #{id} is #{status}"})
+    end
+  rescue
+    Journal.WriteError -> unavailable(conn)
+  end
+
+  # The message would carry the driver's error, SQL included; the caller needs only the fact.
+  defp unavailable(conn) do
+    conn
+    |> put_status(:service_unavailable)
+    |> put_resp_header("retry-after", "5")
+    |> json(%{error: "journal unavailable"})
   end
 
   @doc "GET /t/:name/mttc — mean time to containment and run counts, from the journal."

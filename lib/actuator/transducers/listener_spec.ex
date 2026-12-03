@@ -17,8 +17,9 @@ defmodule Actuator.Transducers.ListenerSpec do
       iex> source = "cpn-spec 1.0\\nplace inbox -type home:request\\n"
       iex> doc = ListenerSpec.document([%Transducer{name: "lights", source: source, entry_place: "inbox"}], "https://a.example")
       iex> Map.keys(doc["paths"])
-      ["/t/lights", "/t/lights/jobs/{id}", "/t/lights/jobs/{id}/journal"]
-      iex> get_in(doc, ["paths", "/t/lights", "post", "requestBody", "content", "application/json", "schema", "title"])
+      ["/t/lights", "/t/lights/jobs/{id}", "/t/lights/jobs/{id}/journal", "/t/lights/mttc"]
+      iex> [token | _] = get_in(doc, ["paths", "/t/lights", "post", "requestBody", "content", "application/json", "schema", "oneOf"])
+      iex> token["title"]
       "home:request"
   """
   @spec document([Transducer.t()], String.t()) :: map
@@ -51,7 +52,7 @@ defmodule Actuator.Transducers.ListenerSpec do
         Map.new(
           Enum.flat_map(
             transducers,
-            &[{"/t/#{&1.name}", path_item(&1)}, job_path(&1), journal_path(&1)]
+            &[{"/t/#{&1.name}", path_item(&1)}, job_path(&1), journal_path(&1), mttc_path(&1)]
           )
         )
     }
@@ -77,23 +78,45 @@ defmodule Actuator.Transducers.ListenerSpec do
         "operationId" => "actuate-#{t.name}",
         "summary" => "Queue a job with the body as the token on #{t.entry_place}",
         "description" =>
-          "Body becomes one job; when it runs, the body is the token on `#{t.entry_place}` (type `#{place.type}`).",
+          "Body becomes one job; when it runs, the body is the token on `#{t.entry_place}` (type `#{place.type}`). " <>
+            "A body of `{\"type\": \"confirmation\", \"job\": id}` is instead the caller confirming that job's run contained the threat; it ends the MTTC clock.",
         "requestBody" => %{
           "required" => true,
           "content" => %{
             "application/json" => %{
               "schema" => %{
-                "type" => "object",
-                "title" => place.type,
-                "description" =>
-                  "Token for place #{t.entry_place}. Keys are read by `local` guards and bound actions.",
-                "additionalProperties" => true
+                "oneOf" => [
+                  %{
+                    "type" => "object",
+                    "title" => place.type,
+                    "description" =>
+                      "Token for place #{t.entry_place}. Keys are read by `local` guards and bound actions.",
+                    "additionalProperties" => true
+                  },
+                  %{
+                    "type" => "object",
+                    "title" => "confirmation",
+                    "description" => "Containment confirmation for a succeeded job",
+                    "required" => ["type", "job"],
+                    "properties" => %{
+                      "type" => %{"type" => "string", "enum" => ["confirmation"]},
+                      "job" => %{"type" => "integer"}
+                    }
+                  }
+                ]
               }
             }
           }
         },
         "responses" => %{
+          "200" => %{"description" => "Confirmation recorded: `status`, `job`, `confirmed_at`"},
           "202" => %{"$ref" => "#/components/responses/Accepted"},
+          "400" => %{"description" => "A confirmation without a job id"},
+          "409" => %{
+            "description" =>
+              "The job is not succeeded, or is already confirmed; `error` names its status"
+          },
+          "503" => %{"description" => "The journal cannot be written; retry after `retry-after`"},
           "404" => %{"$ref" => "#/components/responses/NotFound"}
         }
       }
@@ -121,6 +144,24 @@ defmodule Actuator.Transducers.ListenerSpec do
              "content" => %{
                "application/cloudevents-batch+json" => %{"schema" => %{"type" => "array"}}
              }
+           },
+           "404" => %{"$ref" => "#/components/responses/NotFound"}
+         }
+       }
+     }}
+  end
+
+  defp mttc_path(%Transducer{name: name}) do
+    {"/t/#{name}/mttc",
+     %{
+       "get" => %{
+         "operationId" => "mttc-#{name}",
+         "summary" => "Mean time to containment from the journal: accepted to confirmed",
+         "responses" => %{
+           "200" => %{
+             "description" =>
+               "`mttc_s`, `p50_s`, `p95_s` in seconds over confirmed runs; `confirmed`, `unconfirmed_succeeded`, `counts` by status; `reason` when there is nothing to average",
+             "content" => %{"application/json" => %{"schema" => %{"type" => "object"}}}
            },
            "404" => %{"$ref" => "#/components/responses/NotFound"}
          }

@@ -15,9 +15,13 @@ defmodule ActuatorWeb.ListenerSpecControllerTest do
     assert doc["openapi"] == "3.0.3"
     assert %{"post" => %{"operationId" => "actuate-lights"} = op} = doc["paths"]["/t/lights"]
     refute Map.has_key?(doc["paths"], "/t/dark")
-    assert op["requestBody"]["content"]["application/json"]["schema"]["title"] == "m:request"
     assert op["responses"]["202"]["$ref"] == "#/components/responses/Accepted"
     assert %{"get" => %{"operationId" => "job-lights"}} = doc["paths"]["/t/lights/jobs/{id}"]
+    assert %{"get" => %{"operationId" => "mttc-lights"}} = doc["paths"]["/t/lights/mttc"]
+
+    assert [%{"title" => "m:request"}, %{"title" => "confirmation"}] =
+             get_in(op, ["requestBody", "content", "application/json", "schema", "oneOf"])
+
     refute Map.has_key?(doc, "security")
     assert [%{"url" => "http://" <> _}] = doc["servers"]
   end

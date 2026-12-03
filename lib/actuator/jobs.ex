@@ -42,31 +42,35 @@ defmodule Actuator.Jobs do
   @doc "Queues one token for a transducer and wakes the workers."
   @spec enqueue(Transducer.t(), map) :: Job.t()
   def enqueue(%Transducer{} = t, token) when is_map(token) do
+    # The chain lock is taken before the database transaction and held across
+    # it, so no worker can wait on our write lock while we wait on its chain lock.
     job =
-      Repo.transaction(fn ->
-        job =
-          Repo.insert!(%Job{
-            transducer_id: t.id,
+      Journal.serialized(fn ->
+        Repo.transaction(fn ->
+          job =
+            Repo.insert!(%Job{
+              transducer_id: t.id,
+              transducer: t.name,
+              token: token,
+              status: "queued"
+            })
+
+          Journal.record!(%{
+            topic: "run.accepted",
+            job_id: job.id,
             transducer: t.name,
-            token: token,
-            status: "queued"
+            data: %{"token" => token}
           })
 
-        Journal.record!(%{
-          topic: "run.accepted",
-          job_id: job.id,
-          transducer: t.name,
-          data: %{"token" => token}
-        })
+          Journal.record!(%{
+            topic: "run.token",
+            job_id: job.id,
+            transducer: t.name,
+            data: %{"place" => t.entry_place}
+          })
 
-        Journal.record!(%{
-          topic: "run.token",
-          job_id: job.id,
-          transducer: t.name,
-          data: %{"place" => t.entry_place}
-        })
-
-        job
+          job
+        end)
       end)
       |> case do
         {:ok, job} ->
@@ -101,23 +105,27 @@ defmodule Actuator.Jobs do
   def confirm(name, id, opts \\ []) do
     at = Keyword.get(opts, :at) || DateTime.utc_now()
 
-    case get(name, id) do
-      nil ->
-        {:error, :not_found}
+    # Read, journal and update under the chain lock: two confirmations at once
+    # cannot both see `confirmed_at` empty.
+    Journal.serialized(fn ->
+      case get(name, id) do
+        nil ->
+          {:error, :not_found}
 
-      %Job{confirmed_at: %DateTime{}} ->
-        {:error, :already_confirmed}
+        %Job{confirmed_at: %DateTime{}} ->
+          {:error, :already_confirmed}
 
-      %Job{status: "succeeded"} = job ->
-        Journal.record!(%{topic: "run.confirmed", job_id: job.id, transducer: name, at: at})
-        job = job |> Ecto.Changeset.change(confirmed_at: at) |> Repo.update!()
-        Telemetry.confirmed(%{transducer: name})
-        broadcast(job)
-        {:ok, job}
+        %Job{status: "succeeded"} = job ->
+          Journal.record!(%{topic: "run.confirmed", job_id: job.id, transducer: name, at: at})
+          job = job |> Ecto.Changeset.change(confirmed_at: at) |> Repo.update!()
+          Telemetry.confirmed(%{transducer: name})
+          broadcast(job)
+          {:ok, job}
 
-      %Job{status: status} ->
-        {:error, {:status, status}}
-    end
+        %Job{status: status} ->
+          {:error, {:status, status}}
+      end
+    end)
   end
 
   @doc "Most recent jobs for a transducer, newest first."
@@ -173,7 +181,13 @@ defmodule Actuator.Jobs do
     jobs = Repo.all(from j in Job, where: j.status == "running", order_by: j.id)
 
     for job <- jobs do
-      Journal.record!(%{topic: "run.recovered", job_id: job.id, transducer: job.transducer})
+      # If the journal is down the job still closes; finish/4 records why.
+      try do
+        Journal.record!(%{topic: "run.recovered", job_id: job.id, transducer: job.transducer})
+      rescue
+        Journal.WriteError -> :ok
+      end
+
       result = %{"error" => "interrupted by restart"}
       {status, result} = settle(job, 500, result)
       finish(job, status, 500, result)
@@ -194,7 +208,7 @@ defmodule Actuator.Jobs do
       send(me, {:journal, job.id, event})
     end
 
-    actions = Transducers.actions(t, net, %{job_id: job.id})
+    actions = Transducers.actions(t, net, %{job_id: job.id, transducer: t.name})
     {code, result} = execute(net, actions, t.entry_place, t.time_budget_ms, job, journal)
     flush(job.id)
     {status, result} = settle(job, code, result)
@@ -232,20 +246,28 @@ defmodule Actuator.Jobs do
 
       _ ->
         outcome = Reversal.reverse(job)
+        result = Map.put(result, "reversed", outcome.reversed)
 
-        Journal.record!(%{
-          topic: "run.reversal",
-          job_id: job.id,
-          transducer: job.transducer,
-          data: %{"reversed" => outcome.reversed, "left_in_effect" => outcome.left_in_effect}
-        })
+        result =
+          case outcome.left_in_effect do
+            [] -> result
+            left -> Map.put(result, "left_in_effect", left)
+          end
 
-        case outcome do
-          %{reversed: reversed, left_in_effect: []} ->
-            {"reversed", Map.put(result, "reversed", reversed)}
+        # The set-backs were sent whether or not they can be journaled; a
+        # journal failure here makes the run failed, never silent.
+        try do
+          Journal.record!(%{
+            topic: "run.reversal",
+            job_id: job.id,
+            transducer: job.transducer,
+            data: %{"reversed" => outcome.reversed, "left_in_effect" => outcome.left_in_effect}
+          })
 
-          %{reversed: reversed, left_in_effect: left} ->
-            {"failed", result |> Map.put("reversed", reversed) |> Map.put("left_in_effect", left)}
+          if outcome.left_in_effect == [], do: {"reversed", result}, else: {"failed", result}
+        rescue
+          e in Journal.WriteError ->
+            {"failed", Map.put(result, "journal_error", Exception.message(e))}
         end
     end
   end
@@ -274,7 +296,7 @@ defmodule Actuator.Jobs do
     do: {500, %{"transition" => t, "error" => "secret #{name} cannot be resolved"}}
 
   defp outcome({:journal, message}, t),
-    do: {500, %{"transition" => t, "error" => "journal unavailable: #{message}"}}
+    do: {500, %{"transition" => t, "error" => message}}
 
   defp outcome({:snapshot, inner}, t), do: outcome(inner, t)
 
@@ -307,8 +329,7 @@ defmodule Actuator.Jobs do
         {status, code, result}
       rescue
         e in Journal.WriteError ->
-          {"failed", 500,
-           Map.put(result, "error", "journal unavailable: #{Exception.message(e)}")}
+          {"failed", 500, Map.put(result, "journal_error", Exception.message(e))}
       end
 
     job =

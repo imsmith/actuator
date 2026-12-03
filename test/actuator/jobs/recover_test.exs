@@ -97,4 +97,48 @@ defmodule Actuator.Jobs.RecoverTest do
     assert Jobs.recover() == 0
     assert %Job{status: "queued"} = Jobs.get(t.name, job.id)
   end
+
+  test "recovery with the journal down still closes the job", %{t: t, spec: spec} do
+    Req.Test.stub(Action, fn conn -> Req.Test.json(conn, %{}) end)
+    job = interrupted(t, spec, true)
+    Repo.query!("DROP TABLE journal")
+    assert Jobs.recover() == 1
+    assert %Job{status: "failed", code: 500, result: result} = Jobs.get(t.name, job.id)
+    assert result["error"] =~ "interrupted by restart"
+    # The set-back itself is refused unjournaled; the operator sees what stands.
+    assert result["reversed"] == []
+    assert [%{"transition" => "handle", "error" => why}] = result["left_in_effect"]
+    assert why =~ "journal unavailable"
+    assert result["journal_error"] =~ "journal"
+  end
+
+  test "a journal failure after a snapshot closes the job and names what is left in effect", %{
+    t: t
+  } do
+    test = self()
+
+    Req.Test.stub(Action, fn conn ->
+      case {conn.method, conn.request_path} do
+        {"GET", _} ->
+          Req.Test.json(conn, %{"id" => "lamp-2", "state" => "off"})
+
+        {"PUT", _} ->
+          send(test, {:put, conn.body_params})
+          Repo.query!("DROP TABLE journal")
+          Plug.Conn.send_resp(conn, 500, "boom")
+      end
+    end)
+
+    job = Jobs.enqueue(t, %{"device" => "lamp-2", "state" => "on"})
+    :ok = Jobs.work()
+    assert_received {:put, %{"state" => "on"}}
+    # No action goes out unjournaled, the set-back included (PRD PR-09); the
+    # operator is told what is still in effect and why.
+    refute_received {:put, %{"state" => "off"}}
+    assert %Job{status: "failed", result: result} = Jobs.get(t.name, job.id)
+    assert result["reversed"] == []
+    assert [%{"transition" => "handle", "error" => why}] = result["left_in_effect"]
+    assert why =~ "journal unavailable"
+    assert result["journal_error"] =~ "journal"
+  end
 end

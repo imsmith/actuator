@@ -225,12 +225,14 @@ curl http://localhost:$PORT/t/two-lamps/mttc
 ```
 
 Export the run as a CloudEvents 1.0 batch and verify it with nothing but
-the file:
+the file. The chain is one chain for every run, so a per-job export is a
+subsequence of it: where another run's entries sat between two of this
+job's, the verifier counts a gap and says so.
 
 ```sh
 curl http://localhost:$PORT/t/two-lamps/jobs/6/journal > run.json
 mix actuator.verify run.json
-# intact (14 entries)
+# intact (14 entries, first prev taken on trust)
 
 sed 's/lamp-2/lamp-9/' run.json > tampered.json
 mix actuator.verify tampered.json

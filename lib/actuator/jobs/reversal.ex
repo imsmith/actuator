@@ -21,7 +21,7 @@ defmodule Actuator.Jobs.Reversal do
       job_id
       |> Snapshot.for_job()
       |> Enum.reduce(%{reversed: [], left_in_effect: []}, fn snapshot, acc ->
-        case set_back(snapshot) do
+        case set_back(snapshot, name) do
           :ok ->
             Snapshot.mark(snapshot, :restored)
             %{acc | reversed: acc.reversed ++ [snapshot.transition]}
@@ -54,9 +54,9 @@ defmodule Actuator.Jobs.Reversal do
   end
 
   # ponytail: body slots are filled from the before-state by slot name; a declared mapping when a response does not mirror the request
-  defp set_back(%Snapshot{api_spec: nil}), do: {:error, "the API spec no longer exists"}
+  defp set_back(%Snapshot{api_spec: nil}, _name), do: {:error, "the API spec no longer exists"}
 
-  defp set_back(%Snapshot{api_spec: %ApiSpec{} = spec} = s) do
+  defp set_back(%Snapshot{api_spec: %ApiSpec{} = spec} = s, name) do
     with %{} = op <-
            ApiSpec.operation(spec, s.operation_id) ||
              {:error, "operation #{s.operation_id} is no longer in the spec"},
@@ -66,7 +66,12 @@ defmodule Actuator.Jobs.Reversal do
          {:ok, status, body} <-
            Action.request(spec, op.method, request,
              timeout_ms: s.timeout_ms,
-             journal: %{job_id: s.job_id, transition: s.transition, reversal: true}
+             journal: %{
+               job_id: s.job_id,
+               transducer: name,
+               transition: s.transition,
+               reversal: true
+             }
            ) do
       if status in 200..299,
         do: :ok,
@@ -74,7 +79,7 @@ defmodule Actuator.Jobs.Reversal do
     else
       {:error, {:transport, why}} -> {:error, "set back failed: #{inspect(why)}"}
       {:error, {:secret, name, _}} -> {:error, "secret #{name} cannot be resolved"}
-      {:error, {:journal, why}} -> {:error, "journal unavailable: #{why}"}
+      {:error, {:journal, why}} -> {:error, why}
       {:error, why} when is_binary(why) -> {:error, why}
       {:error, why} -> {:error, inspect(why)}
     end

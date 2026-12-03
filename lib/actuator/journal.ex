@@ -26,6 +26,7 @@ defmodule Actuator.Journal do
   end
 
   @event_keys ~w(id timestamp type topic source data correlation_id schema version)
+  @lock_key {__MODULE__, :locked}
 
   @doc """
   Appends one event. `attrs`: `:topic` (required), `:data` (map), `:job_id`,
@@ -44,20 +45,40 @@ defmodule Actuator.Journal do
       |> Map.put(:correlation_id, job_id && to_string(job_id))
       |> event_map()
 
-    # Single node (NFR-04): appends are serialized in the caller under one
-    # node-local lock, so `prev` is always the head at insert time. The
-    # unique index on `prev` stays as the guard against anything that slips by.
-    :global.trans(
-      {__MODULE__, self()},
-      fn ->
-        append(event, topic, job_id, Map.get(attrs, :transducer), at, 5)
-      end,
-      [node()],
-      :infinity
-    )
-    |> case do
-      :aborted -> raise WriteError, message: "journal lock unavailable"
-      entry -> entry
+    serialized(fn -> append(event, topic, job_id, Map.get(attrs, :transducer), at, 5) end)
+  end
+
+  @doc """
+  Runs `fun` holding the journal's append lock. `record!/1` inside `fun`
+  appends without taking it again, so a caller can keep a database
+  transaction and the chain lock in the same order throughout.
+  """
+  @spec serialized((-> result)) :: result when result: term
+  def serialized(fun) when is_function(fun, 0) do
+    if Process.get(@lock_key) do
+      fun.()
+    else
+      # Single node (NFR-04): appends are serialized under one node-local lock,
+      # so `prev` is always the head at insert time. The unique index on `prev`
+      # stays as the guard against anything that slips by.
+      :global.trans(
+        {__MODULE__, self()},
+        fn ->
+          Process.put(@lock_key, true)
+
+          try do
+            {:done, fun.()}
+          after
+            Process.delete(@lock_key)
+          end
+        end,
+        [node()],
+        :infinity
+      )
+      |> case do
+        :aborted -> raise WriteError, message: "journal lock unavailable"
+        {:done, result} -> result
+      end
     end
   end
 
@@ -123,26 +144,46 @@ defmodule Actuator.Journal do
     )
   end
 
-  @doc "Recomputes every address in the list; the first entry's `prev` is taken as given."
-  @spec verify([Entry.t()]) :: :ok | {:error, {:altered, non_neg_integer, String.t()}}
+  @doc """
+  Recomputes every address in the list. The first entry's `prev` is taken as
+  given. A later entry whose `prev` is not the address before it is a gap
+  (entries of other runs sit between them in the chain) unless that `prev`
+  names an entry elsewhere in the list, which is a reorder or a duplicate.
+  """
+  @spec verify([Entry.t()]) :: verification
   def verify(entries) do
     entries
-    |> Enum.with_index()
-    |> Enum.reduce_while({:ok, nil}, fn {e, i}, {:ok, expected_prev} ->
-      prev_ok? = is_nil(expected_prev) or e.prev == expected_prev
+    |> Enum.map(&{&1.prev, &1.address, &1.event})
+    |> check_chain()
+  end
 
-      if prev_ok? and address(e.prev, e.event) == e.address,
-        do: {:cont, {:ok, e.address}},
-        else: {:halt, {:error, {:altered, i, e.address}}}
+  @type verification ::
+          {:ok, %{entries: non_neg_integer, gaps: non_neg_integer}}
+          | {:error, {:altered, non_neg_integer, String.t()}}
+
+  @doc "The chain check over `{prev, address, event}` triples, oldest first."
+  @spec check_chain([{String.t() | nil, String.t(), map}]) :: verification
+  def check_chain(triples) do
+    known = MapSet.new(triples, fn {_, address, _} -> address end)
+
+    triples
+    |> Enum.with_index()
+    |> Enum.reduce_while({nil, 0}, fn {{prev, address, event}, i}, {last, gaps} ->
+      cond do
+        address(prev, event) != address -> {:halt, {:error, {:altered, i, address}}}
+        is_nil(last) or prev == last -> {:cont, {address, gaps}}
+        MapSet.member?(known, prev) -> {:halt, {:error, {:altered, i, address}}}
+        true -> {:cont, {address, gaps + 1}}
+      end
     end)
     |> case do
-      {:ok, _} -> :ok
-      error -> error
+      {:error, _} = error -> error
+      {_, gaps} -> {:ok, %{entries: length(triples), gaps: gaps}}
     end
   end
 
   @doc "Verifies the whole table in insertion order."
-  @spec verify_all() :: :ok | {:error, term}
+  @spec verify_all() :: verification
   def verify_all, do: Repo.all(from e in Entry, order_by: e.id) |> verify()
 
   @doc "A job's status as of an instant, from its terminal events."

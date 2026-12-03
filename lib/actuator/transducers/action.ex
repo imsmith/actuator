@@ -57,7 +57,11 @@ defmodule Actuator.Transducers.Action do
     opts = [
       timeout_ms: binding.timeout_ms,
       snapshot: snapshot_opts(binding, spec, context),
-      journal: %{job_id: context[:job_id], transition: binding.transition}
+      journal: %{
+        job_id: context[:job_id],
+        transducer: context[:transducer],
+        transition: binding.transition
+      }
     ]
 
     fn _name, bound ->
