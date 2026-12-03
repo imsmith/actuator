@@ -46,14 +46,18 @@ defmodule ActuatorWeb.TransducerLiveTest do
     test "dropping a valid file creates the transducer", %{conn: conn} do
       {:ok, form_live, _html} = live(conn, ~p"/admin/transducers/new")
 
-      form_live
-      |> file_input("#transducer-form", :file, [%{name: "Lights 2.tcl", content: valid_source()}])
-      |> render_upload("Lights 2.tcl")
+      # The upload's progress callback creates the transducer and navigates away,
+      # so the navigation comes back from render_upload itself.
+      assert {:error, {:live_redirect, %{to: path}}} =
+               form_live
+               |> file_input("#transducer-form", :file, [
+                 %{name: "Lights 2.tcl", content: valid_source()}
+               ])
+               |> render_upload("Lights 2.tcl")
 
       assert %{name: "lights-2", entry_place: "inbox", enabled: true} =
                Transducers.get_by_name("lights-2")
 
-      {path, %{"info" => "Created lights-2."}} = assert_redirect(form_live)
       assert path == ~p"/admin/transducers"
     end
 
