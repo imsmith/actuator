@@ -1,0 +1,120 @@
+defmodule Actuator.Authoring.Template do
+  @moduledoc """
+  A request template derived from one OpenAPI operation (PRD PR-03, D3).
+
+  Importing a spec yields one template per operation. Its slots are the
+  inputs the operation requires: path parameters, required query
+  parameters, and the request body's required properties, in that order.
+  The author binds slots to trigger fields; `fill/3` renders the request.
+  Nothing here sends anything.
+  """
+
+  alias __MODULE__.Slot
+
+  defstruct spec: nil, operation: nil, method: nil, path: nil, slots: []
+
+  @type t :: %__MODULE__{
+          spec: String.t(),
+          operation: String.t(),
+          method: String.t(),
+          path: String.t(),
+          slots: [Slot.t()]
+        }
+
+  @type request :: %{method: String.t(), path: String.t(), query: map(), body: map() | nil}
+
+  defmodule Slot do
+    @moduledoc "One required input of an operation."
+    defstruct name: nil, in: :body, required: true, schema: %{}
+
+    @type t :: %__MODULE__{
+            name: String.t(),
+            in: :path | :query | :body,
+            required: boolean,
+            schema: map()
+          }
+  end
+
+  @doc "Derives the template for `operation` (an `ApiSpec.operation()`) from the decoded document."
+  @spec from_operation(String.t(), map(), Actuator.ApiSpecs.ApiSpec.operation()) :: t
+  def from_operation(spec_name, document, %{id: id, method: method, path: path}) do
+    item = get_in(document, ["paths", path]) || %{}
+    op = Map.get(item, method, %{})
+    params = (Map.get(item, "parameters") || []) ++ (Map.get(op, "parameters") || [])
+
+    path_slots =
+      for %{"name" => n, "in" => "path"} = p <- params,
+          do: %Slot{name: n, in: :path, required: true, schema: p["schema"] || %{}}
+
+    query_slots =
+      for %{"name" => n, "in" => "query", "required" => true} = p <- params,
+          do: %Slot{name: n, in: :query, required: true, schema: p["schema"] || %{}}
+
+    body_schema =
+      get_in(op, ["requestBody", "content", "application/json", "schema"]) || %{}
+
+    body_slots =
+      for n <- Map.get(body_schema, "required") || [],
+          do: %Slot{
+            name: n,
+            in: :body,
+            required: true,
+            schema: get_in(body_schema, ["properties", n]) || %{}
+          }
+
+    %__MODULE__{
+      spec: spec_name,
+      operation: id,
+      method: method,
+      path: path,
+      slots: path_slots ++ query_slots ++ body_slots
+    }
+  end
+
+  @doc """
+  Renders the request. `bindings` maps slot name to trigger field; `token`
+  holds the field values. Unfilled slots are returned by name.
+  """
+  @spec fill(t, %{String.t() => String.t()}, map()) :: {:ok, request} | {:error, [String.t()]}
+  def fill(%__MODULE__{} = t, bindings, token) do
+    {filled, unfilled} =
+      Enum.reduce(t.slots, {[], []}, fn slot, {ok, missing} ->
+        field = Map.get(bindings, slot.name, slot.name)
+
+        case Map.fetch(token, field) do
+          {:ok, v} -> {[{slot, narrow(to_string(v), slot.schema)} | ok], missing}
+          :error -> {ok, [slot.name | missing]}
+        end
+      end)
+
+    case Enum.reverse(unfilled) do
+      [] -> {:ok, render(t, Enum.reverse(filled))}
+      names -> {:error, names}
+    end
+  end
+
+  @doc """
+  Narrows a canonical value to what the slot accepts. The one rule:
+  an address with a netmask loses it for an `ipv4` or `ipv6` slot.
+  """
+  @spec narrow(String.t(), map()) :: String.t()
+  # ponytail: one narrowing rule; a table keyed by (term base type, slot format) when a second API needs one
+  def narrow(value, %{"format" => fmt}) when fmt in ["ipv4", "ipv6"] do
+    value |> String.split("/", parts: 2) |> hd()
+  end
+
+  def narrow(value, _schema), do: value
+
+  defp render(t, filled) do
+    path =
+      Enum.reduce(filled, t.path, fn
+        {%Slot{in: :path, name: n}, v}, p -> String.replace(p, "{#{n}}", v)
+        _, p -> p
+      end)
+
+    query = for {%Slot{in: :query, name: n}, v} <- filled, into: %{}, do: {n, v}
+    body = for {%Slot{in: :body, name: n}, v} <- filled, into: %{}, do: {n, v}
+
+    %{method: t.method, path: path, query: query, body: if(body == %{}, do: nil, else: body)}
+  end
+end
