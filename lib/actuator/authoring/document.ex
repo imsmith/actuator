@@ -107,6 +107,17 @@ defmodule Actuator.Authoring.Document do
     problem(doc, line, "block kind #{kind} is not trigger, term or action")
   end
 
+  @doc """
+  Parses an action body given as text, as a `use` expansion of a catalog
+  action does. Returns the action or the problem message.
+  """
+  @spec action_from_text(String.t(), String.t(), pos_integer) ::
+          {:ok, Action.t(), [problem]} | {:error, String.t()}
+  def action_from_text(name, text, line) do
+    body = text |> String.split("\n") |> Enum.with_index(line)
+    parse_action(name, body, line)
+  end
+
   defp parse_action(name, body, line) do
     body = Enum.reject(body, fn {text, _} -> String.trim(text) == "" end)
 
