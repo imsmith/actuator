@@ -73,3 +73,6 @@ config :swoosh, :api_client, false
 
 # A fixed, non-secret seed for locking stored credentials in development.
 config :actuator, Actuator.Secrets, seed: "ZGV2LXNlZWQtZGV2LXNlZWQtZGV2LXNlZWQtZGV2MTI="
+
+# The channel file a colocated authoring environment reads; plain http is fine in dev.
+config :actuator, Actuator.Channel, file: Path.expand("../tmp/channel", __DIR__), insecure: true

@@ -137,6 +137,11 @@ defmodule Actuator.Journal do
   @spec for_job(integer) :: [Entry.t()]
   def for_job(job_id), do: Repo.all(from e in Entry, where: e.job_id == ^job_id, order_by: e.id)
 
+  @doc "Up to `limit` entries with an id after `id`, oldest first: the channel's pull cursor."
+  @spec after_id(integer, pos_integer) :: [Entry.t()]
+  def after_id(id, limit),
+    do: Repo.all(from e in Entry, where: e.id > ^id, order_by: e.id, limit: ^limit)
+
   @doc "Entries recorded in a window, oldest first."
   @spec window(DateTime.t(), DateTime.t()) :: [Entry.t()]
   def window(from, to) do

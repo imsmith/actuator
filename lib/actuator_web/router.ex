@@ -63,6 +63,20 @@ defmodule ActuatorWeb.Router do
     get "/:name/mttc", TransducerController, :mttc
   end
 
+  pipeline :channel do
+    plug :accepts, ["json"]
+    plug ActuatorWeb.Plugs.ChannelAuth
+  end
+
+  # The deployment API (PRD PR-19), for an authoring environment holding the channel credential.
+  scope "/channel", ActuatorWeb do
+    pipe_through :channel
+
+    post "/deploy", ChannelController, :deploy
+    get "/journal", ChannelController, :journal
+    get "/versions", ChannelController, :versions
+  end
+
   scope "/", ActuatorWeb do
     pipe_through :browser
 

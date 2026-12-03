@@ -48,3 +48,8 @@ config :phoenix,
 
 # A fixed, non-secret seed for locking stored credentials in tests.
 config :actuator, Actuator.Secrets, seed: "dGVzdC1zZWVkLXRlc3Qtc2VlZC10ZXN0LXNlZWQtMTI="
+
+config :actuator, Actuator.Channel,
+  file: Path.expand("../tmp/test-channel", __DIR__),
+  insecure: true,
+  announce: false

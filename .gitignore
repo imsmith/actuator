@@ -45,3 +45,6 @@ npm-debug.log
 
 # Artifacts written by the authoring environment belong to the author's own repository
 /artifacts/
+
+# Channel files written at boot
+/tmp/
