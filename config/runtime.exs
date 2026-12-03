@@ -73,6 +73,16 @@ if config_env() == :prod do
 
   config :actuator, :dns_cluster_query, System.get_env("DNS_CLUSTER_QUERY")
 
+  # Stored credentials are locked under an Ed25519 key derived from this seed:
+  # base64 of 32 random bytes. Lose it and every stored secret is unreadable.
+  config :actuator, Actuator.Secrets,
+    seed:
+      System.get_env("ACTUATOR_SECRETS_SEED") ||
+        raise("""
+        environment variable ACTUATOR_SECRETS_SEED is missing.
+        Generate one with: openssl rand -base64 32
+        """)
+
   # Interface, port, and host come from the block above; nothing is pinned here.
   config :actuator, ActuatorWeb.Endpoint, secret_key_base: secret_key_base
 

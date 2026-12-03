@@ -70,3 +70,6 @@ config :phoenix_live_view,
 
 # Disable swoosh api client as it is only required for production adapters.
 config :swoosh, :api_client, false
+
+# A fixed, non-secret seed for locking stored credentials in development.
+config :actuator, Actuator.Secrets, seed: "ZGV2LXNlZWQtZGV2LXNlZWQtZGV2LXNlZWQtZGV2MTI="

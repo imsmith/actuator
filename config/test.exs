@@ -45,3 +45,6 @@ config :phoenix_live_view,
 # Sort query params output of verified routes for robust url comparisons
 config :phoenix,
   sort_verified_routes_query_params: true
+
+# A fixed, non-secret seed for locking stored credentials in tests.
+config :actuator, Actuator.Secrets, seed: "dGVzdC1zZWVkLXRlc3Qtc2VlZC10ZXN0LXNlZWQtMTI="
