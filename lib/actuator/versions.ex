@@ -184,4 +184,70 @@ defmodule Actuator.Versions do
         :not_retiring
     end
   end
+
+  @doc """
+  Rebuilds a version from loaded artifacts (`Actuator.Artifacts.load/1`):
+  the transducer is found or created by name, specs and modules are
+  upserted, the draft is created with the carried label and manifest, and
+  the bindings are bound. `opts[:approved_by]` marks it approved by that
+  name, as a deploy over the channel does. All or nothing.
+  """
+  @spec import(Actuator.Artifacts.loaded(), keyword) ::
+          {:ok, Version.t()} | {:error, Ecto.Changeset.t() | String.t()}
+  def import(loaded, opts) do
+    Repo.transaction(fn ->
+      with {:ok, _} <- each(loaded.modules, &Actuator.Artifacts.upsert_module/1),
+           {:ok, specs} <- each(loaded.specs, &Actuator.Artifacts.upsert_spec/1),
+           {:ok, t} <- transducer_for(loaded.transducer, loaded.attrs),
+           attrs =
+             loaded.attrs |> Map.put(:label, loaded.label) |> Map.put(:manifest, loaded.manifest),
+           {:ok, v} <- create_draft(t, attrs, loaded.author),
+           {:ok, _} <- bind_loaded(v, loaded.bindings, Map.new(specs, &{&1.name, &1})),
+           {:ok, v} <- mark_approved(v, opts[:approved_by]) do
+        v
+      else
+        {:error, reason} -> Repo.rollback(reason)
+      end
+    end)
+  end
+
+  defp each(items, fun) do
+    Enum.reduce_while(items, {:ok, []}, fn item, {:ok, acc} ->
+      case fun.(item) do
+        {:ok, result} -> {:cont, {:ok, acc ++ [result]}}
+        {:error, reason} -> {:halt, {:error, reason}}
+      end
+    end)
+  end
+
+  defp transducer_for(name, attrs) do
+    case Repo.get_by(Transducer, name: name) do
+      nil -> %Transducer{} |> Transducer.changeset(Map.put(attrs, :name, name)) |> Repo.insert()
+      t -> {:ok, t}
+    end
+  end
+
+  defp bind_loaded(v, bindings, specs) do
+    each(bindings, fn b ->
+      case specs[b.spec] do
+        nil ->
+          {:error, "binding #{b.transition}: spec #{b.spec} is not in the bundle"}
+
+        spec ->
+          Actuator.Transducers.bind(v, b.transition, spec, b.operation_id, b.slots,
+            effect: b.effect,
+            snapshot: b.snapshot_operation_id,
+            timeout_ms: b.timeout_ms
+          )
+      end
+    end)
+  end
+
+  defp mark_approved(v, nil), do: {:ok, v}
+
+  defp mark_approved(v, by) do
+    v
+    |> Ecto.Changeset.change(status: "approved", approved_by: by, approved_at: DateTime.utc_now())
+    |> Repo.update()
+  end
 end

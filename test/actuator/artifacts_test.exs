@@ -1,0 +1,120 @@
+defmodule Actuator.ArtifactsTest do
+  use Actuator.DataCase, async: false
+
+  alias Actuator.{Artifacts, Repo, Transducers, Versions}
+  alias Actuator.Authoring.{Catalog, Session}
+  alias Actuator.Transducers.Transducer
+
+  @fixtures Path.expand("../support/fixtures/catalog", __DIR__)
+
+  @lights """
+  # Lights
+
+  ```trigger
+  device: device-id
+  state: lamp-state
+  ```
+
+  ```action set
+  fire lamp setState
+  snapshot getDevice
+  effect tighten
+  id: $device
+  state: $state
+  ```
+  """
+
+  setup do
+    dir = Path.join(System.tmp_dir!(), "actuator-artifacts-#{System.unique_integer([:positive])}")
+    on_exit(fn -> File.rm_rf!(dir) end)
+    %{catalog: Catalog.load(@fixtures), dir: dir}
+  end
+
+  defp accept_lamp_policy(catalog, opts) do
+    p = Session.evaluate(@lights, catalog)
+    assert p.diagnostics == []
+    Session.accept(p, "lights", catalog, opts)
+  end
+
+  test "an accepted version writes its artifacts and the manifest names every item", %{
+    catalog: c,
+    dir: dir
+  } do
+    {:ok, v} = accept_lamp_policy(c, author: "alice", artifacts_dir: dir)
+
+    assert Enum.sort(File.ls!(dir)) == [
+             "action-model.cpn.tcl",
+             "bindings.tcl",
+             "data-model",
+             "manifest.tcl",
+             "specs"
+           ]
+
+    manifest = File.read!(Path.join(dir, "manifest.tcl"))
+    assert manifest =~ "transducer lights" and manifest =~ "version #{v.number}"
+
+    assert manifest =~ "label p-" and manifest =~ "author alice" and
+             manifest =~ ~r/^spec lamp [0-9a-f]{64}$/m
+
+    assert manifest =~ ~r/^terms lights [0-9a-f]{64}$/m and manifest =~ ~r/^catalog .+ \S+$/m
+    assert File.read!(Path.join(dir, "action-model.cpn.tcl")) == v.source
+
+    assert File.read!(Path.join(dir, "bindings.tcl")) =~
+             ~r/^set lamp setState tighten getDevice 10000 \{id device state state\}$/m
+
+    assert File.exists?(Path.join(dir, "specs/lamp.json"))
+    assert File.exists?(Path.join(dir, "data-model/lights.yang"))
+    assert v.manifest == manifest
+  end
+
+  test "round trip: artifacts reconstruct the same version in a fresh environment", %{
+    catalog: c,
+    dir: dir
+  } do
+    {:ok, v} = accept_lamp_policy(c, author: "alice", artifacts_dir: dir)
+
+    bindings =
+      Transducers.list_bindings(v)
+      |> Enum.map(
+        &{&1.transition, &1.operation_id, &1.slots, &1.effect, &1.snapshot_operation_id}
+      )
+
+    original = Artifacts.bundle(v)
+    Repo.delete_all(Transducer)
+    Repo.delete_all(Actuator.ApiSpecs.ApiSpec)
+    Repo.delete_all(Actuator.YangModules.YangModule)
+
+    assert {:ok, loaded} = Artifacts.load(dir)
+    assert loaded.diagnostics == [] and loaded.transducer == "lights" and loaded.author == "alice"
+    {:ok, v2} = Versions.import(loaded, [])
+
+    assert v2.source == v.source and v2.label == v.label and v2.status == "draft" and
+             v2.number == 1
+
+    assert Transducers.list_bindings(v2)
+           |> Enum.map(
+             &{&1.transition, &1.operation_id, &1.slots, &1.effect, &1.snapshot_operation_id}
+           ) == bindings
+
+    assert Map.delete(Artifacts.bundle(v2), "manifest.tcl") ==
+             Map.delete(original, "manifest.tcl")
+
+    assert {:ok, from_map} = Artifacts.load(original)
+    assert %{from_map | manifest: nil} == %{loaded | manifest: nil}
+  end
+
+  test "a hand-edited manifest revision is a diagnostic, not a refusal", %{catalog: c, dir: dir} do
+    {:ok, _} = accept_lamp_policy(c, author: "alice", artifacts_dir: dir)
+    path = Path.join(dir, "manifest.tcl")
+    File.write!(path, Regex.replace(~r/^(spec lamp) [0-9a-f]+$/m, File.read!(path), "\\1 0000"))
+    assert {:ok, %{diagnostics: [d]}} = Artifacts.load(dir)
+    assert d =~ "spec lamp revision differs"
+  end
+
+  test "a missing action model is a refusal", %{catalog: c, dir: dir} do
+    {:ok, _} = accept_lamp_policy(c, author: "alice", artifacts_dir: dir)
+    File.rm!(Path.join(dir, "action-model.cpn.tcl"))
+    assert {:error, msg} = Artifacts.load(dir)
+    assert msg =~ "action-model.cpn.tcl"
+  end
+end

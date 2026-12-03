@@ -82,7 +82,9 @@ defmodule Actuator.Authoring.Session do
   transducer if it is new, the draft, and one slot-bound binding per
   action. Nothing is deployed. Refused with the diagnostics when there are
   any, and when a data model of the same name exists with different
-  content. All or nothing. `opts`: `:author` (required, a principal name).
+  content. All or nothing. `opts`: `:author` (required, a principal name),
+  `:artifacts_dir` (the version's files are written there, PR-17; the
+  manifest is stored on the version either way).
   """
   @spec accept(Projection.t(), String.t(), Catalog.t(), keyword) ::
           {:ok, Actuator.Versions.Version.t()} | {:error, Ecto.Changeset.t() | [String.t()]}
@@ -100,7 +102,9 @@ defmodule Actuator.Authoring.Session do
            {:ok, specs} <- ensure_specs(p.templates, catalog),
            {:ok, transducer} <- transducer_for(name, content),
            {:ok, version} <- Actuator.Versions.create_draft(transducer, content, author),
-           :ok <- bind_all(version, p.templates, specs) do
+           :ok <- bind_all(version, p.templates, specs),
+           {:ok, version} <- store_manifest(version, catalog),
+           :ok <- write_artifacts(version, opts[:artifacts_dir], catalog) do
         version
       else
         {:error, reason} -> Repo.rollback(reason)
@@ -120,6 +124,27 @@ defmodule Actuator.Authoring.Session do
 
       transducer ->
         {:ok, transducer}
+    end
+  end
+
+  defp store_manifest(version, catalog) do
+    manifest = Actuator.Artifacts.bundle(version, catalog: catalog)["manifest.tcl"]
+    version |> Ecto.Changeset.change(manifest: manifest) |> Repo.update()
+  end
+
+  defp write_artifacts(_version, nil, _catalog), do: :ok
+
+  defp write_artifacts(version, dir, catalog) do
+    case Actuator.Artifacts.write(version, dir, catalog: catalog) do
+      {:ok, _} ->
+        {:ok, :written}
+
+      {:error, posix} ->
+        {:error, ["artifacts: cannot write #{dir}: #{:file.format_error(posix)}"]}
+    end
+    |> case do
+      {:ok, _} -> :ok
+      error -> error
     end
   end
 

@@ -47,7 +47,12 @@ defmodule ActuatorWeb.AuthoringLive do
      |> assign(:source, @starting_document)
      |> assign(:tab, "statement")
      |> assign(:principals, Enum.map(Actuator.Principals.list(), & &1.name))
-     |> assign(:accept, to_form(%{"name" => "", "author" => ""}, as: :accept))
+     |> assign(
+       :accept,
+       to_form(%{"name" => "", "author" => "", "artifacts_dir" => default_artifacts_dir()},
+         as: :accept
+       )
+     )
      |> evaluate()}
   end
 
@@ -65,8 +70,10 @@ defmodule ActuatorWeb.AuthoringLive do
 
   def handle_event("accept", %{"accept" => %{"name" => name} = accept}, socket) do
     author = accept["author"] || List.first(socket.assigns.principals) || "system"
+    dir = accept["artifacts_dir"] |> to_string() |> String.trim()
+    opts = [author: author] ++ if(dir == "", do: [], else: [artifacts_dir: Path.join(dir, name)])
 
-    case Session.accept(socket.assigns.projection, name, socket.assigns.catalog, author: author) do
+    case Session.accept(socket.assigns.projection, name, socket.assigns.catalog, opts) do
       {:ok, version} ->
         {:noreply,
          socket
@@ -265,6 +272,14 @@ defmodule ActuatorWeb.AuthoringLive do
                   options={@principals}
                 />
               </div>
+              <div class="grow">
+                <.input
+                  field={@accept[:artifacts_dir]}
+                  id="authoring-artifacts-dir"
+                  type="text"
+                  label="Artifacts directory"
+                />
+              </div>
               <.button id="authoring-accept" type="submit" disabled={@projection.diagnostics != []}>
                 Accept
               </.button>
@@ -290,5 +305,9 @@ defmodule ActuatorWeb.AuthoringLive do
     for {action, %{} = template, _, _} <- projection.templates, into: %{} do
       {action.name, "#{template.spec}:#{template.operation}"}
     end
+  end
+
+  defp default_artifacts_dir do
+    Application.get_env(:actuator, Actuator.Authoring, []) |> Keyword.get(:artifacts_path, "")
   end
 end

@@ -42,3 +42,6 @@ npm-debug.log
 # SQLite databases
 *.db
 *.db-*
+
+# Artifacts written by the authoring environment belong to the author's own repository
+/artifacts/

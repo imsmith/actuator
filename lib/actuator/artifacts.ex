@@ -1,0 +1,319 @@
+defmodule Actuator.Artifacts do
+  @moduledoc """
+  A version as files (PRD PR-17), and files back into a version. The bundle
+  is a map of path to contents; `write/2` puts it in a directory for the
+  author's version control, and the channel carries the same map (PR-19).
+
+      manifest.tcl              one `key value...` command per line
+      action-model.cpn.tcl      the net
+      data-model/<module>.yang  the YANG modules the net imports
+      bindings.tcl              TRANSITION SPEC OPERATION EFFECT SNAPSHOT|- TIMEOUT_MS {slot field ...}
+      specs/<name>.json         the OpenAPI documents the bindings use
+
+  The manifest names the catalog revision and the SHA-256 of every carried
+  spec and module, so a reader can tell what the version was composed from.
+  Scenarios and drawings join in S5.
+  """
+
+  import Ecto.Query, only: [from: 2]
+
+  alias Actuator.{ApiSpecs, Repo, Transducers, Versions, YangModules}
+  alias Actuator.ApiSpecs.ApiSpec
+  alias Actuator.Transducers.{Binding, Transducer}
+  alias Actuator.Versions.Version
+  alias Actuator.YangModules.YangModule
+
+  @type bundle :: %{String.t() => binary}
+
+  @type loaded :: %{
+          transducer: String.t(),
+          attrs: map,
+          bindings: [map],
+          specs: [%{name: String.t(), source: String.t(), secret_name: String.t() | nil}],
+          modules: [String.t()],
+          author: String.t(),
+          approved_by: String.t() | nil,
+          label: String.t(),
+          manifest: String.t(),
+          diagnostics: [String.t()]
+        }
+
+  @doc """
+  The version's files. `opts[:catalog]` (`%Catalog{}`) names the catalog
+  path and revision in the manifest; without it the manifest says `-`.
+  """
+  @spec bundle(Version.t(), keyword) :: bundle
+  def bundle(%Version{} = v, opts \\ []) do
+    t = Repo.get!(Transducer, v.transducer_id)
+    bindings = Transducers.list_bindings(v)
+
+    specs =
+      bindings |> Enum.map(& &1.api_spec) |> Enum.uniq_by(& &1.id) |> Enum.sort_by(& &1.name)
+
+    modules = modules_for(v)
+
+    files =
+      %{"action-model.cpn.tcl" => v.source, "bindings.tcl" => encode_bindings(bindings)}
+      |> Map.merge(Map.new(specs, &{"specs/#{&1.name}.json", spec_source(&1)}))
+      |> Map.merge(Map.new(modules, &{"data-model/#{&1.name}.yang", &1.source}))
+
+    Map.put(files, "manifest.tcl", manifest(t, v, specs, modules, files, opts[:catalog]))
+  end
+
+  @doc "Writes the bundle under `dir`, creating directories and overwriting files."
+  @spec write(Version.t(), Path.t(), keyword) :: {:ok, [Path.t()]} | {:error, File.posix()}
+  def write(%Version{} = v, dir, opts \\ []) do
+    v
+    |> bundle(opts)
+    |> Enum.reduce_while({:ok, []}, fn {path, contents}, {:ok, written} ->
+      full = Path.join(dir, path)
+
+      with :ok <- File.mkdir_p(Path.dirname(full)),
+           :ok <- File.write(full, contents) do
+        {:cont, {:ok, [path | written]}}
+      else
+        {:error, reason} -> {:halt, {:error, reason}}
+      end
+    end)
+    |> case do
+      {:ok, written} -> {:ok, Enum.sort(written)}
+      error -> error
+    end
+  end
+
+  @doc """
+  Reads a directory or a bundle back. A manifest hash that does not match
+  the carried bytes is a diagnostic; a missing manifest or action model is
+  an error.
+  """
+  @spec load(Path.t() | bundle) :: {:ok, loaded} | {:error, String.t()}
+  def load(dir) when is_binary(dir) do
+    case read_dir(dir) do
+      {:ok, bundle} -> load(bundle)
+      error -> error
+    end
+  end
+
+  def load(%{} = bundle) do
+    with {:ok, manifest} <- fetch(bundle, "manifest.tcl"),
+         {:ok, source} <- fetch(bundle, "action-model.cpn.tcl"),
+         {:ok, commands} <- tcl_commands(manifest, "manifest.tcl"),
+         {:ok, bindings} <- decode_bindings(Map.get(bundle, "bindings.tcl", "")) do
+      m = Enum.group_by(commands, &hd/1, &tl/1)
+      one = fn key -> m |> Map.get(key, [[nil]]) |> hd() |> hd() end
+      secrets = Map.new(Map.get(m, "secret", []), fn [spec, secret] -> {spec, secret} end)
+
+      specs =
+        for {"specs/" <> file, src} <- bundle do
+          name = Path.rootname(file)
+          %{name: name, source: src, secret_name: secrets[name]}
+        end
+        |> Enum.sort_by(& &1.name)
+
+      modules = for {"data-model/" <> _, src} <- bundle, do: src
+
+      diagnostics =
+        hash_diagnostics(m, "spec", fn name -> bundle["specs/#{name}.json"] end) ++
+          hash_diagnostics(m, "terms", fn name -> bundle["data-model/#{name}.yang"] end)
+
+      {:ok,
+       %{
+         transducer: one.("transducer"),
+         attrs: %{
+           source: source,
+           entry_place: one.("entry_place"),
+           time_budget_ms: String.to_integer(one.("time_budget_ms") || "60000")
+         },
+         bindings: bindings,
+         specs: specs,
+         modules: modules,
+         author: one.("author") || "unknown",
+         approved_by: dash(one.("approved_by")),
+         label: one.("label"),
+         manifest: manifest,
+         diagnostics: diagnostics
+       }}
+    end
+  end
+
+  @doc "SHA-256 of a file's bytes, hex."
+  @spec sha256(binary) :: String.t()
+  def sha256(bytes), do: :crypto.hash(:sha256, bytes) |> Base.encode16(case: :lower)
+
+  @doc "A Tcl word: braced when it has whitespace or braces, `{}` when empty."
+  @spec word(String.t() | nil) :: String.t()
+  def word(nil), do: "-"
+  def word(""), do: "{}"
+
+  def word(s) when is_binary(s) do
+    if String.match?(s, ~r/[\s{}"\;#]/), do: "{" <> s <> "}", else: s
+  end
+
+  # --- bundle side
+
+  defp manifest(t, v, specs, modules, files, catalog) do
+    {path, revision} =
+      case catalog do
+        %{path: path} when is_binary(path) -> {path, Actuator.Authoring.Catalog.revision(catalog)}
+        _ -> {"-", "-"}
+      end
+
+    [
+      ["transducer", t.name],
+      ["version", Integer.to_string(v.number)],
+      ["label", v.label],
+      ["author", v.author],
+      ["approved_by", v.approved_by],
+      ["entry_place", v.entry_place],
+      ["time_budget_ms", Integer.to_string(v.time_budget_ms)],
+      ["catalog", path, revision]
+    ]
+    |> Kernel.++(for s <- specs, do: ["spec", s.name, sha256(files["specs/#{s.name}.json"])])
+    |> Kernel.++(for s <- specs, s.secret_name, do: ["secret", s.name, s.secret_name])
+    |> Kernel.++(
+      for m <- modules, do: ["terms", m.name, sha256(files["data-model/#{m.name}.yang"])]
+    )
+    |> Enum.map_join("", fn words -> Enum.map_join(words, " ", &word/1) <> "\n" end)
+  end
+
+  defp encode_bindings(bindings) do
+    Enum.map_join(bindings, "", fn %Binding{} = b ->
+      slots =
+        b
+        |> Binding.slots_map()
+        |> Enum.sort()
+        |> Enum.map_join(" ", fn {s, f} -> "#{word(s)} #{word(f)}" end)
+
+      Enum.join(
+        [
+          word(b.transition),
+          word(b.api_spec.name),
+          word(b.operation_id),
+          word(b.effect),
+          word(b.snapshot_operation_id),
+          Integer.to_string(b.timeout_ms),
+          "{" <> slots <> "}"
+        ],
+        " "
+      ) <> "\n"
+    end)
+  end
+
+  # The stored source is the canonical JSON of the document (YAML specs are re-encoded).
+  defp spec_source(%ApiSpec{} = spec) do
+    case Jason.decode(spec.source) do
+      {:ok, _} -> spec.source
+      _ -> spec |> ApiSpec.document() |> Jason.encode!(pretty: true)
+    end
+  end
+
+  defp modules_for(%Version{} = v) do
+    imports = Versions.net(v).imports
+    Repo.all(from m in YangModule, where: m.name in ^imports, order_by: m.name)
+  end
+
+  # --- load side
+
+  defp read_dir(dir) do
+    if File.dir?(dir) do
+      files =
+        dir
+        |> Path.join("**")
+        |> Path.wildcard(match_dot: false)
+        |> Enum.filter(&File.regular?/1)
+
+      {:ok, Map.new(files, &{Path.relative_to(&1, dir), File.read!(&1)})}
+    else
+      {:error, "#{dir} is not a directory"}
+    end
+  end
+
+  defp fetch(bundle, path) do
+    case Map.fetch(bundle, path) do
+      {:ok, contents} when is_binary(contents) -> {:ok, contents}
+      _ -> {:error, "#{path} is missing"}
+    end
+  end
+
+  defp tcl_commands(text, path) do
+    case ExCpn.Tcl.commands(text) do
+      {:ok, commands} -> {:ok, Enum.map(commands, & &1.words)}
+      {:error, {line, msg}} -> {:error, "#{path} line #{line}: #{msg}"}
+    end
+  end
+
+  defp decode_bindings(text) do
+    with {:ok, lines} <- tcl_commands(text, "bindings.tcl") do
+      Enum.reduce_while(lines, {:ok, []}, fn
+        [transition, spec, op, effect, snapshot, timeout, slots], {:ok, acc} ->
+          case ExCpn.Tcl.words(slots) do
+            {:ok, words} when rem(length(words), 2) == 0 ->
+              b = %{
+                transition: transition,
+                spec: spec,
+                operation_id: op,
+                effect: effect,
+                snapshot_operation_id: dash(snapshot),
+                timeout_ms: String.to_integer(timeout),
+                slots: words |> Enum.chunk_every(2) |> Map.new(fn [s, f] -> {s, f} end)
+              }
+
+              {:cont, {:ok, acc ++ [b]}}
+
+            _ ->
+              {:halt, {:error, "bindings.tcl: slots for #{transition} are not pairs"}}
+          end
+
+        words, _ ->
+          {:halt,
+           {:error,
+            "bindings.tcl: expected 7 words, got #{length(words)}: #{Enum.join(words, " ")}"}}
+      end)
+    end
+  end
+
+  defp hash_diagnostics(m, key, lookup) do
+    for [name, hash] <- Map.get(m, key, []),
+        bytes = lookup.(name),
+        is_binary(bytes),
+        sha256(bytes) != hash,
+        do: "manifest: #{key} #{name} revision differs from carried content"
+  end
+
+  defp dash("-"), do: nil
+  defp dash(other), do: other
+
+  @doc false
+  def upsert_spec(%{name: name, source: source, secret_name: secret}) do
+    attrs = %{name: name, source: source}
+    attrs = if secret, do: Map.put(attrs, :secret_name, secret), else: attrs
+
+    case ApiSpecs.get_by_name(name) do
+      nil ->
+        ApiSpecs.create_api_spec(
+          Map.put(
+            attrs,
+            :base_url,
+            get_in(Jason.decode!(source), ["servers", Access.at(0), "url"])
+          )
+        )
+
+      %ApiSpec{source: ^source} = spec when is_nil(secret) ->
+        {:ok, spec}
+
+      spec ->
+        ApiSpecs.update_api_spec(spec, attrs)
+    end
+  end
+
+  @doc false
+  def upsert_module(source) do
+    with {:ok, %{name: name}} <- ExYang.parse(source) do
+      case YangModules.get_by_name(name) do
+        nil -> YangModules.create_yang_module(%{source: source})
+        %YangModule{source: ^source} = m -> {:ok, m}
+        m -> YangModules.update_yang_module(m, %{source: source})
+      end
+    end
+  end
+end
