@@ -20,7 +20,7 @@ defmodule ActuatorWeb.ListenerSpecControllerTest do
     assert %{"get" => %{"operationId" => "mttc-lights"}} = doc["paths"]["/t/lights/mttc"]
 
     assert [%{"title" => "m:request"}, %{"title" => "confirmation"}] =
-             get_in(op, ["requestBody", "content", "application/json", "schema", "oneOf"])
+             get_in(op, ["requestBody", "content", "application/json", "schema", "anyOf"])
 
     refute Map.has_key?(doc, "security")
     assert [%{"url" => "http://" <> _}] = doc["servers"]

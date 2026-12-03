@@ -13,6 +13,10 @@ defmodule Actuator.Jobs.Worker do
 
   @recovered {__MODULE__, :recovered}
 
+  @doc "The persistent_term key that marks recovery done for this pool incarnation."
+  @spec recovered_flag() :: tuple
+  def recovered_flag, do: @recovered
+
   @spec start_link(term) :: GenServer.on_start()
   def start_link(index), do: GenServer.start_link(__MODULE__, index)
 

@@ -254,8 +254,9 @@ defmodule Actuator.Jobs do
             left -> Map.put(result, "left_in_effect", left)
           end
 
-        # The set-backs were sent whether or not they can be journaled; a
-        # journal failure here makes the run failed, never silent.
+        # A set-back that cannot be journaled is refused like any action and
+        # stands in left_in_effect; a journal failure here makes the run
+        # failed, never silent.
         try do
           Journal.record!(%{
             topic: "run.reversal",

@@ -85,4 +85,11 @@ defmodule Actuator.JournalTest do
     assert length(Enum.uniq(prevs)) == length(prevs)
     assert {:ok, %{gaps: 0}} = Journal.verify_all()
   end
+
+  test "a deleted row is a gap, and the whole table may have none" do
+    for i <- 1..4, do: Journal.record!(%{topic: "t.#{i}"})
+    [_, _, third | _] = Repo.all(from e in Journal.Entry, order_by: e.id)
+    Repo.query!("DELETE FROM journal WHERE id = ?", [third.id])
+    assert {:error, {:gap, 2}} = Journal.verify_all()
+  end
 end

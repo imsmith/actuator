@@ -18,7 +18,7 @@ defmodule Actuator.Transducers.ListenerSpec do
       iex> doc = ListenerSpec.document([%Transducer{name: "lights", source: source, entry_place: "inbox"}], "https://a.example")
       iex> Map.keys(doc["paths"])
       ["/t/lights", "/t/lights/jobs/{id}", "/t/lights/jobs/{id}/journal", "/t/lights/mttc"]
-      iex> [token | _] = get_in(doc, ["paths", "/t/lights", "post", "requestBody", "content", "application/json", "schema", "oneOf"])
+      iex> [token | _] = get_in(doc, ["paths", "/t/lights", "post", "requestBody", "content", "application/json", "schema", "anyOf"])
       iex> token["title"]
       "home:request"
   """
@@ -85,7 +85,7 @@ defmodule Actuator.Transducers.ListenerSpec do
           "content" => %{
             "application/json" => %{
               "schema" => %{
-                "oneOf" => [
+                "anyOf" => [
                   %{
                     "type" => "object",
                     "title" => place.type,

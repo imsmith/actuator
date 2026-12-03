@@ -182,9 +182,28 @@ defmodule Actuator.Journal do
     end
   end
 
-  @doc "Verifies the whole table in insertion order."
-  @spec verify_all() :: verification
-  def verify_all, do: Repo.all(from e in Entry, order_by: e.id) |> verify()
+  @doc """
+  Verifies the whole table in insertion order. Here a gap can only mean a
+  deleted row, so it is an error, as is a first row with a `prev`.
+  """
+  @spec verify_all() :: verification | {:error, {:gap, non_neg_integer}}
+  def verify_all do
+    entries = Repo.all(from e in Entry, order_by: e.id)
+
+    case {entries, verify(entries)} do
+      {[%Entry{prev: prev} | _], _} when not is_nil(prev) -> {:error, {:gap, 0}}
+      {_, {:ok, %{gaps: 0}} = ok} -> ok
+      {_, {:ok, _}} -> {:error, {:gap, first_gap(entries)}}
+      {_, error} -> error
+    end
+  end
+
+  defp first_gap(entries) do
+    entries
+    |> Enum.chunk_every(2, 1, :discard)
+    |> Enum.find_index(fn [a, b] -> b.prev != a.address end)
+    |> Kernel.+(1)
+  end
 
   @doc "A job's status as of an instant, from its terminal events."
   @spec status_as_of(integer, DateTime.t()) :: String.t()

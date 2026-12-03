@@ -227,7 +227,9 @@ curl http://localhost:$PORT/t/two-lamps/mttc
 Export the run as a CloudEvents 1.0 batch and verify it with nothing but
 the file. The chain is one chain for every run, so a per-job export is a
 subsequence of it: where another run's entries sat between two of this
-job's, the verifier counts a gap and says so.
+job's, the verifier counts a gap and says so. The file proves that what it
+holds is unaltered and in order; completeness is proved against the whole
+chain, which `Actuator.Journal.verify_all/0` checks in place.
 
 ```sh
 curl http://localhost:$PORT/t/two-lamps/jobs/6/journal > run.json
