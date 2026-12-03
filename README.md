@@ -6,9 +6,9 @@ transducer that converts HTTPS requests into changes to an API endpoint.  This p
 ## What exists today
 
 The prototype is a Phoenix 1.8 app on SQLite with one admin user. The action
-model is the part that runs; YANG modules are stored and place types resolve
-against them, but request bodies are not yet checked against them. Gherkin
-and Anemos are not wired in yet.
+model is the part that runs; YANG modules are stored, place types resolve
+against them, and a detection body is checked against the version's data
+model before it is queued. Anemos is not wired in yet.
 
 ```text
 HTTPS request ──▶ POST /t/<name> ──▶ job row (queued) ──▶ 202 + job id
@@ -79,8 +79,35 @@ HTTPS request ──▶ POST /t/<name> ──▶ job row (queued) ──▶ 202 
 * **MTTC**: a typed containment confirmation on the listener ends the clock;
   mean, p50 and p95 per transducer from the journal. `Actuator.Jobs.Mttc`.
 * **Telemetry** events for fired, failed, reversed, confirmed, accepted,
-  rejected and every journal entry, with counters on LiveDashboard.
+  rejected, duplicate and every journal entry, with counters on LiveDashboard.
   `Actuator.Transducers.Telemetry`.
+* **Callers**: a bearer credential per caller per transducer, issued once on
+  the transducer page and stored as a hash; `POST /t/<name>` without one is
+  `401`, journaled as `run.rejected`. The caller's name travels on the job
+  and in `run.accepted`. `Actuator.Callers`.
+* **Validation**: every trigger field is required and typed by the version's
+  YANG module (typedef chains to string with pattern and length, enumeration,
+  boolean, integers with range, `inet:` prefixes, addresses and domain
+  names); anything else is `422` with the violations, field names journaled,
+  values not. `Actuator.DataModel`.
+* **Bounds**: `listener_body_limit` (1 MB) answers `413`; `queue_capacity`
+  (1000 queued jobs) answers `503` with `retry-after`. Both journaled.
+* **Idempotency**: the trigger field of term `detection-id` names the
+  detection; the same id on the same transducer within `dedupe_window_s`
+  (3600) answers `200 duplicate` with the existing run and starts nothing.
+  `Actuator.Jobs.Dedupe`.
+* **Scope**: a `tighten` or `relax` change is sent only when the snapshot of
+  its target carries the version's policy label anywhere in it (tag values,
+  label maps, bare lists); otherwise `action.refused` is journaled, nothing
+  is sent, and the run settles as a 500 would. `GET /labels/<label>` decodes
+  a label found on a target into the policy behind it, on both roles.
+  `Actuator.Transducers.Scope`.
+* **Lineage**: accept journals `version.accepted` with the statement, the
+  catalog revision and the composition; the version's own entries travel in
+  the bundle as `lineage.json`, are verified on receipt and recorded on the
+  runtime as `version.lineage`. `GET /t/<name>/detections/<id>/journal` and
+  `?lineage=true` on a job's journal export the run with the policy behind
+  it. `Actuator.Journal.for_version/2`, `Actuator.Journal.Export.with_lineage/1`.
 
 ## Running it
 
@@ -92,8 +119,10 @@ mix phx.server
 Then:
 
 * Authoring: `/admin/authoring` on the port the log shows.
-* Listener: `/t/<name>` on the same port. No authentication anywhere; the
-  network in front of the service decides who reaches it.
+* Listener: `/t/<name>` on the same port. A detection or a confirmation
+  needs a caller credential issued on the transducer page; the read routes,
+  the admin pages and the label decoder have none, and the network in front
+  of the service decides who reaches them.
 
 ## Demo: author a policy, drive a lamp
 
@@ -438,6 +467,98 @@ bob approves:            :ok
 
 The step vocabulary is listed under the Scenarios tab. A step it does not
 know fails the scenario with `no such step: …`; nothing raises.
+
+## Demo: who may call, what may be touched, and why
+
+The two-lamp policy again, with one more trigger field, `id: detection-id`,
+accepted, approved by `bob` and deployed. The lamp is started with the
+version's label so its devices carry it:
+
+```sh
+LAMP_LABELS=p-09bf8385-219c-4ab9-8679-8ed47e9006a9 tclsh demo/lamp.tcl 4100
+```
+
+On the transducer page, the Callers card issues a credential for `sentinel`;
+the token is shown once and stored only as a hash. Without it the listener
+says nothing useful; with it, a body that does not fit the data model is
+refused with every violation; a body that fits is queued; the same detection
+id again is the same run:
+
+```sh
+curl -X POST http://localhost:$PORT/t/two-lamps -H 'content-type: application/json' \
+  -d '{"id":"INC-4471","device":"lamp-1","other":"lamp-2","state":"on"}'
+# {"error":"unauthorized"}                                                   401
+
+curl -X POST http://localhost:$PORT/t/two-lamps -H "authorization: Bearer $TOKEN" \
+  -H 'content-type: application/json' -d '{"id":"INC-4471","device":"lamp-1","state":"dim"}'
+# {"error":"invalid detection","violations":[{"field":"other","message":"is required"},
+#  {"field":"state","message":"is not one of on, off"}]}                     422
+
+curl -X POST http://localhost:$PORT/t/two-lamps -H "authorization: Bearer $TOKEN" \
+  -H 'content-type: application/json' \
+  -d '{"id":"INC-4471","device":"lamp-1","other":"lamp-2","state":"on"}'
+# {"status":"queued","job":1,"href":"/t/two-lamps/jobs/1",...}              202
+# lamp terminal:  21:08:31  lamp-1: off -> on
+#                 21:08:31  lamp-2: off -> on
+
+# the same detection id, a second time
+# {"status":"duplicate","job":1,"href":"/t/two-lamps/jobs/1",...}           200
+```
+
+The job carries who called: `GET /t/two-lamps/jobs/1` shows
+`"caller":"sentinel"`, and so does its `run.accepted` entry. The refusals are
+in the journal too, with the caller when known and the field names, never
+the values:
+
+```text
+run.rejected   401
+run.rejected   422  sentinel  ["other","state"]
+run.duplicate       sentinel
+```
+
+The label on the lamp decodes to the policy that put it there:
+
+```sh
+curl http://localhost:$PORT/labels/p-09bf8385-219c-4ab9-8679-8ed47e9006a9
+# {"label":"p-09bf…","transducer":"two-lamps","version":1,"status":"deployed",
+#  "author":"alice","approved_by":"bob",
+#  "statement":"When a caller posts a trigger with id (detection-id), device (device-id), …"}
+```
+
+Restart the lamp without `LAMP_LABELS` and post a new detection. The
+snapshot of `lamp-1` is taken, the label is not in it, and the change is not
+sent; nothing was touched, so there is nothing to set back:
+
+```text
+job 2   failed   500   target does not carry policy label p-09bf8385-…   transition first
+
+run.accepted · run.token
+action.request   GET /devices/lamp-1
+action.response  {"id":"lamp-1","labels":[],"state":"off"}
+action.snapshot
+action.refused   reason scope  label p-09bf8385-…
+run.terminal
+```
+
+Had the first lamp carried the label and the second not, the first change
+would have been set back from its snapshot and the run would read
+`reversed`, as in the reversal demo.
+
+An export by detection id is the run with the policy behind it: the job's
+entries, then the version's own, then the ones the authoring environment
+journaled when the version was accepted and approved there, carried over the
+channel in `lineage.json` and recorded on the runtime as `version.lineage`:
+
+```sh
+curl http://localhost:$PORT/t/two-lamps/detections/INC-4471/journal > INC-4471.json
+mix actuator.verify INC-4471.json
+# intact (17 entries, first prev taken on trust, 1 gap where other runs interleave)
+```
+
+The gap is the version's entries sitting elsewhere in the chain than the
+run's. A `lineage.json` altered in transit (`alice` to `mallory`, say) is
+refused at `POST /channel/deploy` with `lineage altered at entry N`, and
+nothing of the bundle takes effect.
 
 ## Model: preparing an order to ship
 
