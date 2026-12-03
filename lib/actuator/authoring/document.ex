@@ -1,0 +1,145 @@
+defmodule Actuator.Authoring.Document do
+  @moduledoc ~S"""
+  A policy document: Markdown whose first `#` heading names the policy,
+  whose prose is the author's words, and whose fenced blocks declare the
+  parts the session derives from.
+
+      ```trigger          one `field: term` per line
+      ```term NAME        one YANG `type` statement, verbatim
+      ```action NAME      `fire SPEC OPERATION` or `use CATALOG_ACTION`, then `slot: $field` lines
+
+  `parse/1` never raises. Anything it cannot read becomes a problem with
+  its line number, and every block it can read still counts.
+  """
+
+  alias __MODULE__.Action
+
+  defstruct name: nil, prose: "", trigger: nil, terms: %{}, actions: [], problems: []
+
+  @type problem :: {pos_integer, String.t()}
+  @type t :: %__MODULE__{
+          name: String.t() | nil,
+          prose: String.t(),
+          trigger: [{String.t(), String.t()}] | nil,
+          terms: %{String.t() => String.t()},
+          actions: [Action.t()],
+          problems: [problem]
+        }
+
+  defmodule Action do
+    @moduledoc "One `action` block."
+    defstruct name: nil, source: nil, slots: %{}, line: 0
+
+    @type t :: %__MODULE__{
+            name: String.t(),
+            source: {:fire, String.t(), String.t()} | {:use, String.t()},
+            slots: %{String.t() => String.t()},
+            line: pos_integer
+          }
+  end
+
+  @doc "Parses a policy document."
+  @spec parse(String.t()) :: t
+  def parse(markdown) when is_binary(markdown) do
+    lines = markdown |> String.split("\n") |> Enum.with_index(1)
+    scan(lines, %__MODULE__{}, [])
+  end
+
+  # ponytail: line-based fence scanner; a Markdown parser when prose needs more than a heading and paragraphs
+  defp scan([], doc, prose) do
+    %{
+      doc
+      | prose: prose |> Enum.reverse() |> Enum.join("\n") |> String.trim(),
+        problems: Enum.reverse(doc.problems)
+    }
+  end
+
+  defp scan([{"```" <> info, line} | rest], doc, prose) do
+    case take_fence(rest, []) do
+      {:ok, body, rest} ->
+        scan(rest, block(doc, String.trim(info), body, line), prose)
+
+      :unterminated ->
+        scan([], problem(doc, line, "fence opened at line #{line} is not closed"), prose)
+    end
+  end
+
+  defp scan([{"# " <> title, _} | rest], %{name: nil} = doc, prose),
+    do: scan(rest, %{doc | name: String.trim(title)}, prose)
+
+  defp scan([{text, _} | rest], doc, prose), do: scan(rest, doc, [text | prose])
+
+  defp take_fence([], _acc), do: :unterminated
+  defp take_fence([{"```" <> _, _} | rest], acc), do: {:ok, Enum.reverse(acc), rest}
+  defp take_fence([{text, line} | rest], acc), do: take_fence(rest, [{text, line} | acc])
+
+  defp block(doc, "trigger", body, _line) when is_nil(doc.trigger) do
+    fields = for {text, _} <- body, [f, t] <- [split_pair(text)], do: {f, t}
+    %{doc | trigger: fields}
+  end
+
+  defp block(doc, "trigger", _body, line),
+    do: problem(doc, line, "a second trigger block; the first one stands")
+
+  defp block(doc, "term " <> name, body, _line) do
+    text = body |> Enum.map(&elem(&1, 0)) |> Enum.join("\n") |> String.trim()
+    %{doc | terms: Map.put(doc.terms, String.trim(name), text)}
+  end
+
+  defp block(doc, "action " <> name, body, line) do
+    name = String.trim(name)
+
+    case parse_action(name, body, line) do
+      {:ok, action, problems} ->
+        %{
+          doc
+          | actions: doc.actions ++ [action],
+            problems: Enum.reverse(problems) ++ doc.problems
+        }
+
+      {:error, msg} ->
+        problem(doc, line, msg)
+    end
+  end
+
+  defp block(doc, info, _body, line) do
+    kind = info |> String.split() |> List.first() || ""
+    problem(doc, line, "block kind #{kind} is not trigger, term or action")
+  end
+
+  defp parse_action(name, body, line) do
+    body = Enum.reject(body, fn {text, _} -> String.trim(text) == "" end)
+
+    with [{first, _} | slot_lines] <- body,
+         {:ok, source} <- action_source(first) do
+      {slots, problems} =
+        Enum.reduce(slot_lines, {%{}, []}, fn {text, l}, {slots, probs} ->
+          case Regex.run(~r/^\s*([\w-]+)\s*:\s*\$([\w-]+)\s*$/, text) do
+            [_, slot, field] -> {Map.put(slots, slot, field), probs}
+            nil -> {slots, [{l, "slot line #{l} is not slot: $field"} | probs]}
+          end
+        end)
+
+      {:ok, %Action{name: name, source: source, slots: slots, line: line}, problems}
+    else
+      _ -> {:error, "action #{name} needs a first line fire SPEC OPERATION or use CATALOG_ACTION"}
+    end
+  end
+
+  defp action_source(text) do
+    case String.split(String.trim(text)) do
+      ["fire", spec, op] -> {:ok, {:fire, spec, op}}
+      ["use", catalog_action] -> {:ok, {:use, catalog_action}}
+      _ -> :error
+    end
+  end
+
+  defp split_pair(text) do
+    case String.split(text, ":", parts: 2) do
+      [f, t] when t != "" -> [String.trim(f), String.trim(t)]
+      _ -> nil
+    end
+  end
+
+  defp problem(doc, line, msg), do: %{doc | problems: [{line, msg} | doc.problems]}
+end
