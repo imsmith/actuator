@@ -36,6 +36,16 @@ defmodule ActuatorWeb.ChannelController do
             diagnostics: diagnostics
           })
 
+        {:error, :already_deployed} ->
+          v = bundle["manifest.tcl"] |> label_of() |> Versions.by_label()
+
+          json(conn, %{
+            transducer: transducer_name(v),
+            version: v.number,
+            label: v.label,
+            status: v.status
+          })
+
         {:error, {:bindings, messages}} ->
           conn
           |> put_status(:unprocessable_entity)
@@ -113,6 +123,9 @@ defmodule ActuatorWeb.ChannelController do
         {:error, %Ecto.Changeset{} = changeset} ->
           Repo.rollback({:bindings, [binding_error(changeset)]})
 
+        {:error, {:status, "deployed"}} ->
+          Repo.rollback(:already_deployed)
+
         {:error, {:status, status}} ->
           Repo.rollback("version is #{status}")
 
@@ -140,6 +153,15 @@ defmodule ActuatorWeb.ChannelController do
 
     "#{subject}: #{detail}"
   end
+
+  defp label_of(manifest) when is_binary(manifest) do
+    case Regex.run(~r/^label (\S+)$/m, manifest) do
+      [_, label] -> label
+      _ -> ""
+    end
+  end
+
+  defp label_of(_), do: ""
 
   defp transducer_name(%Version{transducer_id: id}),
     do: Repo.one(from t in Transducer, where: t.id == ^id, select: t.name)

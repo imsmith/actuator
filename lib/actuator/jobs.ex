@@ -48,10 +48,16 @@ defmodule Actuator.Jobs do
     job =
       Journal.serialized(fn ->
         Repo.transaction(fn ->
+          # Read inside the lock: a deploy that committed after the caller loaded `t`
+          # must not hand this token to a version it already retired.
+          version_id =
+            Repo.one(from x in Transducer, where: x.id == ^t.id, select: x.current_version_id) ||
+              raise("#{t.name} has no deployed version")
+
           job =
             Repo.insert!(%Job{
               transducer_id: t.id,
-              version_id: t.current_version_id || raise("#{t.name} has no deployed version"),
+              version_id: version_id,
               transducer: t.name,
               token: token,
               status: "queued"
@@ -202,9 +208,6 @@ defmodule Actuator.Jobs do
   @doc "Runs one claimed job to its end and records the outcome."
   @spec run(Job.t()) :: Job.t()
   def run(%Job{} = job) do
-    # The version the token was accepted on, whatever is deployed now (PRD PR-19).
-    v = Versions.get!(job.version_id)
-    net = Versions.net(v)
     me = self()
 
     journal = fn event ->
@@ -212,8 +215,19 @@ defmodule Actuator.Jobs do
       send(me, {:journal, job.id, event})
     end
 
-    actions = Transducers.actions(v, net, %{job_id: job.id, transducer: job.transducer})
-    {code, result} = execute(net, actions, v.entry_place, v.time_budget_ms, job, journal)
+    # The version the token was accepted on, whatever is deployed now (PRD
+    # PR-19). A version that cannot be built any more closes the job failed
+    # rather than leaving it running.
+    {code, result} =
+      try do
+        v = Versions.get!(job.version_id)
+        net = Versions.net(v)
+        actions = Transducers.actions(v, net, %{job_id: job.id, transducer: job.transducer})
+        execute(net, actions, v.entry_place, v.time_budget_ms, job, journal)
+      rescue
+        e -> {500, %{"error" => "cannot run version: " <> Exception.message(e)}}
+      end
+
     flush(job.id)
     {status, result} = settle(job, code, result)
     finish(job, status, code, result)
@@ -343,7 +357,13 @@ defmodule Actuator.Jobs do
       |> Repo.update!()
 
     Telemetry.job(:finished, %{transducer: job.transducer, status: status, code: code})
-    _ = Versions.retire_if_quiescent(job.version_id)
+    # With the journal down the version stays retiring; the next closing job retires it.
+    try do
+      _ = Versions.retire_if_quiescent(job.version_id)
+    rescue
+      Journal.WriteError -> :ok
+    end
+
     broadcast(job)
   end
 

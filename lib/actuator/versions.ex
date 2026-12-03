@@ -18,7 +18,9 @@ defmodule Actuator.Versions do
           {:ok, Version.t()} | {:error, Ecto.Changeset.t()}
   def create_draft(%Transducer{id: id}, attrs, author) when is_binary(author) do
     number =
-      (Repo.one(from v in Version, where: v.transducer_id == ^id, select: max(v.number)) || 0) + 1
+      Map.get(attrs, :number) ||
+        (Repo.one(from v in Version, where: v.transducer_id == ^id, select: max(v.number)) || 0) +
+          1
 
     %Version{
       transducer_id: id,
@@ -26,9 +28,13 @@ defmodule Actuator.Versions do
       author: author,
       label: Map.get(attrs, :label) || Map.get(attrs, "label") || "p-" <> Ecto.UUID.generate()
     }
-    |> Version.changeset(Map.drop(attrs, [:label, "label"]))
+    |> Version.changeset(Map.drop(attrs, [:label, "label", :number]))
     |> Repo.insert()
   end
+
+  @doc "A version by its policy label, or nil."
+  @spec by_label(String.t()) :: Version.t() | nil
+  def by_label(label) when is_binary(label), do: Repo.get_by(Version, label: label)
 
   @doc "Fetches by id; raises when missing."
   @spec get!(integer) :: Version.t()
@@ -156,32 +162,48 @@ defmodule Actuator.Versions do
   def retire_if_quiescent(nil), do: :not_retiring
 
   def retire_if_quiescent(version_id) do
-    busy? =
-      Repo.exists?(
-        from j in Job, where: j.version_id == ^version_id and j.status in ["queued", "running"]
-      )
+    Journal.serialized(fn ->
+      Repo.transaction(fn ->
+        busy? =
+          Repo.exists?(
+            from j in Job,
+              where: j.version_id == ^version_id and j.status in ["queued", "running"]
+          )
 
-    case Repo.get(Version, version_id) do
-      %Version{status: "retiring"} when busy? ->
-        :busy
+        case Repo.get(Version, version_id) do
+          %Version{status: "retiring"} when busy? ->
+            :busy
 
-      %Version{status: "retiring", transducer_id: tid} = v ->
-        v
-        |> Ecto.Changeset.change(status: "retired", retired_at: DateTime.utc_now())
-        |> Repo.update!()
+          %Version{status: "retiring", transducer_id: tid, number: number} ->
+            # One conditional update, so two workers closing jobs at once retire it once.
+            {count, _} =
+              Repo.update_all(
+                from(v in Version, where: v.id == ^version_id and v.status == "retiring"),
+                set: [status: "retired", retired_at: DateTime.utc_now()]
+              )
 
-        name = Repo.one(from t in Transducer, where: t.id == ^tid, select: t.name)
+            if count == 1 do
+              name = Repo.one(from t in Transducer, where: t.id == ^tid, select: t.name)
 
-        Journal.record!(%{
-          topic: "version.retired",
-          transducer: name,
-          data: %{"transducer" => name, "number" => v.number}
-        })
+              Journal.record!(%{
+                topic: "version.retired",
+                transducer: name,
+                data: %{"transducer" => name, "number" => number}
+              })
 
-        :retired
+              :retired
+            else
+              :not_retiring
+            end
 
-      _ ->
-        :not_retiring
+          _ ->
+            :not_retiring
+        end
+      end)
+    end)
+    |> case do
+      {:ok, outcome} -> outcome
+      {:error, _} -> :not_retiring
     end
   end
 
@@ -196,16 +218,22 @@ defmodule Actuator.Versions do
           {:ok, Version.t()} | {:error, Ecto.Changeset.t() | String.t()}
   def import(loaded, opts) do
     Repo.transaction(fn ->
-      with {:ok, _} <- each(loaded.modules, &Actuator.Artifacts.upsert_module/1),
+      with nil <- by_label(loaded.label),
+           {:ok, _} <- each(loaded.modules, &Actuator.Artifacts.upsert_module/1),
            {:ok, specs} <- each(loaded.specs, &Actuator.Artifacts.upsert_spec/1),
            {:ok, t} <- transducer_for(loaded.transducer, loaded.attrs),
            attrs =
-             loaded.attrs |> Map.put(:label, loaded.label) |> Map.put(:manifest, loaded.manifest),
+             loaded.attrs
+             |> Map.put(:label, loaded.label)
+             |> Map.put(:manifest, loaded.manifest)
+             |> Map.put(:number, loaded.number),
            {:ok, v} <- create_draft(t, attrs, loaded.author),
            {:ok, _} <- bind_loaded(v, loaded.bindings, Map.new(specs, &{&1.name, &1})),
            {:ok, v} <- mark_approved(v, opts[:approved_by]) do
         v
       else
+        # The same artifacts again (a retried deploy): the version they already made.
+        %Version{} = existing -> existing
         {:error, reason} -> Repo.rollback(reason)
       end
     end)

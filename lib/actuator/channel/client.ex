@@ -63,14 +63,25 @@ defmodule Actuator.Channel.Client do
   is journaled with the remote url.
   """
   @spec deploy(Version.t(), String.t()) :: {:ok, map} | {:error, String.t()}
-  def deploy(%Version{} = v, approved_by) when is_binary(approved_by) do
-    body = %{"bundle" => Artifacts.bundle(v), "approved_by" => approved_by}
+  def deploy(%Version{status: "approved"} = v, approved_by) when is_binary(approved_by) do
+    bundle = Artifacts.bundle(v)
+    body = %{"bundle" => bundle, "approved_by" => approved_by}
 
-    with {:ok, c} <- config(),
+    with :ok <- unchanged(v, bundle),
+         {:ok, c} <- config(),
          {:ok, result} <- request(c, :post, "/channel/deploy", json: body) do
       mark_deployed_remote(v, c.url)
       {:ok, result}
     end
+  end
+
+  def deploy(%Version{status: status}, _approved_by), do: {:error, "version is #{status}"}
+
+  # What was approved is what is sent: the carried specs and modules must hash as the stored manifest says.
+  defp unchanged(%Version{manifest: manifest}, bundle) do
+    if Artifacts.composition(manifest) == Artifacts.composition(bundle["manifest.tcl"]),
+      do: :ok,
+      else: {:error, "manifest: the version's specs or modules differ from what was approved"}
   end
 
   @doc "Journal entries after the cursor, as CloudEvents, with the new cursor."

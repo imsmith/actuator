@@ -102,6 +102,17 @@ if config_env() == :prod do
   # Interface, port, and host come from the block above; nothing is pinned here.
   config :actuator, ActuatorWeb.Endpoint, secret_key_base: secret_key_base
 
+  # The channel (PRD PR-19). ACTUATOR_CHANNEL_FILE is what the runtime writes and
+  # a colocated authoring node reads; ACTUATOR_CHANNEL_PUBLIC_URL is the https
+  # address the runtime announces when TLS terminates in front of it. An
+  # authoring node reaching a remote instance sets ACTUATOR_CHANNEL_URL and the
+  # secret name holding that instance's credential, ACTUATOR_CHANNEL_SECRET.
+  config :actuator, Actuator.Channel,
+    file: System.get_env("ACTUATOR_CHANNEL_FILE") || "/var/lib/actuator/channel",
+    public_url: System.get_env("ACTUATOR_CHANNEL_PUBLIC_URL"),
+    url: System.get_env("ACTUATOR_CHANNEL_URL"),
+    credential_secret: System.get_env("ACTUATOR_CHANNEL_SECRET")
+
   # ## SSL Support
   #
   # To get SSL working, you will need to add the `https` key

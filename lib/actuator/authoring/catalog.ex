@@ -59,17 +59,15 @@ defmodule Actuator.Authoring.Catalog do
     end
   end
 
-  @doc "The catalog's git revision, or `-` when the directory is not a repository."
+  @doc "The git revision the catalog directory is at (its own repository or the one enclosing it), or `-`."
   @spec revision(t) :: String.t()
   def revision(%__MODULE__{path: path}) when is_binary(path) do
-    if File.dir?(Path.join(path, ".git")) do
-      case System.cmd("git", ["-C", path, "rev-parse", "HEAD"], stderr_to_stdout: true) do
-        {out, 0} -> String.trim(out)
-        _ -> "-"
-      end
-    else
-      "-"
+    case System.cmd("git", ["-C", path, "rev-parse", "HEAD"], stderr_to_stdout: true) do
+      {out, 0} -> String.trim(out)
+      _ -> "-"
     end
+  rescue
+    ErlangError -> "-"
   end
 
   def revision(_), do: "-"

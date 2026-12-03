@@ -144,4 +144,52 @@ defmodule Actuator.Channel.ClientTest do
     assert {:ok, [%{"subject" => "jobs/3"}], 7} = Client.journal(0)
     assert {:ok, [%{"transducer" => "lights"}]} = Client.versions()
   end
+
+  test "the sent manifest keeps the stored catalog line, and a changed spec refuses to deploy" do
+    test = self()
+
+    Req.Test.stub(Client, fn conn ->
+      send(test, {:manifest, conn.body_params["bundle"]["manifest.tcl"]})
+      conn |> Plug.Conn.put_status(201) |> Req.Test.json(%{"version" => 1})
+    end)
+
+    v = approved()
+
+    {:ok, v} =
+      v
+      |> Ecto.Changeset.change(
+        manifest:
+          String.replace(
+            Actuator.Artifacts.bundle(v)["manifest.tcl"],
+            "catalog - -",
+            "catalog /somewhere abc123"
+          )
+      )
+      |> Actuator.Repo.update()
+
+    assert {:ok, _} = Client.deploy(v, "bob")
+    assert_received {:manifest, sent}
+    assert sent =~ "catalog /somewhere abc123"
+
+    v2 = approved()
+
+    {:ok, v2} =
+      v2
+      |> Ecto.Changeset.change(
+        manifest: Actuator.Artifacts.bundle(v2)["manifest.tcl"] <> "spec ghost 0000\n"
+      )
+      |> Actuator.Repo.update()
+
+    assert {:error, msg} = Client.deploy(v2, "bob")
+    assert msg =~ "differs" or msg =~ "manifest"
+  end
+
+  test "only an approved version is sent" do
+    t = transducer_fixture()
+
+    {:ok, draft} =
+      Versions.create_draft(t, %{source: other_source(), entry_place: "inbox"}, "alice")
+
+    assert {:error, "version is draft"} = Client.deploy(draft, "bob")
+  end
 end

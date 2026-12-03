@@ -34,9 +34,11 @@ defmodule Actuator.Channel do
     end
   end
 
-  @doc "The channel file path from config."
+  @default_file "/var/lib/actuator/channel"
+
+  @doc "The channel file path from config, `#{@default_file}` by default."
   @spec channel_file() :: Path.t()
-  def channel_file, do: Keyword.fetch!(config(), :file)
+  def channel_file, do: Keyword.get(config(), :file) || @default_file
 
   @doc "Whether a plain http url is accepted (dev and test)."
   @spec insecure?() :: boolean

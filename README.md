@@ -307,17 +307,23 @@ first lamp setState tighten getDevice 10000 {id device state state}
 second lamp setState tighten getDevice 10000 {id other state state}
 ```
 
-The manifest names what the version was composed from: the catalog and its
-git revision, and the SHA-256 of every spec and module carried. Loading the
+The manifest names what the version was composed from: the catalog path and
+its git revision (`-` in this run, where the catalog directory was not yet
+read as part of the enclosing repository), and the SHA-256 of every spec and
+module carried. Loading the
 directory into a fresh environment rebuilds the same version; a hash that no
 longer matches is reported, not refused.
 
 On `/admin/deployments`, act as `bob` and approve. `alice` cannot: a
 principal never approves their own version. Then deploy. The bundle goes to
 `POST /channel/deploy` with the bearer credential; the runtime rebuilds the
-version, records `bob` as approver, journals `version.deployed`, and answers
-with the secret names it does not hold, if any. Without the credential the
-API answers 401 and nothing else.
+version under the manifest's number and label, records `bob` as approver,
+journals `version.deployed`, and answers with the secret names it does not
+hold, if any. The same bundle again is the same version, not a second one.
+Without the credential the API answers 401 and nothing else. A spec that
+changes while a version still binds to it is superseded, never changed under
+that version: the old row is renamed with a content hash and the new content
+takes the name.
 
 A deploy disturbs no run. With version 2 deployed, a detection on a lamp that
 takes eight seconds to answer was posted, and version 3 deployed five seconds

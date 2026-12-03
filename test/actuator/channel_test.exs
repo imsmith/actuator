@@ -41,4 +41,9 @@ defmodule Actuator.ChannelTest do
     assert_receive {:DOWN, ^ref, :process, ^pid, _}
     refute File.exists?(path)
   end
+
+  test "the channel file has a default when nothing is configured" do
+    Application.put_env(:actuator, Channel, [])
+    assert Channel.channel_file() == "/var/lib/actuator/channel"
+  end
 end

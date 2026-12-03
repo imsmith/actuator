@@ -27,6 +27,7 @@ defmodule Actuator.Artifacts do
 
   @type loaded :: %{
           transducer: String.t(),
+          number: pos_integer,
           attrs: map,
           bindings: [map],
           specs: [%{name: String.t(), source: String.t(), secret_name: String.t() | nil}],
@@ -95,13 +96,22 @@ defmodule Actuator.Artifacts do
   end
 
   def load(%{} = bundle) do
-    with {:ok, manifest} <- fetch(bundle, "manifest.tcl"),
+    with :ok <- all_binaries(bundle),
+         {:ok, manifest} <- fetch(bundle, "manifest.tcl"),
          {:ok, source} <- fetch(bundle, "action-model.cpn.tcl"),
          {:ok, commands} <- tcl_commands(manifest, "manifest.tcl"),
-         {:ok, bindings} <- decode_bindings(Map.get(bundle, "bindings.tcl", "")) do
-      m = Enum.group_by(commands, &hd/1, &tl/1)
-      one = fn key -> m |> Map.get(key, [[nil]]) |> hd() |> hd() end
-      secrets = Map.new(Map.get(m, "secret", []), fn [spec, secret] -> {spec, secret} end)
+         {:ok, bindings} <- decode_bindings(Map.get(bundle, "bindings.tcl", "")),
+         m = Enum.group_by(commands, &hd/1, &tl/1),
+         one = fn key -> m |> Map.get(key, [[nil]]) |> hd() |> List.first() end,
+         {:ok, transducer} <- required(one.("transducer"), "manifest.tcl: transducer"),
+         {:ok, budget} <-
+           integer(one.("time_budget_ms") || "60000", "manifest.tcl: time_budget_ms"),
+         {:ok, number} <- integer(one.("version") || "1", "manifest.tcl: version") do
+      secrets =
+        Map.new(Map.get(m, "secret", []), fn
+          [spec, secret | _] -> {spec, secret}
+          _ -> {nil, nil}
+        end)
 
       specs =
         for {"specs/" <> file, src} <- bundle do
@@ -118,18 +128,19 @@ defmodule Actuator.Artifacts do
 
       {:ok,
        %{
-         transducer: one.("transducer"),
+         transducer: transducer,
+         number: number,
          attrs: %{
            source: source,
            entry_place: one.("entry_place"),
-           time_budget_ms: String.to_integer(one.("time_budget_ms") || "60000")
+           time_budget_ms: budget
          },
          bindings: bindings,
          specs: specs,
          modules: modules,
          author: one.("author") || "unknown",
          approved_by: dash(one.("approved_by")),
-         label: one.("label"),
+         label: one.("label") || "p-" <> Ecto.UUID.generate(),
          manifest: manifest,
          diagnostics: diagnostics
        }}
@@ -155,7 +166,7 @@ defmodule Actuator.Artifacts do
     {path, revision} =
       case catalog do
         %{path: path} when is_binary(path) -> {path, Actuator.Authoring.Catalog.revision(catalog)}
-        _ -> {"-", "-"}
+        _ -> stored_catalog_line(v.manifest)
       end
 
     [
@@ -174,6 +185,27 @@ defmodule Actuator.Artifacts do
       for m <- modules, do: ["terms", m.name, sha256(files["data-model/#{m.name}.yang"])]
     )
     |> Enum.map_join("", fn words -> Enum.map_join(words, " ", &word/1) <> "\n" end)
+  end
+
+  # Without a catalog at hand (the channel client), the version's own manifest says where it came from.
+  defp stored_catalog_line(nil), do: {"-", "-"}
+
+  defp stored_catalog_line(manifest) do
+    case Regex.run(~r/^catalog (\S+) (\S+)$/m, manifest) do
+      [_, path, revision] -> {path, revision}
+      _ -> {"-", "-"}
+    end
+  end
+
+  @doc "The `spec` and `terms` lines of a manifest: what a version was composed from."
+  @spec composition(String.t() | nil) :: [String.t()]
+  def composition(nil), do: []
+
+  def composition(manifest) do
+    manifest
+    |> String.split("\n")
+    |> Enum.filter(&String.starts_with?(&1, ["spec ", "terms "]))
+    |> Enum.sort()
   end
 
   defp encode_bindings(bindings) do
@@ -228,6 +260,23 @@ defmodule Actuator.Artifacts do
     end
   end
 
+  defp all_binaries(bundle) do
+    case Enum.find(bundle, fn {k, v} -> not (is_binary(k) and is_binary(v)) end) do
+      nil -> :ok
+      {k, _} -> {:error, "#{inspect(k)}: every file is a path and text"}
+    end
+  end
+
+  defp required(nil, what), do: {:error, "#{what} is missing"}
+  defp required(value, _what), do: {:ok, value}
+
+  defp integer(text, what) do
+    case Integer.parse(to_string(text)) do
+      {n, ""} -> {:ok, n}
+      _ -> {:error, "#{what} is not an integer: #{text}"}
+    end
+  end
+
   defp fetch(bundle, path) do
     case Map.fetch(bundle, path) do
       {:ok, contents} when is_binary(contents) -> {:ok, contents}
@@ -246,22 +295,22 @@ defmodule Actuator.Artifacts do
     with {:ok, lines} <- tcl_commands(text, "bindings.tcl") do
       Enum.reduce_while(lines, {:ok, []}, fn
         [transition, spec, op, effect, snapshot, timeout, slots], {:ok, acc} ->
-          case ExCpn.Tcl.words(slots) do
-            {:ok, words} when rem(length(words), 2) == 0 ->
-              b = %{
-                transition: transition,
-                spec: spec,
-                operation_id: op,
-                effect: effect,
-                snapshot_operation_id: dash(snapshot),
-                timeout_ms: String.to_integer(timeout),
-                slots: words |> Enum.chunk_every(2) |> Map.new(fn [s, f] -> {s, f} end)
-              }
+          with {:ok, words} when rem(length(words), 2) == 0 <- ExCpn.Tcl.words(slots),
+               {:ok, timeout_ms} <- integer(timeout, "bindings.tcl: timeout for #{transition}") do
+            b = %{
+              transition: transition,
+              spec: spec,
+              operation_id: op,
+              effect: effect,
+              snapshot_operation_id: dash(snapshot),
+              timeout_ms: timeout_ms,
+              slots: words |> Enum.chunk_every(2) |> Map.new(fn [s, f] -> {s, f} end)
+            }
 
-              {:cont, {:ok, acc ++ [b]}}
-
-            _ ->
-              {:halt, {:error, "bindings.tcl: slots for #{transition} are not pairs"}}
+            {:cont, {:ok, acc ++ [b]}}
+          else
+            {:error, msg} when is_binary(msg) -> {:halt, {:error, msg}}
+            _ -> {:halt, {:error, "bindings.tcl: slots for #{transition} are not pairs"}}
           end
 
         words, _ ->
@@ -285,24 +334,9 @@ defmodule Actuator.Artifacts do
 
   @doc false
   def upsert_spec(%{name: name, source: source, secret_name: secret}) do
-    attrs = %{name: name, source: source}
-    attrs = if secret, do: Map.put(attrs, :secret_name, secret), else: attrs
-
-    case ApiSpecs.get_by_name(name) do
-      nil ->
-        ApiSpecs.create_api_spec(
-          Map.put(
-            attrs,
-            :base_url,
-            get_in(Jason.decode!(source), ["servers", Access.at(0), "url"])
-          )
-        )
-
-      %ApiSpec{source: ^source} = spec when is_nil(secret) ->
-        {:ok, spec}
-
-      spec ->
-        ApiSpecs.update_api_spec(spec, attrs)
+    case Jason.decode(source) do
+      {:ok, _} -> ApiSpecs.upsert_content(name, source, secret_name: secret)
+      {:error, _} -> {:error, "specs/#{name}.json is not JSON"}
     end
   end
 

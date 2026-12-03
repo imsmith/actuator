@@ -24,9 +24,16 @@ defmodule Actuator.Channel.Announce do
     Process.flag(:trap_exit, true)
     file = Channel.channel_file()
     File.mkdir_p!(Path.dirname(file))
-    File.write!(file, "#{ActuatorWeb.Endpoint.public_url()} #{Channel.credential()}\n")
+    # Mode first, then the credential: no instant at which the file is readable by others.
+    File.touch!(file)
     File.chmod!(file, 0o600)
+    File.write!(file, "#{public_url()} #{Channel.credential()}\n")
     {:ok, file}
+  end
+
+  # Behind a TLS terminator the announced url is the https one the operator configures.
+  defp public_url do
+    Keyword.get(Channel.config(), :public_url) || ActuatorWeb.Endpoint.public_url()
   end
 
   @impl true

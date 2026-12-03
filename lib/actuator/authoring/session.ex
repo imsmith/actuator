@@ -173,30 +173,11 @@ defmodule Actuator.Authoring.Session do
     end)
   end
 
-  # The catalog is the source of truth: a stored spec of the same name is refreshed from it.
+  # The catalog is the source of truth for a name; a spec a version already
+  # binds to is superseded, never changed under it (ApiSpecs.upsert_content/3).
   defp store_spec(spec_name, catalog) do
     document = Map.fetch!(catalog.specs, spec_name)
-
-    attrs = %{
-      name: spec_name,
-      source: Jason.encode!(document),
-      base_url: get_in(document, ["servers", Access.at(0), "url"])
-    }
-
-    case ApiSpecs.get_by_name(spec_name) do
-      nil ->
-        ApiSpecs.create_api_spec(attrs)
-
-      %{source: source} = spec when source == attrs.source ->
-        {:ok, spec}
-
-      # base_url is deployment configuration, not spec content: a stored one stands
-      %{base_url: url} = spec when is_binary(url) and url != "" ->
-        ApiSpecs.update_api_spec(spec, Map.delete(attrs, :base_url))
-
-      spec ->
-        ApiSpecs.update_api_spec(spec, attrs)
-    end
+    ApiSpecs.upsert_content(spec_name, Jason.encode!(document))
   end
 
   defp bind_all(version, templates, specs) do

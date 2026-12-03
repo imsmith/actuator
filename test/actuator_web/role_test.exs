@@ -31,6 +31,16 @@ defmodule ActuatorWeb.RoleTest do
     assert html_response(get(conn, ~p"/admin/transducers"), 200)
   end
 
+  test "live navigation cannot cross into routes the node does not serve", %{conn: conn} do
+    import Phoenix.LiveViewTest
+    Application.put_env(:actuator, :role, :runtime)
+    {:ok, view, _} = live(conn, ~p"/admin/transducers")
+    # Crossing live sessions is a full request, which the Role plug answers 404.
+    assert {:error, {:redirect, %{to: to}}} = live_redirect(view, to: ~p"/admin/authoring")
+    assert to =~ "/admin/authoring"
+    assert html_response(get(conn, ~p"/admin/authoring"), 404) =~ "not served"
+  end
+
   test "the role is read from config and defaults to both" do
     assert Actuator.role() == :both
     Application.put_env(:actuator, :role, :runtime)

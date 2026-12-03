@@ -2,7 +2,9 @@ defmodule Actuator.Versions.DeployTest do
   use Actuator.DataCase, async: false
 
   import Actuator.TransducersFixtures
-  alias Actuator.{Jobs, Journal, Repo, Transducers, Versions}
+  import Actuator.ApiSpecsFixtures
+  alias Actuator.{ApiSpecs, Artifacts, Jobs, Journal, Repo, Transducers, Versions}
+  alias Actuator.Transducers.Action
 
   setup do
     {:ok, _} = Actuator.Principals.create("bob", ["approve"])
@@ -64,5 +66,63 @@ defmodule Actuator.Versions.DeployTest do
       entries |> Enum.reverse() |> Enum.find(&(elem(&1, 0) == "version.deployed"))
 
     assert %{"transducer" => _, "number" => 2, "previous" => 1, "approved_by" => "bob"} = data
+  end
+
+  test "a spec that changes under a bound version keeps the old content for that version" do
+    Req.Test.set_req_test_to_shared(%{})
+    on_exit(fn -> Req.Test.set_req_test_to_private(%{}) end)
+    Req.Test.stub(Action, fn conn -> Req.Test.json(conn, %{"ok" => true}) end)
+    spec = api_spec_fixture(%{name: "lamp", source: lamp_json(), base_url: "http://lamp.test"})
+    t = transducer_fixture()
+    v1 = Versions.current(t)
+
+    {:ok, _} =
+      Transducers.bind(v1, "handle", spec, "setState", %{"id" => "id", "state" => "state"})
+
+    job = Jobs.enqueue(t, %{"id" => "lamp-1", "state" => "on"})
+
+    # The same name arrives with content that no longer has setState.
+    without =
+      lamp_json()
+      |> Jason.decode!()
+      |> update_in(["paths"], &Map.delete(&1, "/devices/{id}/state"))
+      |> Jason.encode!()
+
+    {:ok, fresh} = Artifacts.upsert_spec(%{name: "lamp", source: without, secret_name: nil})
+    assert fresh.name == "lamp" and fresh.id != spec.id
+    assert %{name: "lamp-" <> _} = ApiSpecs.get_api_spec!(spec.id)
+
+    :ok = Jobs.work()
+    assert %{status: "succeeded"} = Jobs.get(t.name, job.id)
+  end
+
+  test "a run on a version that is not bindable closes failed instead of staying running" do
+    t = transducer_fixture()
+    job = Jobs.enqueue(t, %{"x" => 1})
+    v = Versions.current(t)
+
+    Repo.query!("UPDATE transducer_versions SET source = 'not a net' WHERE id = ?", [v.id])
+    :ok = Jobs.work()
+    assert %{status: "failed", code: 500, result: %{"error" => _}} = Jobs.get(t.name, job.id)
+  end
+
+  test "retirement with the journal down leaves the version retiring and the job closed" do
+    t = transducer_fixture()
+    v1 = Versions.current(t)
+    job = Jobs.enqueue(t, %{"x" => 1})
+    {:ok, _} = Versions.deploy(approved_draft(t))
+    assert Versions.get!(v1.id).status == "retiring"
+    Repo.query!("DROP TABLE journal")
+    :ok = Jobs.work()
+    assert %{status: "failed"} = Jobs.get(t.name, job.id)
+    assert Versions.get!(v1.id).status == "retiring"
+  end
+
+  test "a detection accepted during a deploy runs on the version current at acceptance" do
+    t = transducer_fixture()
+    stale = t
+    {:ok, v2} = Versions.deploy(approved_draft(t))
+    job = Jobs.enqueue(stale, %{"x" => 1})
+    assert job.version_id == v2.id
   end
 end

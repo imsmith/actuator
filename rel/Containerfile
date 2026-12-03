@@ -9,6 +9,7 @@
 #   ACTUATOR_SECRETS_SEED openssl rand -base64 32
 #   PORT                  listener port; PHX_HOST the public host name
 #   ACTUATOR_CHANNEL_FILE the channel file (runtime writes it, a colocated authoring node reads it)
+#   ACTUATOR_CHANNEL_PUBLIC_URL  the https address the runtime announces (behind the TLS terminator)
 #   ACTUATOR_CHANNEL_URL / ACTUATOR_CHANNEL_SECRET  the remote instance, for an authoring node
 #
 # TLS (NFR-05) terminates in front of the container (Caddy); the listener and the
@@ -36,7 +37,7 @@ RUN mix compile && mix assets.deploy && mix release ${RELEASE} --overwrite
 
 FROM docker.io/library/debian:trixie-slim
 ARG RELEASE
-ENV RELEASE=${RELEASE} LANG=C.UTF-8 PHX_SERVER=true \
+ENV RELEASE=${RELEASE} LANG=C.UTF-8 PHX_SERVER=true PORT=4000 \
     DATABASE_PATH=/var/lib/actuator/${RELEASE}.db ACTUATOR_CHANNEL_FILE=/var/lib/actuator/channel
 RUN apt-get update && apt-get install -y --no-install-recommends \
       libstdc++6 openssl libncurses6 ca-certificates \

@@ -40,33 +40,39 @@ defmodule ActuatorWeb.Router do
   end
 
   # The authoring environment's pages (PRD NFR-04: the `authoring` release).
+  # Each role has its own live_session, so a live navigation across them is a
+  # full request through the Role plug, and on_mount guards the mount itself.
   scope "/admin", ActuatorWeb do
     pipe_through [:browser, :authoring_node]
 
-    live "/authoring", AuthoringLive, :index
-    live "/deployments", DeploymentsLive, :index
+    live_session :authoring_pages, on_mount: {ActuatorWeb.Plugs.Role, :authoring} do
+      live "/authoring", AuthoringLive, :index
+      live "/deployments", DeploymentsLive, :index
+    end
   end
 
   # The runtime's admin pages (the `actuator` release).
   scope "/admin", ActuatorWeb do
     pipe_through [:browser, :runtime_node]
 
-    live "/transducers", TransducerLive.Index, :index
-    live "/transducers/new", TransducerLive.Form, :new
-    live "/transducers/:id", TransducerLive.Show, :show
-    live "/transducers/:id/edit", TransducerLive.Form, :edit
+    live_session :runtime_pages, on_mount: {ActuatorWeb.Plugs.Role, :runtime} do
+      live "/transducers", TransducerLive.Index, :index
+      live "/transducers/new", TransducerLive.Form, :new
+      live "/transducers/:id", TransducerLive.Show, :show
+      live "/transducers/:id/edit", TransducerLive.Form, :edit
 
-    live "/api_specs", ApiSpecLive.Index, :index
-    live "/api_specs/new", ApiSpecLive.Form, :new
-    live "/api_specs/:id", ApiSpecLive.Show, :show
-    live "/api_specs/:id/edit", ApiSpecLive.Form, :edit
+      live "/api_specs", ApiSpecLive.Index, :index
+      live "/api_specs/new", ApiSpecLive.Form, :new
+      live "/api_specs/:id", ApiSpecLive.Show, :show
+      live "/api_specs/:id/edit", ApiSpecLive.Form, :edit
 
-    live "/yang_modules", YangModuleLive.Index, :index
-    live "/yang_modules/new", YangModuleLive.Form, :new
-    live "/yang_modules/:id", YangModuleLive.Show, :show
-    live "/yang_modules/:id/edit", YangModuleLive.Form, :edit
+      live "/yang_modules", YangModuleLive.Index, :index
+      live "/yang_modules/new", YangModuleLive.Form, :new
+      live "/yang_modules/:id", YangModuleLive.Show, :show
+      live "/yang_modules/:id/edit", YangModuleLive.Form, :edit
 
-    live "/listener", ListenerDocLive, :index
+      live "/listener", ListenerDocLive, :index
+    end
   end
 
   pipeline :api do
