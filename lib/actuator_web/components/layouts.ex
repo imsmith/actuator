@@ -9,6 +9,7 @@ defmodule ActuatorWeb.Layouts do
 
   @sections [
     {:authoring, "Authoring", "m-edit", "/admin/authoring"},
+    {:deployments, "Deployments", "m-send", "/admin/deployments"},
     {:transducers, "Transducers", "m-hub", "/admin/transducers"},
     {:api_specs, "API specs", "m-external", "/admin/api_specs"},
     {:yang_modules, "YANG", "m-tool", "/admin/yang_modules"},

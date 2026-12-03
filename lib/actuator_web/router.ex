@@ -30,6 +30,7 @@ defmodule ActuatorWeb.Router do
     pipe_through :browser
 
     live "/authoring", AuthoringLive, :index
+    live "/deployments", DeploymentsLive, :index
 
     live "/transducers", TransducerLive.Index, :index
     live "/transducers/new", TransducerLive.Form, :new

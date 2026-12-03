@@ -15,6 +15,7 @@ config :actuator, Actuator.Authoring,
 
 # Outbound API calls are stubbed with Req.Test.
 config :actuator, req_options: [plug: {Req.Test, Actuator.Transducers.Action}]
+config :actuator, channel_req_options: [plug: {Req.Test, Actuator.Channel.Client}]
 
 # No queue workers: tests run jobs with Actuator.Jobs.work/0 inside the sandbox.
 config :actuator, workers: 0
