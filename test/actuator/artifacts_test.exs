@@ -22,6 +22,10 @@ defmodule Actuator.ArtifactsTest do
   id: $device
   state: $state
   ```
+
+  ```scenarios
+  every-action-fires
+  ```
   """
 
   setup do
@@ -46,7 +50,11 @@ defmodule Actuator.ArtifactsTest do
              "action-model.cpn.tcl",
              "bindings.tcl",
              "data-model",
+             "drawings",
+             "dry-run.tcl",
              "manifest.tcl",
+             "scenario-results.tcl",
+             "scenarios",
              "specs"
            ]
 
@@ -116,5 +124,31 @@ defmodule Actuator.ArtifactsTest do
     File.rm!(Path.join(dir, "action-model.cpn.tcl"))
     assert {:error, msg} = Artifacts.load(dir)
     assert msg =~ "action-model.cpn.tcl"
+  end
+
+  test "artifacts include drawings, scenarios and the dry run, and round-trip", %{
+    catalog: c,
+    dir: dir
+  } do
+    {:ok, v} = accept_lamp_policy(c, author: "alice", artifacts_dir: dir)
+    assert File.exists?(Path.join(dir, "drawings/net.svg"))
+    assert File.read!(Path.join(dir, "drawings/context.svg")) =~ ~s(class="enforcement-point")
+    assert File.read!(Path.join(dir, "scenarios/lights.feature")) =~ "Scenario:"
+    assert File.read!(Path.join(dir, "dry-run.tcl")) =~ "passed yes"
+    assert File.read!(Path.join(dir, "manifest.tcl")) =~ ~r/^drawing net [0-9a-f]{64}$/m
+    original = Artifacts.bundle(v)
+    Repo.delete_all(Transducer)
+    Repo.delete_all(Actuator.ApiSpecs.ApiSpec)
+    Repo.delete_all(Actuator.YangModules.YangModule)
+    {:ok, loaded} = Artifacts.load(dir)
+    assert loaded.scenarios =~ "Scenario:" and loaded.dry_run =~ "passed yes"
+    {:ok, v2} = Versions.import(loaded, [])
+    {:ok, _} = Actuator.Principals.create("bob", ["approve"])
+    assert v2.dry_run == v.dry_run and v2.scenarios == v.scenarios
+
+    assert Map.delete(Artifacts.bundle(v2), "manifest.tcl") ==
+             Map.delete(original, "manifest.tcl")
+
+    assert {:ok, _} = Versions.approve(v2, "bob")
   end
 end

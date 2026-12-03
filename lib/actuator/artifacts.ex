@@ -9,6 +9,11 @@ defmodule Actuator.Artifacts do
       data-model/<module>.yang  the YANG modules the net imports
       bindings.tcl              TRANSITION SPEC OPERATION EFFECT SNAPSHOT|- TIMEOUT_MS {slot field ...}
       specs/<name>.json         the OpenAPI documents the bindings use
+      scenarios/<name>.feature  the scenarios the version was accepted with (PR-16)
+      scenario-results.tcl      one `scenario {NAME} passed|failed {MESSAGE}` per line
+      dry-run.tcl               the recorded dry run (PR-11)
+      drawings/net.svg          the net, standard graphical form (PR-18)
+      drawings/context.svg      the context map
 
   The manifest names the catalog revision and the SHA-256 of every carried
   spec and module, so a reader can tell what the version was composed from.
@@ -28,6 +33,9 @@ defmodule Actuator.Artifacts do
   @type loaded :: %{
           transducer: String.t(),
           number: pos_integer,
+          scenarios: String.t() | nil,
+          scenario_results: String.t() | nil,
+          dry_run: String.t() | nil,
           attrs: map,
           bindings: [map],
           specs: [%{name: String.t(), source: String.t(), secret_name: String.t() | nil}],
@@ -57,8 +65,48 @@ defmodule Actuator.Artifacts do
       %{"action-model.cpn.tcl" => v.source, "bindings.tcl" => encode_bindings(bindings)}
       |> Map.merge(Map.new(specs, &{"specs/#{&1.name}.json", spec_source(&1)}))
       |> Map.merge(Map.new(modules, &{"data-model/#{&1.name}.yang", &1.source}))
+      |> Map.merge(records(t, v))
+      |> Map.merge(drawings(t, v, bindings, specs, opts[:catalog]))
 
     Map.put(files, "manifest.tcl", manifest(t, v, specs, modules, files, opts[:catalog]))
+  end
+
+  # The acceptance records travel with the version; absent on a legacy (system) version.
+  defp records(%Transducer{name: name}, %Version{} = v) do
+    [
+      {"scenarios/#{name}.feature", v.scenarios},
+      {"scenario-results.tcl", v.scenario_results},
+      {"dry-run.tcl", v.dry_run}
+    ]
+    |> Enum.reject(fn {_, text} -> is_nil(text) end)
+    |> Map.new()
+  end
+
+  # Drawings (PRD PR-18) from the same source as the pages; symbols only when a catalog is at hand.
+  defp drawings(%Transducer{name: name}, %Version{} = v, bindings, specs, catalog) do
+    labels = Map.new(bindings, &{&1.transition, "#{&1.api_spec.name} #{&1.operation_id}"})
+
+    points =
+      for spec <- specs do
+        %{
+          name: spec.name,
+          base_url: spec.base_url,
+          actions: for(b <- bindings, b.api_spec_id == spec.id, do: b.transition)
+        }
+      end
+
+    symbols = if catalog, do: catalog.drawings, else: %{}
+
+    %{
+      "drawings/net.svg" => Actuator.Drawings.net_svg(Versions.net(v), labels),
+      "drawings/context.svg" =>
+        Actuator.Drawings.context_svg(%{
+          transducer: name,
+          callers: ["caller"],
+          enforcement_points: points,
+          symbols: symbols
+        })
+    }
   end
 
   @doc "Writes the bundle under `dir`, creating directories and overwriting files."
@@ -142,6 +190,10 @@ defmodule Actuator.Artifacts do
          approved_by: dash(one.("approved_by")),
          label: one.("label") || "p-" <> Ecto.UUID.generate(),
          manifest: manifest,
+         scenarios:
+           bundle |> Enum.find_value(fn {k, v} -> String.starts_with?(k, "scenarios/") && v end),
+         scenario_results: bundle["scenario-results.tcl"],
+         dry_run: bundle["dry-run.tcl"],
          diagnostics: diagnostics
        }}
     end
@@ -183,6 +235,10 @@ defmodule Actuator.Artifacts do
     |> Kernel.++(for s <- specs, s.secret_name, do: ["secret", s.name, s.secret_name])
     |> Kernel.++(
       for m <- modules, do: ["terms", m.name, sha256(files["data-model/#{m.name}.yang"])]
+    )
+    |> Kernel.++(
+      for {"drawings/" <> file, svg} <- Enum.sort(files),
+          do: ["drawing", Path.rootname(file), sha256(svg)]
     )
     |> Enum.map_join("", fn words -> Enum.map_join(words, " ", &word/1) <> "\n" end)
   end

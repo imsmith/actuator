@@ -23,6 +23,7 @@ defmodule Actuator.Authoring.Session do
               simulation: nil,
               scenarios: [],
               dry_run: nil,
+              context_map: "",
               diagnostics: [],
               elapsed_ms: 0
 
@@ -38,6 +39,7 @@ defmodule Actuator.Authoring.Session do
             simulation: Simulate.result() | nil,
             scenarios: [Actuator.Scenarios.Runner.result()],
             dry_run: Actuator.Authoring.DryRun.t() | nil,
+            context_map: String.t(),
             diagnostics: [String.t()],
             elapsed_ms: non_neg_integer
           }
@@ -73,6 +75,7 @@ defmodule Actuator.Authoring.Session do
       templates: resolved,
       sample: sample,
       simulation: simulation,
+      context_map: Actuator.Drawings.context_svg(context(doc, resolved, catalog)),
       diagnostics:
         Enum.map(doc.problems, fn {l, m} -> "line #{l}: #{m}" end) ++
           Derive.diagnostics(doc, catalog, resolved)
@@ -93,6 +96,32 @@ defmodule Actuator.Authoring.Session do
               |> Enum.map(&Actuator.Scenarios.Runner.run(&1, projection))
         }
     end
+  end
+
+  # The context map's content (PRD PR-18): one enforcement point per spec the actions use.
+  defp context(doc, resolved, %Catalog{} = catalog) do
+    points =
+      resolved
+      |> Enum.flat_map(fn
+        {%Action{name: n}, %Template{spec: spec}, _, _} -> [{spec, n}]
+        _ -> []
+      end)
+      |> Enum.group_by(&elem(&1, 0), &elem(&1, 1))
+      |> Enum.sort()
+      |> Enum.map(fn {spec, actions} ->
+        %{
+          name: spec,
+          base_url: get_in(catalog.specs, [spec, "servers", Access.at(0), "url"]),
+          actions: actions
+        }
+      end)
+
+    %{
+      transducer: doc.name || "transducer",
+      callers: ["caller"],
+      enforcement_points: points,
+      symbols: catalog.drawings
+    }
   end
 
   @doc """

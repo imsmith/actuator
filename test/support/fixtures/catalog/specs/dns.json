@@ -1,0 +1,23 @@
+{
+  "openapi": "3.0.3",
+  "info": {"title": "Demo DNS", "version": "1"},
+  "servers": [{"url": "http://dns.test"}],
+  "paths": {
+    "/zones/{zone}": {
+      "get": {
+        "operationId": "getZone",
+        "summary": "One zone",
+        "parameters": [{"name": "zone", "in": "path", "required": true, "schema": {"type": "string"}}],
+        "responses": {"200": {"description": "Zone", "content": {"application/json": {"schema": {"type": "object", "properties": {"zone": {"type": "string"}, "sinkhole": {"type": "boolean"}}}}}}}
+      }
+    },
+    "/zones/{zone}/sinkhole": {
+      "put": {
+        "operationId": "sinkhole",
+        "summary": "Sinkhole a zone",
+        "parameters": [{"name": "zone", "in": "path", "required": true, "schema": {"type": "string"}}],
+        "requestBody": {"required": true, "content": {"application/json": {"schema": {"type": "object", "required": ["sinkhole"], "properties": {"sinkhole": {"type": "boolean"}}}}}}
+      }
+    }
+  }
+}

@@ -7,7 +7,7 @@ defmodule Actuator.Authoring.Catalog do
       terms/      YANG modules whose typedefs are the vocabulary
       actions/    reusable action blocks, `.action` files
       scenarios/  Gherkin features, `.feature` files, by stem
-      drawings/   drawing elements (S5 Task 5)
+      drawings/   drawing elements: one `<symbol>` per `.svg`, by stem
 
   Loading never raises. A file that does not parse goes in `skipped` with
   its reason and the rest still load.
@@ -15,7 +15,13 @@ defmodule Actuator.Authoring.Catalog do
 
   alias Actuator.ApiSpecs.ApiSpec
 
-  defstruct path: nil, specs: %{}, terms: %{}, actions: %{}, scenarios: %{}, skipped: []
+  defstruct path: nil,
+            specs: %{},
+            terms: %{},
+            actions: %{},
+            scenarios: %{},
+            drawings: %{},
+            skipped: []
 
   @type t :: %__MODULE__{
           path: Path.t() | nil,
@@ -23,6 +29,7 @@ defmodule Actuator.Authoring.Catalog do
           terms: %{String.t() => ExYang.Model.Typedef.t()},
           actions: %{String.t() => String.t()},
           scenarios: %{String.t() => Actuator.Scenarios.Gherkin.Feature.t()},
+          drawings: %{String.t() => String.t()},
           skipped: [{Path.t(), String.t()}]
         }
 
@@ -39,6 +46,7 @@ defmodule Actuator.Authoring.Catalog do
     {terms, s2} = load_kind(path, "terms", ~w(.yang), &load_terms/1)
     {actions, s3} = load_kind(path, "actions", ~w(.action), &load_action/1)
     {scenarios, s4} = load_kind(path, "scenarios", ~w(.feature), &load_feature/1)
+    {drawings, s5} = load_kind(path, "drawings", ~w(.svg), &load_symbol/1)
 
     %__MODULE__{
       path: path,
@@ -46,7 +54,8 @@ defmodule Actuator.Authoring.Catalog do
       terms: terms |> Enum.flat_map(fn {_, typedefs} -> typedefs end) |> Map.new(),
       actions: Map.new(actions),
       scenarios: Map.new(scenarios),
-      skipped: s1 ++ s2 ++ s3 ++ s4
+      drawings: Map.new(drawings),
+      skipped: s1 ++ s2 ++ s3 ++ s4 ++ s5
     }
   end
 
@@ -111,6 +120,16 @@ defmodule Actuator.Authoring.Catalog do
     else
       [] -> {:error, "no operations"}
       {:error, reason} -> {:error, reason}
+    end
+  end
+
+  defp load_symbol(text) do
+    trimmed = String.trim(text)
+
+    cond do
+      not String.starts_with?(trimmed, "<symbol") -> {:error, "not a <symbol> element"}
+      String.contains?(trimmed, "<script") -> {:error, "scripts are not drawing elements"}
+      true -> {:ok, trimmed}
     end
   end
 

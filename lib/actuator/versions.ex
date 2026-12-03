@@ -275,7 +275,10 @@ defmodule Actuator.Versions do
              loaded.attrs
              |> Map.put(:label, loaded.label)
              |> Map.put(:manifest, loaded.manifest)
-             |> Map.put(:number, loaded.number),
+             |> Map.put(:number, loaded.number)
+             |> Map.put(:scenarios, loaded[:scenarios])
+             |> Map.put(:scenario_results, loaded[:scenario_results])
+             |> Map.put(:dry_run, loaded[:dry_run]),
            {:ok, v} <- create_draft(t, attrs, loaded.author),
            {:ok, _} <- bind_loaded(v, loaded.bindings, Map.new(specs, &{&1.name, &1})),
            {:ok, v} <- mark_approved(v, opts[:approved_by]) do
