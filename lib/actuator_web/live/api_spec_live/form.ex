@@ -43,7 +43,12 @@ defmodule ActuatorWeb.ApiSpecLive.Form do
             rows="18"
             spellcheck="false"
           />
-          <p :if={!inline?(@form)} id="api_spec-source-summary" class="ds-label">
+          <p :if={@reading} id="api_spec-reading" class="ds-label" role="status">
+            <.mark name="m-refresh" size={12} />
+            Reading {@reading.name} ({Float.round(@reading.size / 1_000_000, 1)} MB)…
+            a large YAML document takes a while; the page stays live.
+          </p>
+          <p :if={!inline?(@form) and !@reading} id="api_spec-source-summary" class="ds-label">
             {ApiSpec.describe_source(source_of(@form))} Upload another file to replace it.
           </p>
         </.fieldset>
@@ -72,7 +77,13 @@ defmodule ActuatorWeb.ApiSpecLive.Form do
         </.fieldset>
         <footer class="mt-4 flex justify-end gap-2">
           <.button navigate={return_path(@return_to, @api_spec)}>Cancel</.button>
-          <.button type="submit" variant={:primary} icon="m-check" phx-disable-with="Saving">
+          <.button
+            type="submit"
+            variant={:primary}
+            icon="m-check"
+            phx-disable-with="Saving"
+            disabled={@reading != nil}
+          >
             Save
           </.button>
         </footer>
@@ -86,6 +97,7 @@ defmodule ActuatorWeb.ApiSpecLive.Form do
     {:ok,
      socket
      |> assign(:return_to, return_to(params["return_to"]))
+     |> assign(:reading, nil)
      |> allow_upload(:file,
        accept: :any,
        max_entries: 1,
@@ -119,6 +131,8 @@ defmodule ActuatorWeb.ApiSpecLive.Form do
 
   # sobelow_skip ["Traversal.FileModule"]
   # `path` is the temp file LiveView wrote for this upload, not user input.
+  # Reading a provider's document can take tens of seconds (YAML); the page
+  # says so and stays live while a task does it.
   defp handle_progress(:file, %{done?: true} = entry, socket) do
     source =
       consume_uploaded_entry(socket, entry, fn %{path: path} -> {:ok, File.read!(path)} end)
@@ -128,8 +142,12 @@ defmodule ActuatorWeb.ApiSpecLive.Form do
       |> Map.put("source", source)
       |> Map.update("name", name_from(entry.client_name), &blank_or(&1, entry.client_name))
 
-    changeset = ApiSpecs.change_api_spec(socket.assigns.api_spec, params)
-    {:noreply, assign(socket, form: to_form(changeset, action: :validate))}
+    api_spec = socket.assigns.api_spec
+
+    {:noreply,
+     socket
+     |> assign(:reading, %{name: entry.client_name, size: byte_size(source)})
+     |> start_async(:read, fn -> ApiSpecs.change_api_spec(api_spec, params) end)}
   end
 
   defp handle_progress(:file, _entry, socket), do: {:noreply, socket}
@@ -163,6 +181,19 @@ defmodule ActuatorWeb.ApiSpecLive.Form do
       source when is_binary(source) -> byte_size(source) <= @inline_limit
       _ -> true
     end
+  end
+
+  @impl true
+  def handle_async(:read, {:ok, changeset}, socket) do
+    {:noreply,
+     socket |> assign(:reading, nil) |> assign(form: to_form(changeset, action: :validate))}
+  end
+
+  def handle_async(:read, {:exit, reason}, socket) do
+    {:noreply,
+     socket
+     |> assign(:reading, nil)
+     |> put_flash(:error, "The document could not be read: #{inspect(reason)}")}
   end
 
   @impl true

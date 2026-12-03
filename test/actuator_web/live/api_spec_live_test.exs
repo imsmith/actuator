@@ -5,7 +5,7 @@ defmodule ActuatorWeb.ApiSpecLiveTest do
   import Actuator.ApiSpecsFixtures
 
   @create_attrs %{name: "ping", source: valid_json(), base_url: "http://ping.local"}
-  @invalid_attrs %{name: "Bad", source: "{\"swagger\": \"2.0\"}"}
+  @invalid_attrs %{name: "Bad", source: "{\"info\": {}}"}
 
   setup %{conn: conn}, do: %{conn: conn, api_spec: api_spec_fixture()}
 
@@ -22,7 +22,7 @@ defmodule ActuatorWeb.ApiSpecLiveTest do
       index_live |> element("header a", "New API spec") |> render_click() |> follow_redirect(conn)
 
     html = form_live |> form("#api_spec-form", api_spec: @invalid_attrs) |> render_change()
-    assert html =~ "Swagger 2.0 is not supported"
+    assert html =~ "missing openapi version"
 
     {:ok, _, html} =
       form_live
@@ -40,6 +40,7 @@ defmodule ActuatorWeb.ApiSpecLiveTest do
     |> file_input("#api_spec-form", :file, [%{name: "ping.json", content: valid_json()}])
     |> render_upload("ping.json")
 
+    render_async(form_live)
     assert has_element?(form_live, "#api_spec_source", "ping")
     assert has_element?(form_live, "#api_spec_name[value=ping]")
   end
@@ -105,6 +106,7 @@ defmodule ActuatorWeb.ApiSpecLiveTest do
     |> file_input("#api_spec-form", :file, [%{name: "cloud.json", content: big}])
     |> render_upload("cloud.json")
 
+    render_async(form_live)
     refute has_element?(form_live, "#api_spec_source")
     assert has_element?(form_live, "#api_spec-source-summary", "operations")
     assert has_element?(form_live, "#api_spec_name[value=cloud]")
@@ -158,5 +160,22 @@ defmodule ActuatorWeb.ApiSpecLiveTest do
       {:ok, _, html} = live(conn, path)
       assert html =~ "up to #{mb} MB", path
     end
+  end
+
+  test "the form says it is reading a file until the document is decoded", %{conn: conn} do
+    {:ok, form_live, _} = live(conn, ~p"/admin/api_specs/new")
+
+    # The render right after the upload shows the reading state; the task may finish any time after.
+    html =
+      form_live
+      |> file_input("#api_spec-form", :file, [%{name: "big.yaml", content: large_yaml(600_000)}])
+      |> render_upload("big.yaml")
+
+    assert html =~ ~s(id="api_spec-reading") and html =~ "Reading big.yaml"
+    assert html =~ ~r/<button[^>]*type="submit"[^>]*disabled/
+    render_async(form_live, 10_000)
+    refute has_element?(form_live, "#api_spec-reading")
+    assert has_element?(form_live, "#api_spec-source-summary", "operations")
+    refute has_element?(form_live, "#api_spec-form button[type=submit][disabled]")
   end
 end

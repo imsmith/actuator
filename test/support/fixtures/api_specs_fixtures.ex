@@ -41,6 +41,20 @@ defmodule Actuator.ApiSpecsFixtures do
     })
   end
 
+  @doc "A valid OpenAPI 3 YAML document above `bytes` in size; YAML reads slowly, which some tests rely on."
+  @spec large_yaml(pos_integer) :: String.t()
+  def large_yaml(bytes) do
+    n = div(bytes, 120) + 1
+
+    paths =
+      Enum.map_join(1..n, "", fn i ->
+        "  /resources/r#{i}/state:\n    put:\n      operationId: set#{i}\n      summary: A long summary for operation #{i} to pad the document out a little more.\n"
+      end)
+
+    "openapi: 3.0.3\ninfo:\n  title: Large\n  version: '1'\nservers:\n  - url: http://large.test\npaths:\n" <>
+      paths
+  end
+
   @spec valid_yaml() :: String.t()
   def valid_yaml, do: @yaml
 

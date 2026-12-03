@@ -1,6 +1,7 @@
 defmodule Actuator.ApiSpecs.ApiSpec do
   @moduledoc """
-  An OpenAPI 3 document stored as given (JSON or YAML) plus the connection
+  An OpenAPI document stored as given (JSON or YAML, 3.x or Swagger 2.0,
+  which `decode/1` reads as 3.x) plus the connection
   details a client needs: `base_url` (defaults to the spec's first server) and
   an optional `secret_name`, whose value is sent as `Authorization`. Neither
   is required to store a document. Decoding goes through
@@ -68,14 +69,14 @@ defmodule Actuator.ApiSpecs.ApiSpec do
   defp do_decode(source) do
     case Jason.decode(source) do
       {:ok, %{} = doc} ->
-        {:ok, doc}
+        {:ok, Actuator.ApiSpecs.Swagger2.to_openapi3(doc)}
 
       {:ok, _} ->
         {:error, "document must be an object"}
 
       {:error, _} ->
         case YamlElixir.read_from_string(source) do
-          {:ok, %{} = doc} -> {:ok, doc}
+          {:ok, %{} = doc} -> {:ok, Actuator.ApiSpecs.Swagger2.to_openapi3(doc)}
           {:ok, _} -> {:error, "document must be a mapping"}
           {:error, %{message: m}} -> {:error, "not JSON, and YAML failed: #{m}"}
         end
@@ -167,9 +168,6 @@ defmodule Actuator.ApiSpecs.ApiSpec do
 
   defp check_openapi(%{"openapi" => v}),
     do: {:error, "only OpenAPI 3.x is supported, got #{inspect(v)}"}
-
-  defp check_openapi(%{"swagger" => _}),
-    do: {:error, "Swagger 2.0 is not supported; convert to OpenAPI 3"}
 
   defp check_openapi(_), do: {:error, "missing openapi version"}
 

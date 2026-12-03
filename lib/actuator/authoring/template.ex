@@ -43,6 +43,8 @@ defmodule Actuator.Authoring.Template do
     op = Map.get(item, method, %{})
     params = (Map.get(item, "parameters") || []) ++ (Map.get(op, "parameters") || [])
 
+    params = Enum.map(params, &resolve(&1, document))
+
     declared =
       for %{"name" => n, "in" => "path"} = p <- params, into: %{}, do: {n, p["schema"] || %{}}
 
@@ -55,7 +57,8 @@ defmodule Actuator.Authoring.Template do
           do: %Slot{name: n, in: :query, required: true, schema: p["schema"] || %{}}
 
     body_schema =
-      get_in(op, ["requestBody", "content", "application/json", "schema"]) || %{}
+      (get_in(op, ["requestBody", "content", "application/json", "schema"]) || %{})
+      |> resolve(document)
 
     body_slots =
       for n <- Map.get(body_schema, "required") || [],
@@ -72,9 +75,21 @@ defmodule Actuator.Authoring.Template do
       method: method,
       path: path,
       slots: path_slots ++ query_slots ++ body_slots,
-      response: get_in(op, ["responses", "200", "content", "application/json", "schema"])
+      response:
+        get_in(op, ["responses", "200", "content", "application/json", "schema"])
+        |> resolve(document)
     }
   end
+
+  # A schema given by `$ref` into the document's components, one level deep.
+  defp resolve(%{"$ref" => "#/" <> path}, document) do
+    case get_in(document, String.split(path, "/")) do
+      %{} = schema -> schema
+      _ -> %{}
+    end
+  end
+
+  defp resolve(schema, _document), do: schema
 
   @doc """
   Renders the request. `bindings` maps slot name to trigger field; `token`

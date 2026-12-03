@@ -31,7 +31,7 @@ defmodule Actuator.ApiSpecsTest do
 
   test "rejects non-OpenAPI-3 documents" do
     for {source, msg} <- [
-          {"{\"swagger\": \"2.0\"}", "Swagger 2.0"},
+          {"{\"swagger\": \"2.0\", \"paths\": 5}", "paths must be an object"},
           {"{\"openapi\": \"3.0.0\"}", "paths must be an object"},
           {"just: yaml", "missing openapi version"},
           {"[1, 2]", "document must be"},
