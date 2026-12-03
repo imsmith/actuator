@@ -323,6 +323,37 @@ defmodule Actuator.Jobs do
     Repo.aggregate(from(j in Job, where: j.status == "queued"), :count) >= capacity
   end
 
+  @doc "The PubSub topic every job change is also broadcast on, for the runs page."
+  @spec all_topic() :: String.t()
+  def all_topic, do: "runs"
+
+  @doc "Most recent jobs across every transducer, newest first, with their versions."
+  @spec all_recent(pos_integer) :: [Job.t()]
+  def all_recent(limit \\ 200),
+    do: Repo.all(from j in Job, order_by: [desc: j.id], limit: ^limit, preload: :version)
+
+  @doc """
+  The action in flight (PRD PR-13): the transition of the job's latest
+  `action.request` without an `action.response` after it, or nil.
+  """
+  @spec in_flight_action(Job.t()) :: String.t() | nil
+  def in_flight_action(%Job{id: id}) do
+    id
+    |> Journal.for_job()
+    |> Enum.reduce(nil, fn
+      %{topic: "action.request", event: %{"data" => %{"transition" => t}}}, _ -> t
+      %{topic: "action.response"}, _ -> nil
+      %{topic: "action.failed"}, _ -> nil
+      _, acc -> acc
+    end)
+  end
+
+  @doc "A job's corroborating callers, in order."
+  @spec corroborations(Job.t()) :: [String.t()]
+  def corroborations(%Job{id: id}),
+    do:
+      Repo.all(from c in Corroboration, where: c.job_id == ^id, order_by: c.id, select: c.caller)
+
   @doc "Most recent jobs for a transducer, newest first."
   @spec recent(Transducer.t(), pos_integer) :: [Job.t()]
   def recent(%Transducer{id: id}, limit \\ 50) do
@@ -585,6 +616,7 @@ defmodule Actuator.Jobs do
 
   defp broadcast(%Job{} = job) do
     Phoenix.PubSub.broadcast(Actuator.PubSub, topic(job.transducer), {:job, job.transducer, job})
+    Phoenix.PubSub.broadcast(Actuator.PubSub, all_topic(), {:job, job.transducer, job})
     job
   end
 

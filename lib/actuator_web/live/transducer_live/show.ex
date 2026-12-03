@@ -78,7 +78,7 @@ defmodule ActuatorWeb.TransducerLive.Show do
           <tbody>
             <tr :for={job <- @jobs} id={"job-#{job.id}"} class="ds-table__row">
               <td class="ds-table__td ds-data">
-                {job.id}
+                <.link navigate={~p"/admin/runs/#{job.id}"} id={"job-#{job.id}-run"}>{job.id}</.link>
                 <a
                   id={"job-#{job.id}-journal"}
                   href={~p"/t/#{@transducer.name}/jobs/#{job.id}/journal"}

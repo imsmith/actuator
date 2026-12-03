@@ -11,6 +11,7 @@ defmodule ActuatorWeb.Layouts do
     {:authoring, "Authoring", "m-edit", "/admin/authoring"},
     {:deployments, "Deployments", "m-send", "/admin/deployments"},
     {:transducers, "Transducers", "m-hub", "/admin/transducers"},
+    {:runs, "Runs", "m-run", "/admin/runs"},
     {:api_specs, "API specs", "m-external", "/admin/api_specs"},
     {:yang_modules, "YANG", "m-tool", "/admin/yang_modules"},
     {:listener, "Listener API", "m-send", "/admin/listener"}

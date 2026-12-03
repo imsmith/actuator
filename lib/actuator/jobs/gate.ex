@@ -101,11 +101,9 @@ defmodule Actuator.Jobs.Gate do
   defp set_status(job, status) do
     job = job |> Ecto.Changeset.change(status: status) |> Repo.update!()
 
-    Phoenix.PubSub.broadcast(
-      Actuator.PubSub,
-      Actuator.Jobs.topic(job.transducer),
-      {:job, job.transducer, job}
-    )
+    msg = {:job, job.transducer, job}
+    Phoenix.PubSub.broadcast(Actuator.PubSub, Actuator.Jobs.topic(job.transducer), msg)
+    Phoenix.PubSub.broadcast(Actuator.PubSub, Actuator.Jobs.all_topic(), msg)
 
     job
   end

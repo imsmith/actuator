@@ -54,7 +54,8 @@ defmodule Actuator.Jobs.Job do
       finished_at: job.finished_at,
       confirmed_at: job.confirmed_at,
       relax_approved_by: job.relax_approved_by,
-      restored_by: job.restored_by
+      restored_by: job.restored_by,
+      corroborations: Actuator.Jobs.corroborations(job)
     }
   end
 

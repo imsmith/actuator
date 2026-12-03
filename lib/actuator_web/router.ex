@@ -62,6 +62,9 @@ defmodule ActuatorWeb.Router do
       live "/transducers/:id", TransducerLive.Show, :show
       live "/transducers/:id/edit", TransducerLive.Form, :edit
 
+      live "/runs", RunsLive.Index, :index
+      live "/runs/:id", RunsLive.Show, :show
+
       live "/api_specs", ApiSpecLive.Index, :index
       live "/api_specs/new", ApiSpecLive.Form, :new
       live "/api_specs/:id", ApiSpecLive.Show, :show
