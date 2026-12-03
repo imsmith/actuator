@@ -1,0 +1,39 @@
+defmodule Actuator.Authoring.SimulateTest do
+  use ExUnit.Case, async: true
+  alias Actuator.Authoring.{Catalog, Derive, Document, Simulate}
+  @fixtures Path.expand("../../support/fixtures/catalog", __DIR__)
+
+  defp prepare(md) do
+    catalog = Catalog.load(@fixtures)
+    doc = Document.parse(md)
+    resolved = Derive.resolve_actions(doc, catalog)
+    terms = Derive.terms(doc, catalog)
+    {:ok, net} = ExCpn.parse(Derive.net(doc, resolved))
+    {net, resolved, Derive.sample(doc, terms)}
+  end
+
+  @trigger "```trigger\ndevice: device-id\nstate: lamp-state\n```\n"
+
+  test "the lamp document fires one step with a rendered request" do
+    {net, resolved, sample} =
+      prepare("# Lights\n\n#{@trigger}\n```action set\nfire lamp setState\nid: $device\n```\n")
+
+    %{fired: [step], marking: marking} = Simulate.run(net, resolved, sample)
+    assert step.transition == "set"
+    assert step.request.method == "put"
+    assert step.request.path == "/devices/example-device/state"
+    assert step.request.body == %{"state" => "on"}
+    assert step.unfilled == []
+    assert marking["inbox"] == [] and length(marking["done"]) == 1
+  end
+
+  test "a slot bound to a field the trigger lacks is reported unfilled" do
+    {net, resolved, sample} =
+      prepare(
+        "# Lights\n\n#{@trigger}\n```action set\nfire lamp setState\nid: $device\nstate: $nothing\n```\n"
+      )
+
+    %{fired: [step]} = Simulate.run(net, resolved, sample)
+    assert step.unfilled == ["state"] and step.request == nil
+  end
+end

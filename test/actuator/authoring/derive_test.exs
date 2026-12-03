@@ -81,6 +81,11 @@ defmodule Actuator.Authoring.DeriveTest do
            }
   end
 
+  test "sample reads a quoted enum from a catalog term", %{catalog: c} do
+    d = Document.parse("# X\n\n```trigger\nstate: lamp-state\n```\n")
+    assert Derive.sample(d, Derive.terms(d, c)) == %{"state" => "on"}
+  end
+
   test "a clean document has no diagnostics", %{catalog: c, doc: d} do
     assert Derive.diagnostics(d, c, Derive.resolve_actions(d, c)) == []
   end

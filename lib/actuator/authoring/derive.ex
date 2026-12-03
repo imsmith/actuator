@@ -122,7 +122,7 @@ defmodule Actuator.Authoring.Derive do
 
       value =
         cond do
-          m = Regex.run(~r/enum\s+([\w-]+)/, body) -> Enum.at(m, 1)
+          m = Regex.run(~r/enum\s+"?([\w-]+)"?/, body) -> Enum.at(m, 1)
           body =~ "ip-prefix" -> "10.0.0.1/32"
           true -> "example-#{field}"
         end
