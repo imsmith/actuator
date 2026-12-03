@@ -165,7 +165,15 @@ defmodule Actuator.Authoring.Session do
         "scenario #{n} failed at: #{(step && step.text) || "?"} (#{m})"
       end
 
-    dry ++ failed
+    none =
+      if scenarios == [] and dry == [],
+        do: [
+          "a dry run and its scenarios are required",
+          "no scenarios: add a scenario block or list catalog features"
+        ],
+        else: []
+
+    dry ++ none ++ failed
   end
 
   defp do_accept(%Projection{} = p, name, %Catalog{} = catalog, author, opts) do
@@ -196,9 +204,16 @@ defmodule Actuator.Authoring.Session do
     number = length(Actuator.Versions.list(transducer)) + 1
     scenarios = Enum.map(p.scenarios, & &1.name)
 
+    labels =
+      for {action, %{} = template, _, _} <- p.templates,
+          into: %{},
+          do: {action.name, "#{template.spec} #{template.operation}"}
+
     %{
       source: p.net_source,
       entry_place: "inbox",
+      net_svg: Actuator.Drawings.net_svg(p.net, labels),
+      context_svg: p.context_map,
       dry_run: Actuator.Authoring.DryRun.encode(p.dry_run),
       scenarios:
         Actuator.Scenarios.Gherkin.encode(
@@ -209,7 +224,7 @@ defmodule Actuator.Authoring.Session do
         ),
       scenario_results:
         Enum.map_join(p.scenarios, "", fn r ->
-          "scenario {#{r.name}} #{r.status} {#{r.message || ""}}\n"
+          "scenario #{Actuator.Artifacts.word(r.name)} #{r.status} #{Actuator.Artifacts.word(r.message || "")}\n"
         end)
     }
   end

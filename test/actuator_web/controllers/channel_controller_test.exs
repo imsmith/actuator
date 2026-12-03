@@ -6,7 +6,7 @@ defmodule ActuatorWeb.ChannelControllerTest do
   alias Actuator.Transducers.Transducer
 
   @fixtures Path.expand("../../support/fixtures/catalog", __DIR__)
-  @lights "# Lights\n\n```trigger\ndevice: device-id\nstate: lamp-state\n```\n\n```action set\nfire lamp setState\nsnapshot getDevice\neffect tighten\nid: $device\nstate: $state\n```\n"
+  @lights "# Lights\n\n```trigger\ndevice: device-id\nstate: lamp-state\n```\n\n```action set\nfire lamp setState\nsnapshot getDevice\neffect tighten\nid: $device\nstate: $state\n```\n\n```scenarios\nevery-action-fires\n```\n"
 
   defp authed(conn), do: put_req_header(conn, "authorization", "Bearer " <> Channel.credential())
 

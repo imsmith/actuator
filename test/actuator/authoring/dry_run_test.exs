@@ -59,8 +59,8 @@ defmodule Actuator.Authoring.DryRunTest do
         responses: %{{"lamp", "setState"} => {503, %{"error" => "down"}}}
       )
 
-    # Nothing completed before the first action, so there is nothing to set back.
-    assert r.outcome == :failed and r.failed == "first" and r.reversed == []
+    # A 5xx after the snapshot sets the action itself back, as the runtime does.
+    assert r.outcome == :reversed and r.failed == "first" and r.reversed == ["first"]
     assert hd(r.fired).response == %{"error" => "down"} and hd(r.fired).status == 503
   end
 
@@ -101,5 +101,14 @@ defmodule Actuator.Authoring.DryRunTest do
              DryRun.decode("passed no\nreason {action first: slot state is unbound}\n")
 
     assert {:error, _} = DryRun.decode("")
+  end
+
+  test "a 5xx on a change sets that change back too, as the runtime does", %{p: p} do
+    r = Simulate.run(p.net, p.templates, p.sample, responses: %{"first" => {503, %{}}})
+    assert r.outcome == :reversed and r.reversed == ["first"]
+    r2 = Simulate.run(p.net, p.templates, p.sample, responses: %{"second" => {503, %{}}})
+    assert r2.reversed == ["second", "first"]
+    r3 = Simulate.run(p.net, p.templates, p.sample, responses: %{"second" => {409, %{}}})
+    assert r3.reversed == ["first"]
   end
 end

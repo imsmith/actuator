@@ -187,9 +187,15 @@ snapshot getDevice
 effect tighten
 id: $other
 ```
+
+```scenarios
+every-action-fires
+change-refused
+```
 ````
 
-The Simulation tab shows, per action, the snapshot it takes, the change it
+The `scenarios` block lists catalog features the version must pass before it
+can be accepted (see "Demo: prove it before you ship it"). The Simulation tab shows, per action, the snapshot it takes, the change it
 sends, and the reversal it would send. Then:
 
 ```sh
@@ -375,7 +381,8 @@ Scenario: A later change is refused and the network is put back
   And every earlier action is set back
 ```
 
-Add this to the two-lamp policy and watch the Scenarios tab:
+Add this to the two-lamp policy (accepted here as `demo-lamps`) and watch
+the Scenarios tab:
 
 ```markdown
 ```scenario Never

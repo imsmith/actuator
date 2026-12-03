@@ -85,8 +85,8 @@ defmodule Actuator.Scenarios.RunnerTest do
                "Given lamp setState answers 503",
                "When the version runs",
                "Then the first action sends PUT /devices/lamp-9/state",
-               "Then the run is failed",
-               "Then nothing is set back",
+               "Then the run is reversed",
+               "Then first is set back",
                "Then the last action does not fire"
              ])
   end
@@ -118,5 +118,34 @@ defmodule Actuator.Scenarios.RunnerTest do
   test "the vocabulary lists every pattern" do
     assert Enum.any?(Runner.vocabulary(), &(&1 =~ "When the version runs"))
     assert length(Runner.vocabulary()) >= 12
+  end
+
+  test "an assertion before the run never raises, whatever its keyword", %{p: p} do
+    for text <- [
+          "Given first fires",
+          "When the run is succeeded",
+          "Given every action fires",
+          "Given first is set back"
+        ] do
+      assert %{status: :failed, message: "the version has not run"} = run_steps(p, [text])
+    end
+  end
+
+  test "action N answers is an action, and an unknown operation is a failure", %{p: p} do
+    assert %{status: :passed} =
+             run_steps(p, [
+               "Given action 2 answers 409",
+               "When the version runs",
+               "Then the run is reversed",
+               "And first is set back"
+             ])
+
+    assert %{status: :failed, message: "no action on lamp nope"} =
+             run_steps(p, ["Given lamp nope answers 409"])
+  end
+
+  test "every earlier action is set back needs a failed run", %{p: p} do
+    assert %{status: :failed, message: "the run did not fail"} =
+             run_steps(p, ["When the version runs", "Then every earlier action is set back"])
   end
 end

@@ -59,7 +59,7 @@ defmodule Actuator.Authoring.DryRun do
       previews
       |> Enum.sort()
       |> Enum.map(fn {name, r} ->
-        "preview #{word(name)} reversed {#{Enum.join(r.reversed, " ")}} left {#{Enum.join(r.left_in_effect, " ")}}\n"
+        "preview #{word(name)} reversed #{list(r.reversed)} left #{list(r.left_in_effect)}\n"
       end)
 
     reason_lines = Enum.map(reasons, &"reason {#{&1}}\n")
@@ -81,8 +81,10 @@ defmodule Actuator.Authoring.DryRun do
     else
       [] -> {:error, "no passed line"}
       {:error, {line, msg}} -> {:error, "line #{line}: #{msg}"}
+      _ -> {:error, "malformed passed line"}
     end
   end
 
   defp word(s), do: Actuator.Artifacts.word(to_string(s))
+  defp list(names), do: "{" <> Enum.map_join(names, " ", &word/1) <> "}"
 end

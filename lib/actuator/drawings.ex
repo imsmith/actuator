@@ -69,15 +69,18 @@ defmodule Actuator.Drawings do
         symbols: symbols
       }) do
     rows = Enum.max([length(callers), length(points), 1])
-    height = 40 + rows * (@box_h + @gap - 44) + @box_h
+    height = row_y(rows) + @box_h
     [cx, tx, px] = @col_x
-    ty = 40 + div((rows - 1) * (@box_h + @gap - 44), 2)
+    ty = row_y(div(rows - 1, 2))
 
     defs =
       for {stem, symbol} <- Enum.sort(symbols),
           stem in (["caller"] ++ Enum.map(points, & &1.name)),
           into: "",
-          do: String.replace(symbol, "<symbol", ~s|<symbol id="symbol-#{stem}"|, global: false)
+          do:
+            String.replace(symbol, "<symbol", ~s|<symbol id="symbol-#{escape(stem)}"|,
+              global: false
+            )
 
     caller_boxes =
       callers
@@ -145,13 +148,14 @@ defmodule Actuator.Drawings do
       "</svg>"
   end
 
-  defp row_y(i), do: 40 + i * (@box_h + @gap - 44 + 16)
+  @row @box_h + @gap - 28
+  defp row_y(i), do: 40 + i * @row
 
   defp box(class, x, y, label, sub, symbols, symbol_stem) do
     use_symbol =
       if symbol_stem && Map.has_key?(symbols, symbol_stem),
         do:
-          ~s|<use href="#symbol-#{symbol_stem}" x="#{@box_w - 36}" y="4" width="32" height="32" style="color:var(--accent)"/>|,
+          ~s|<use href="#symbol-#{escape(symbol_stem)}" x="#{@box_w - 36}" y="4" width="32" height="32" style="color:var(--accent)"/>|,
         else: ""
 
     sub_text =

@@ -265,4 +265,18 @@ defmodule Actuator.Authoring.DeriveTest do
     resolved = Derive.resolve_actions(doc, c)
     assert "scenarios: no catalog feature named nope" in Derive.diagnostics(doc, c, resolved)
   end
+
+  test "a scenario block holding a Scenario: line is a diagnostic, not a silent drop" do
+    c = Catalog.load(@fixtures)
+
+    doc =
+      Document.parse(
+        "# X\n\n```trigger\ndevice: device-id\n```\n\n```action a\nfire lamp getDevice\nid: $device\n```\n\n```scenario Mine\nScenario: T\nWhen the version runs\n```\n"
+      )
+
+    assert Enum.any?(
+             Derive.diagnostics(doc, c, Derive.resolve_actions(doc, c)),
+             &(&1 =~ "scenario Mine" and &1 =~ "one scenario")
+           )
+  end
 end

@@ -33,6 +33,8 @@ defmodule Actuator.Versions.Version do
     field :dry_run, :string
     field :scenarios, :string
     field :scenario_results, :string
+    field :net_svg, :string
+    field :context_svg, :string
 
     timestamps(type: :utc_datetime)
   end
@@ -53,7 +55,9 @@ defmodule Actuator.Versions.Version do
       :manifest,
       :dry_run,
       :scenarios,
-      :scenario_results
+      :scenario_results,
+      :net_svg,
+      :context_svg
     ])
     |> Transducer.default_entry_place()
     |> validate_required([:source, :entry_place, :time_budget_ms, :number, :author, :label])

@@ -17,6 +17,10 @@ defmodule Actuator.Authoring.AcceptTest do
   fire lamp setState
   id: $device
   ```
+
+  ```scenarios
+  every-action-fires
+  ```
   """
 
   setup do
@@ -95,7 +99,7 @@ defmodule Actuator.Authoring.AcceptTest do
 
     other =
       Session.evaluate(
-        "# Lights\n\n```trigger\nwho: device-id\n```\n\n```action a\nfire lamp getDevice\nid: $who\n```\n",
+        "# Lights\n\n```trigger\nwho: device-id\n```\n\n```action a\nfire lamp getDevice\nid: $who\n```\n\n```scenarios\nevery-action-fires\n```\n",
         c
       )
 
@@ -108,7 +112,7 @@ defmodule Actuator.Authoring.AcceptTest do
   test "accept stores effect and snapshot on the binding", %{catalog: c} do
     p =
       Session.evaluate(
-        "# Lights\n\n```trigger\ndevice: device-id\nstate: lamp-state\n```\n\n```action set\nfire lamp setState\nsnapshot getDevice\neffect tighten\nid: $device\n```\n",
+        "# Lights\n\n```trigger\ndevice: device-id\nstate: lamp-state\n```\n\n```action set\nfire lamp setState\nsnapshot getDevice\neffect tighten\nid: $device\n```\n\n```scenarios\nevery-action-fires\n```\n",
         c
       )
 
@@ -197,5 +201,31 @@ defmodule Actuator.Authoring.AcceptTest do
 
     assert v.scenario_results =~
              ~r/^scenario \{Every action fires on the sample detection\} passed \{\}$/m
+  end
+
+  test "no scenarios at all is refused", %{catalog: c} do
+    p =
+      Session.evaluate(
+        String.replace(@two_lamps, "```scenarios\nevery-action-fires\nchange-refused\n```\n", ""),
+        c
+      )
+
+    assert p.scenarios == []
+
+    assert {:error, ["a dry run and its scenarios are required" | _]} =
+             Session.accept(p, "lights", c, author: "alice")
+  end
+
+  test "a scenario name with braces round-trips through the results and approves", %{catalog: c} do
+    p =
+      Session.evaluate(
+        @two_lamps <>
+          "\n```scenario a } b { c\nWhen the version runs\nThen every action fires\n```\n",
+        c
+      )
+
+    assert {:ok, v} = Session.accept(p, "lights", c, author: "alice")
+    {:ok, _} = Actuator.Principals.create("bob", ["approve"])
+    assert {:ok, _} = Actuator.Versions.approve(v, "bob")
   end
 end

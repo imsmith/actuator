@@ -209,7 +209,13 @@ defmodule Actuator.Authoring.Derive do
           {:error, {l, msg}} <- [parse_inline(name, body)],
           do: "scenario #{name} line #{line + l - 2}: #{msg}"
 
-    unknown ++ broken
+    several =
+      for %{name: name, body: body} <- doc.scenarios,
+          {:ok, %{scenarios: ss}} <- [parse_inline(name, body)],
+          length(ss) != 1,
+          do: "scenario #{name}: a scenario block holds one scenario"
+
+    unknown ++ broken ++ several
   end
 
   defp action_diagnostics({action, template, bindings, snapshot}, catalog, fields) do

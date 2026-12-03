@@ -376,7 +376,11 @@ defmodule ActuatorWeb.AuthoringLive do
         Map.put(t, :count, length(projection.diagnostics))
 
       %{id: "scenarios"} = t when projection.scenarios != [] ->
-        Map.put(t, :count, Enum.count(projection.scenarios, &(&1.status == :passed)))
+        Map.put(
+          t,
+          :count,
+          "#{Enum.count(projection.scenarios, &(&1.status == :passed))}/#{length(projection.scenarios)}"
+        )
 
       t ->
         t

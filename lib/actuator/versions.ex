@@ -126,13 +126,25 @@ defmodule Actuator.Versions do
     dry ++ failed_scenarios(results)
   end
 
-  defp failed_scenarios(nil), do: []
+  # Every line must be `scenario NAME passed MESSAGE`; anything else, or no line at all, is unverified.
+  defp failed_scenarios(nil), do: ["a dry run and its scenarios are required"]
 
   defp failed_scenarios(text) do
     case ExCpn.Tcl.commands(text) do
+      {:ok, []} ->
+        ["a dry run and its scenarios are required"]
+
       {:ok, commands} ->
-        for %{words: ["scenario", name, "failed", message]} <- commands,
-            do: "scenario #{name} failed: #{message}"
+        Enum.flat_map(commands, fn
+          %{words: ["scenario", _name, "passed", _]} ->
+            []
+
+          %{words: ["scenario", name, "failed", message]} ->
+            ["scenario #{name} failed: #{message}"]
+
+          %{words: words} ->
+            ["scenario results cannot be read: #{Enum.join(words, " ")}"]
+        end)
 
       _ ->
         ["scenario results cannot be read"]
@@ -278,7 +290,9 @@ defmodule Actuator.Versions do
              |> Map.put(:number, loaded.number)
              |> Map.put(:scenarios, loaded[:scenarios])
              |> Map.put(:scenario_results, loaded[:scenario_results])
-             |> Map.put(:dry_run, loaded[:dry_run]),
+             |> Map.put(:dry_run, loaded[:dry_run])
+             |> Map.put(:net_svg, loaded[:net_svg])
+             |> Map.put(:context_svg, loaded[:context_svg]),
            {:ok, v} <- create_draft(t, attrs, loaded.author),
            {:ok, _} <- bind_loaded(v, loaded.bindings, Map.new(specs, &{&1.name, &1})),
            {:ok, v} <- mark_approved(v, opts[:approved_by]) do

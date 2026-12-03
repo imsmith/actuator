@@ -81,7 +81,8 @@ defmodule Actuator.Scenarios.Gherkin do
         scan(rest, %{
           state
           | scenario: %Scenario{name: name, tags: state.tags, line: line},
-            tags: []
+            tags: [],
+            last_keyword: "Given"
         })
 
       String.starts_with?(text, ~s(""")) ->

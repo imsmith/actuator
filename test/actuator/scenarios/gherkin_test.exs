@@ -61,4 +61,24 @@ defmodule Actuator.Scenarios.GherkinTest do
           Enum.map(ss, fn s -> %{s | line: 0, steps: Enum.map(s.steps, &%{&1 | line: 0})} end)
     }
   end
+
+  test "a leading And is a Given, and last keyword resets per scenario" do
+    {:ok, f} = Gherkin.parse("Feature: f\n  Scenario: a\n    Then x\n  Scenario: b\n    And y\n")
+
+    assert [
+             %Scenario{steps: [%Step{keyword: "Then"}]},
+             %Scenario{steps: [%Step{keyword: "Given"}]}
+           ] = f.scenarios
+  end
+
+  test "doc strings with pipes and tables round-trip through encode" do
+    {:ok, f} =
+      Gherkin.parse(
+        "Feature: F\n  Scenario: S\n    Given a\n      \"\"\"\n      | a|b | c |\n      \"\"\"\n      | x | y |\n    When b\n"
+      )
+
+    [%Scenario{steps: [%Step{docstring: "| a|b | c |", table: [["x", "y"]]}, _]}] = f.scenarios
+    assert {:ok, again} = f.scenarios |> then(&Gherkin.encode("F", &1)) |> Gherkin.parse()
+    assert strip_lines(again) == strip_lines(f)
+  end
 end

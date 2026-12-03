@@ -36,6 +36,8 @@ defmodule Actuator.Artifacts do
           scenarios: String.t() | nil,
           scenario_results: String.t() | nil,
           dry_run: String.t() | nil,
+          net_svg: String.t() | nil,
+          context_svg: String.t() | nil,
           attrs: map,
           bindings: [map],
           specs: [%{name: String.t(), source: String.t(), secret_name: String.t() | nil}],
@@ -82,7 +84,11 @@ defmodule Actuator.Artifacts do
     |> Map.new()
   end
 
-  # Drawings (PRD PR-18) from the same source as the pages; symbols only when a catalog is at hand.
+  # Drawings (PRD PR-18): the ones the version was accepted with; regenerated only for a version without them.
+  defp drawings(_t, %Version{net_svg: net, context_svg: ctx}, _bindings, _specs, _catalog)
+       when is_binary(net) and is_binary(ctx),
+       do: %{"drawings/net.svg" => net, "drawings/context.svg" => ctx}
+
   defp drawings(%Transducer{name: name}, %Version{} = v, bindings, specs, catalog) do
     labels = Map.new(bindings, &{&1.transition, "#{&1.api_spec.name} #{&1.operation_id}"})
 
@@ -172,7 +178,8 @@ defmodule Actuator.Artifacts do
 
       diagnostics =
         hash_diagnostics(m, "spec", fn name -> bundle["specs/#{name}.json"] end) ++
-          hash_diagnostics(m, "terms", fn name -> bundle["data-model/#{name}.yang"] end)
+          hash_diagnostics(m, "terms", fn name -> bundle["data-model/#{name}.yang"] end) ++
+          hash_diagnostics(m, "drawing", fn name -> bundle["drawings/#{name}.svg"] end)
 
       {:ok,
        %{
@@ -190,8 +197,9 @@ defmodule Actuator.Artifacts do
          approved_by: dash(one.("approved_by")),
          label: one.("label") || "p-" <> Ecto.UUID.generate(),
          manifest: manifest,
-         scenarios:
-           bundle |> Enum.find_value(fn {k, v} -> String.starts_with?(k, "scenarios/") && v end),
+         scenarios: bundle["scenarios/#{transducer}.feature"],
+         net_svg: bundle["drawings/net.svg"],
+         context_svg: bundle["drawings/context.svg"],
          scenario_results: bundle["scenario-results.tcl"],
          dry_run: bundle["dry-run.tcl"],
          diagnostics: diagnostics
@@ -209,7 +217,23 @@ defmodule Actuator.Artifacts do
   def word(""), do: "{}"
 
   def word(s) when is_binary(s) do
-    if String.match?(s, ~r/[\s{}"\;#]/), do: "{" <> s <> "}", else: s
+    cond do
+      not String.match?(s, ~r/[\s{}"\;#$\[\]]/) -> s
+      balanced?(s) and not String.contains?(s, "\\") -> "{" <> s <> "}"
+      true -> String.replace(s, ~r/[\s{}"\;#$\[\]]/, fn c -> "\\" <> c end)
+    end
+  end
+
+  # Braces may enclose a word only when the braces inside it pair up.
+  defp balanced?(s) do
+    s
+    |> String.graphemes()
+    |> Enum.reduce_while(0, fn
+      "{", d -> {:cont, d + 1}
+      "}", 0 -> {:halt, -1}
+      "}", d -> {:cont, d - 1}
+      _, d -> {:cont, d}
+    end) == 0
   end
 
   # --- bundle side

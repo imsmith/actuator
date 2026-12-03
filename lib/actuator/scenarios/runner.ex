@@ -96,9 +96,19 @@ defmodule Actuator.Scenarios.Runner do
   defp do_step(:detection_field, [field, value], _step, state),
     do: {:ok, %{state | sample: Map.put(state.sample, field, value)}}
 
-  defp do_step(:spec_answers, [spec, op, status], %Step{docstring: doc}, state) do
-    with {:ok, body} <- json(doc || "{}") do
-      {:ok, declare(state, {spec, op}, String.to_integer(status), body)}
+  # `action 2 answers 409` is an action; otherwise SPEC OPERATION must name an action's operation.
+  defp do_step(:spec_answers, [spec, op, status], %Step{docstring: doc} = step, state) do
+    case action("#{spec} #{op}", state) do
+      {:ok, _} ->
+        do_step(:action_answers, ["#{spec} #{op}", status], step, state)
+
+      {:error, _} ->
+        with {:ok, body} <- json(doc || "{}"),
+             name when is_binary(name) <-
+               failing_action(state, {spec, op}) || {:error, "no action on #{spec} #{op}"} do
+          _ = name
+          {:ok, declare(state, {spec, op}, String.to_integer(status), body)}
+        end
     end
   end
 
@@ -120,7 +130,9 @@ defmodule Actuator.Scenarios.Runner do
 
   # --- Then
 
-  defp do_step(_kind, _captures, %Step{keyword: "Then"}, %{outcome: nil}),
+  @assertions ~w(every_fires fires not_fires sends request_has outcome not_reversed set_back earlier_set_back nothing_set_back)a
+
+  defp do_step(kind, _captures, _step, %{outcome: nil}) when kind in @assertions,
     do: {:error, "the version has not run"}
 
   defp do_step(:every_fires, [], _step, state) do
@@ -162,6 +174,9 @@ defmodule Actuator.Scenarios.Runner do
     with {:ok, name} <- action(action, state),
          do: check(name in state.outcome.reversed, "#{name} was not set back", state)
   end
+
+  defp do_step(:earlier_set_back, [], _step, %{outcome: %{failed: nil}}),
+    do: {:error, "the run did not fail"}
 
   defp do_step(:earlier_set_back, [], _step, %{outcome: o} = state) do
     earlier =

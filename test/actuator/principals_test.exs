@@ -96,4 +96,28 @@ defmodule Actuator.PrincipalsTest do
     Repo.query!("UPDATE bindings SET snapshot_operation_id = NULL WHERE id = ?", [b.id])
     assert {:error, {:no_snapshot, "handle"}} = Versions.approve(v, "bob")
   end
+
+  test "approval needs at least one passed scenario and refuses unreadable results" do
+    {:ok, _} = Principals.create("bob", ["approve"])
+    t = transducer_fixture()
+
+    base = %{
+      source: t.source,
+      entry_place: "inbox",
+      dry_run: "passed yes\n",
+      scenarios: "Feature: x\n"
+    }
+
+    {:ok, none} = Versions.create_draft(t, Map.put(base, :scenario_results, ""), "alice")
+    assert {:error, {:unverified, [_ | _]}} = Versions.approve(none, "bob")
+
+    {:ok, odd} =
+      Versions.create_draft(
+        t,
+        Map.put(base, :scenario_results, "scenario {x} y {z} failed {boom}\n"),
+        "alice"
+      )
+
+    assert {:error, {:unverified, [_ | _]}} = Versions.approve(odd, "bob")
+  end
 end

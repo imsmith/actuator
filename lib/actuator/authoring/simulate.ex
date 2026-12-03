@@ -90,7 +90,14 @@ defmodule Actuator.Authoring.Simulate do
   # The runtime's rule: completed changes before the failure are set back,
   # newest first; one without a reversal stays in effect; nothing done means failed.
   defp settle([failed | earlier], marking, step) do
-    changes = Enum.filter(earlier, &(&1.effect in ["tighten", "relax"]))
+    # A refusal (4xx) of a change is not set back; a 5xx after its snapshot is, like the runtime.
+    own =
+      if failed.effect in ["tighten", "relax"] and failed.unfilled == [] and
+           failed.status not in 400..499,
+         do: [failed],
+         else: []
+
+    changes = own ++ Enum.filter(earlier, &(&1.effect in ["tighten", "relax"]))
     reversed = for %Step{reversal: r, transition: n} <- changes, not is_nil(r), do: n
     left = for %Step{reversal: nil, transition: n} <- changes, do: n
 

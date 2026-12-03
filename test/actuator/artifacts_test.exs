@@ -151,4 +151,20 @@ defmodule Actuator.ArtifactsTest do
 
     assert {:ok, _} = Versions.approve(v2, "bob")
   end
+
+  test "the drawings on disk are the drawings the version carries and ships", %{
+    catalog: c,
+    dir: dir
+  } do
+    {:ok, v} = accept_lamp_policy(c, author: "alice", artifacts_dir: dir)
+    on_disk = File.read!(Path.join(dir, "drawings/context.svg"))
+    assert on_disk =~ "<symbol"
+    assert Artifacts.bundle(v)["drawings/context.svg"] == on_disk
+    {:ok, loaded} = Artifacts.load(dir)
+    assert loaded.diagnostics == []
+    Repo.delete_all(Transducer)
+    {:ok, v2} = Versions.import(loaded, [])
+    assert Artifacts.bundle(v2)["drawings/context.svg"] == on_disk
+    assert v.manifest =~ ~r/^drawing context #{Artifacts.sha256(on_disk)}$/m
+  end
 end

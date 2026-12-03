@@ -37,7 +37,11 @@ defmodule Actuator.TransducersFixtures do
   @spec verified(map) :: map
   def verified(attrs \\ %{}) do
     Map.merge(
-      %{dry_run: "passed yes\n", scenarios: "Feature: fixture\n", scenario_results: ""},
+      %{
+        dry_run: "passed yes\n",
+        scenarios: "Feature: fixture\n  Scenario: fixture\n    When the version runs\n",
+        scenario_results: "scenario fixture passed {}\n"
+      },
       attrs
     )
   end

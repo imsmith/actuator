@@ -123,15 +123,90 @@ defmodule Actuator.Authoring.Catalog do
     end
   end
 
-  defp load_symbol(text) do
-    trimmed = String.trim(text)
+  defp load_symbol(text), do: sanitize_symbol(text)
 
-    cond do
-      not String.starts_with?(trimmed, "<symbol") -> {:error, "not a <symbol> element"}
-      String.contains?(trimmed, "<script") -> {:error, "scripts are not drawing elements"}
-      true -> {:ok, trimmed}
+  @symbol_elements ~w(symbol path rect circle ellipse line polyline polygon g title)
+  @doc """
+  A drawing element is one `<symbol>` holding shapes only: #{Enum.join(@symbol_elements, ", ")}.
+  No other element, no `on*` attribute, no `href`. The element is re-serialised
+  from the parsed tree, so what the page inlines is what was checked.
+  """
+  @spec sanitize_symbol(String.t()) :: {:ok, String.t()} | {:error, String.t()}
+  def sanitize_symbol(text) when is_binary(text) do
+    try do
+      {root, rest} = :xmerl_scan.string(String.to_charlist(String.trim(text)), quiet: true)
+
+      with :ok <- if(rest == [], do: :ok, else: {:error, "more than one element"}),
+           {:ok, tree} <- check_element(root) do
+        {:ok, serialize(tree)}
+      end
+    catch
+      :exit, _ -> {:error, "not well-formed XML"}
+      _, _ -> {:error, "not well-formed XML"}
     end
   end
+
+  defp check_element({:xmlElement, name, _, _, _, parents, _, attrs, content, _, _, _}) do
+    tag = Atom.to_string(name)
+
+    cond do
+      parents == [] and tag != "symbol" -> {:error, "not a <symbol> element"}
+      tag not in @symbol_elements -> {:error, "element <#{tag}> is not a drawing element"}
+      true -> check_attrs_and_children(tag, attrs, content)
+    end
+  end
+
+  defp check_attrs_and_children(tag, attrs, content) do
+    attrs =
+      for {:xmlAttribute, name, _, _, _, _, _, _, value, _} <- attrs,
+          do: {Atom.to_string(name), to_string(value)}
+
+    bad =
+      Enum.find(attrs, fn {n, _} ->
+        String.starts_with?(String.downcase(n), "on") or
+          String.downcase(n) in ["href", "xlink:href"]
+      end)
+
+    with nil <- bad,
+         {:ok, children} <- check_children(content) do
+      {:ok, {tag, attrs, children}}
+    else
+      {n, _} when is_binary(n) -> {:error, "attribute #{n} is not allowed"}
+      {:error, _} = e -> e
+    end
+  end
+
+  defp check_children(content) do
+    Enum.reduce_while(content, {:ok, []}, fn
+      {:xmlText, _, _, _, chars, _}, {:ok, acc} ->
+        {:cont, {:ok, [{:text, to_string(chars)} | acc]}}
+
+      {:xmlElement, _, _, _, _, _, _, _, _, _, _, _} = el, {:ok, acc} ->
+        case check_element(el) do
+          {:ok, tree} -> {:cont, {:ok, [tree | acc]}}
+          error -> {:halt, error}
+        end
+
+      _, {:ok, acc} ->
+        {:cont, {:ok, acc}}
+    end)
+    |> case do
+      {:ok, acc} -> {:ok, Enum.reverse(acc)}
+      error -> error
+    end
+  end
+
+  defp serialize({:text, chars}), do: chars |> String.trim() |> escape()
+
+  defp serialize({tag, attrs, children}) do
+    attr_text =
+      Enum.map_join(attrs, "", fn {n, v} -> ~s( #{n}="#{escape(v)}") end)
+
+    "<#{tag}#{attr_text}>" <> Enum.map_join(children, "", &serialize/1) <> "</#{tag}>"
+  end
+
+  defp escape(text),
+    do: text |> Phoenix.HTML.html_escape() |> Phoenix.HTML.safe_to_string()
 
   defp load_feature(text) do
     case Actuator.Scenarios.Gherkin.parse(text) do
