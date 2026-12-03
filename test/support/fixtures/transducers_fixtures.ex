@@ -46,6 +46,13 @@ defmodule Actuator.TransducersFixtures do
     )
   end
 
+  @doc "Issues a caller credential for the transducer and returns the token."
+  @spec caller_token(Actuator.Transducers.Transducer.t(), String.t()) :: String.t()
+  def caller_token(transducer, name \\ "caller") do
+    {:ok, token, _} = Actuator.Callers.issue(transducer, name)
+    token
+  end
+
   @spec transducer_fixture(map) :: Actuator.Transducers.Transducer.t()
   def transducer_fixture(attrs \\ %{}) do
     {:ok, transducer} =

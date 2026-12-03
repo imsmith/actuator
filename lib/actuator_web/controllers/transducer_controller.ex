@@ -27,7 +27,11 @@ defmodule ActuatorWeb.TransducerController do
   def actuate(conn, %{"name" => name} = params) do
     case Transducers.get_enabled(name) do
       %{entry_place: place} = t ->
-        job = Jobs.enqueue(t, Map.delete(params, "name"))
+        job =
+          Jobs.enqueue(t, Map.delete(params, "name"),
+            caller: conn.assigns[:caller] && conn.assigns.caller.name
+          )
+
         Telemetry.listener(:accepted, %{transducer: name, place: place})
         href = ~p"/t/#{name}/jobs/#{job.id}"
 

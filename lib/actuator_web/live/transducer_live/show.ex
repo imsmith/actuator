@@ -105,6 +105,47 @@ defmodule ActuatorWeb.TransducerLive.Show do
         </.form>
       </.card>
 
+      <.card id="callers-card" title="Callers" density={:compact} class="mb-4">
+        <p style="color:var(--muted);font-size:var(--text-small);margin:0 0 .5rem">
+          A credential per caller. The token is shown once, here, and stored only as a hash.
+        </p>
+        <p :if={@token} id="caller-token-line" class="ds-label">
+          Token for {@token.name} (copy it now):
+          <code id="caller-token" class="ds-data">{@token.value}</code>
+        </p>
+        <.form
+          for={@caller_form}
+          id="caller-form"
+          phx-submit="issue"
+          class="flex items-end gap-2 mb-3"
+        >
+          <div class="grow">
+            <.input
+              field={@caller_form[:name]}
+              type="text"
+              label="Caller name"
+              placeholder="sentinel"
+            />
+          </div>
+          <.button type="submit" variant={:primary} icon="m-add">Issue credential</.button>
+        </.form>
+        <ul id="callers">
+          <li :for={c <- @callers} id={"caller-#{c.id}"} class="flex items-center gap-2">
+            <span class="ds-data">{c.name}</span>
+            <span :if={c.revoked_at} style="color:var(--muted)">revoked</span>
+            <.button
+              :if={is_nil(c.revoked_at)}
+              size={:sm}
+              variant={:text}
+              phx-click="revoke"
+              phx-value-id={c.id}
+            >
+              Revoke
+            </.button>
+          </li>
+        </ul>
+      </.card>
+
       <.card id="bindings" title="Bindings" density={:compact} flush class="mb-4">
         <p class="px-4 pb-2" style="color:var(--muted);font-size:var(--text-small);margin:0">
           A bound transition performs an API operation when it fires. Unbound transitions move tokens as written.
@@ -165,6 +206,9 @@ defmodule ActuatorWeb.TransducerLive.Show do
      |> assign(:jobs, Jobs.recent(transducer))
      |> assign(:mttc, Jobs.Mttc.report(transducer))
      |> assign(:inject, to_form(%{"json" => ""}, as: :inject))
+     |> assign(:caller_form, to_form(%{"name" => ""}, as: :caller))
+     |> assign(:callers, Actuator.Callers.list(transducer))
+     |> assign(:token, nil)
      |> assign(:net, Transducers.Transducer.net(transducer))
      |> assign(:transitions, Transducers.Transducer.net(transducer).transitions)
      |> assign_bindings(transducer)}
@@ -187,6 +231,29 @@ defmodule ActuatorWeb.TransducerLive.Show do
   end
 
   @impl true
+  def handle_event("issue", %{"caller" => %{"name" => name}}, socket) do
+    case Actuator.Callers.issue(socket.assigns.transducer, name) do
+      {:ok, token, caller} ->
+        {:noreply,
+         socket
+         |> assign(:token, %{name: caller.name, value: token})
+         |> assign(:callers, Actuator.Callers.list(socket.assigns.transducer))
+         |> assign(:caller_form, to_form(%{"name" => ""}, as: :caller))}
+
+      {:error, changeset} ->
+        {:noreply, put_flash(socket, :error, "Caller: #{inspect(changeset.errors)}")}
+    end
+  end
+
+  def handle_event("revoke", %{"id" => id}, socket) do
+    {:ok, _} = id |> Actuator.Callers.get!() |> Actuator.Callers.revoke()
+
+    {:noreply,
+     socket
+     |> assign(:token, nil)
+     |> assign(:callers, Actuator.Callers.list(socket.assigns.transducer))}
+  end
+
   def handle_event("bind", %{"transition" => transition, "operation" => operation}, socket) do
     transducer = socket.assigns.transducer
 

@@ -23,6 +23,8 @@ defmodule Actuator.Jobs.Job do
     field :started_at, :utc_datetime
     field :finished_at, :utc_datetime
     field :confirmed_at, :utc_datetime_usec
+    field :caller, :string
+    field :detection_id, :string
 
     timestamps(type: :utc_datetime)
   end
@@ -38,6 +40,8 @@ defmodule Actuator.Jobs.Job do
       id: job.id,
       transducer: job.transducer,
       version: version_number(job),
+      caller: job.caller,
+      detection_id: job.detection_id,
       status: job.status,
       code: job.code,
       token: job.token,

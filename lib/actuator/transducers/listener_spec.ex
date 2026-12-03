@@ -34,6 +34,13 @@ defmodule Actuator.Transducers.ListenerSpec do
       },
       "servers" => [%{"url" => base_url}],
       "components" => %{
+        "securitySchemes" => %{
+          "caller" => %{
+            "type" => "http",
+            "scheme" => "bearer",
+            "description" => "A credential issued for this transducer to one caller"
+          }
+        },
         "responses" => %{
           "Accepted" => %{
             "description" => "Job queued; poll `href` for the outcome",
@@ -108,7 +115,9 @@ defmodule Actuator.Transducers.ListenerSpec do
             }
           }
         },
+        "security" => [%{"caller" => []}],
         "responses" => %{
+          "401" => %{"description" => "No credential issued for this transducer to the caller"},
           "200" => %{"description" => "Confirmation recorded: `status`, `job`, `confirmed_at`"},
           "202" => %{"$ref" => "#/components/responses/Accepted"},
           "400" => %{"description" => "A confirmation without a job id"},

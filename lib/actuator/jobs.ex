@@ -40,9 +40,12 @@ defmodule Actuator.Jobs do
   @spec topic(String.t()) :: String.t()
   def topic(name), do: "jobs:" <> name
 
-  @doc "Queues one token for a transducer and wakes the workers."
-  @spec enqueue(Transducer.t(), map) :: Job.t()
-  def enqueue(%Transducer{} = t, token) when is_map(token) do
+  @doc "Queues one token for a transducer and wakes the workers. `opts`: `:caller` (the credential's name), `:detection_id`."
+  @spec enqueue(Transducer.t(), map, keyword) :: Job.t()
+  def enqueue(%Transducer{} = t, token, opts \\ []) when is_map(token) do
+    caller = Keyword.get(opts, :caller)
+    detection_id = Keyword.get(opts, :detection_id)
+
     # The chain lock is taken before the database transaction and held across
     # it, so no worker can wait on our write lock while we wait on its chain lock.
     job =
@@ -60,6 +63,8 @@ defmodule Actuator.Jobs do
               version_id: version_id,
               transducer: t.name,
               token: token,
+              caller: caller,
+              detection_id: detection_id,
               status: "queued"
             })
 
@@ -67,7 +72,7 @@ defmodule Actuator.Jobs do
             topic: "run.accepted",
             job_id: job.id,
             transducer: t.name,
-            data: %{"token" => token}
+            data: %{"token" => token, "caller" => caller, "detection_id" => detection_id}
           })
 
           Journal.record!(%{

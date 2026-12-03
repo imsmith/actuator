@@ -29,7 +29,7 @@ defmodule Actuator.Transducers.TelemetryTest do
 
   test "listener, firing, and job outcome emit events", %{conn: conn, transducer: t} do
     name = t.name
-    post(conn, ~p"/t/#{name}", %{"x" => 1})
+    post(authed(conn, caller_token(t)), ~p"/t/#{name}", %{"x" => 1})
 
     assert_receive {:telemetry, [:actuator, :listener, :accepted], %{count: 1},
                     %{transducer: ^name, place: "inbox"}}

@@ -85,10 +85,16 @@ defmodule ActuatorWeb.Router do
     pipe_through :api
 
     get "/openapi.json", ListenerSpecController, :show
-    post "/:name", TransducerController, :actuate
     get "/:name/jobs/:id", TransducerController, :job
     get "/:name/jobs/:id/journal", TransducerController, :journal
     get "/:name/mttc", TransducerController, :mttc
+  end
+
+  # A detection or a confirmation needs a caller credential (PRD PR-02).
+  scope "/t", ActuatorWeb do
+    pipe_through [:api, ActuatorWeb.Plugs.CallerAuth]
+
+    post "/:name", TransducerController, :actuate
   end
 
   pipeline :channel do

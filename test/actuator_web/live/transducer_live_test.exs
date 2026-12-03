@@ -154,4 +154,27 @@ defmodule ActuatorWeb.TransducerLiveTest do
       assert has_element?(view, "#job-#{job.id}-journal")
     end
   end
+
+  describe "callers" do
+    test "issues a credential, shows it once, lists and revokes", %{conn: conn} do
+      t = transducer_fixture()
+      {:ok, view, _} = live(conn, ~p"/admin/transducers/#{t}")
+      view |> form("#caller-form", caller: %{name: "sentinel"}) |> render_submit()
+      assert has_element?(view, "#caller-token")
+
+      token =
+        view
+        |> element("#caller-token")
+        |> render()
+        |> LazyHTML.from_fragment()
+        |> LazyHTML.text()
+        |> String.trim()
+
+      assert {:ok, _} = Actuator.Callers.authenticate(token, t)
+      assert has_element?(view, "#callers", "sentinel")
+      view |> element("#callers button", "Revoke") |> render_click()
+      assert has_element?(view, "#callers", "revoked")
+      assert :error = Actuator.Callers.authenticate(token, t)
+    end
+  end
 end

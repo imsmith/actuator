@@ -26,6 +26,21 @@ defmodule ActuatorWeb.ConnCase do
 
       # Import conveniences for testing with connections
       import Plug.Conn
+
+      @doc "The connection carrying a caller credential as a bearer token."
+      def authed(conn, token), do: put_req_header(conn, "authorization", "Bearer " <> token)
+
+      @doc "Journal rejections for a transducer, newest first."
+      def rejected_entries(name) do
+        import Ecto.Query
+
+        Actuator.Repo.all(
+          from e in Actuator.Journal.Entry,
+            where: e.topic == "run.rejected" and e.transducer == ^name,
+            order_by: [desc: e.id]
+        )
+      end
+
       import Phoenix.ConnTest
       import ActuatorWeb.ConnCase
     end
