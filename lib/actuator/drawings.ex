@@ -29,9 +29,17 @@ defmodule Actuator.Drawings do
       |> net_component()
       |> Phoenix.HTML.Safe.to_iodata()
       |> IO.iodata_to_binary()
-      |> String.trim()
+      |> only_svg()
 
     inject_style(svg)
+  end
+
+  # Dev renders HEEx with annotation comments around the component; the file holds the element only.
+  defp only_svg(rendered) do
+    case Regex.run(~r/<svg.*<\/svg>/s, rendered) do
+      [svg] -> svg
+      nil -> String.trim(rendered)
+    end
   end
 
   # A HEEx call gives the component the change tracking it expects.

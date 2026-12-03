@@ -77,7 +77,8 @@ defmodule Actuator.DrawingsTest do
   test "the net drawing is a standalone svg with its colours declared", %{c: c} do
     p = Session.evaluate(@two_lamps, c)
     svg = Drawings.net_svg(p.net, %{"first" => "lamp setState"})
-    assert String.starts_with?(svg, "<svg") and svg =~ "--accent" and svg =~ "first"
+    assert String.starts_with?(svg, "<svg") and String.ends_with?(svg, "</svg>")
+    assert svg =~ "--accent" and svg =~ "first"
     refute svg =~ "<script"
   end
 

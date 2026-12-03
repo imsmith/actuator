@@ -64,6 +64,15 @@ HTTPS request ──▶ POST /t/<name> ──▶ job row (queued) ──▶ 202 
   case. `Actuator.Channel`, `Actuator.Channel.Client`.
 * **Two releases**, `actuator` and `authoring`, from one application; routes
   and children follow `Actuator.role/0`. `rel/Containerfile`.
+* **Dry run** as the simulator with declared responses and one action made
+  to fail; recorded on the version as Tcl. `Actuator.Authoring.DryRun`.
+* **Scenarios**: a Gherkin parser of our own and a fixed step vocabulary
+  evaluated against the simulator; inline blocks and a scenario catalog.
+  `Actuator.Scenarios`.
+* **Gates**: accept needs a passing dry run and scenarios; approve needs the
+  records and a snapshot before every change.
+* **Drawings**: the net and a context map as SVG, with the artifacts.
+  `Actuator.Drawings`.
 * **Journal**: every run event as a `Comn.Events.EventStruct` on one
   content-addressed chain in SQLite, exported as CloudEvents and verified
   with `mix actuator.verify`. `Actuator.Journal`.
@@ -346,6 +355,82 @@ Containers:
 podman build -f rel/Containerfile --build-arg RELEASE=actuator  -t actuator:dev .
 podman build -f rel/Containerfile --build-arg RELEASE=authoring -t actuator-authoring:dev .
 ```
+
+## Demo: prove it before you ship it
+
+A version is accepted only when a dry run has passed and its scenarios pass,
+and it cannot be approved without both (PR-11, PR-14). Both are computed by
+the session on every keystroke, from the same simulator that renders the
+requests, with nothing sent anywhere.
+
+Scenarios are Gherkin. The policy document lists catalog features in a
+`scenarios` block and adds its own in `scenario NAME` blocks. The catalog
+ships two generic ones, written against positions so they fit any policy:
+
+```gherkin
+Scenario: A later change is refused and the network is put back
+  Given the last action answers 409
+  When the version runs
+  Then the run is reversed
+  And every earlier action is set back
+```
+
+Add this to the two-lamp policy and watch the Scenarios tab:
+
+```markdown
+```scenario Never
+When the version runs
+Then second does not fire
+```
+```
+
+```text
+Never · failed · at: second does not fire (second fired)
+Every action fires on the sample detection · passed
+A later change is refused and the network is put back · passed
+```
+
+Accept is disabled and its tooltip says `scenario Never failed`. The Dry run
+tab has a selector to make one action fail; choosing `second` shows:
+
+```text
+outcome reversed · failed at second · set back first
+first   PUT /devices/example-device/state  → 200
+second  PUT /devices/example-other/state   → 409
+```
+
+Replace the scenario with one that asserts that reversal and Accept returns:
+
+```gherkin
+Scenario: Second refused
+  Given second answers 409
+  When the version runs
+  Then the run is reversed
+  And first is set back
+```
+
+The accepted version carries its records and its drawings:
+
+```text
+artifacts/demo-lamps/
+  dry-run.tcl               passed yes · fired … · preview second reversed {first} left {}
+  scenario-results.tcl      scenario {Second refused} passed {} …
+  scenarios/demo-lamps.feature
+  drawings/net.svg          the net in the standard graphical form
+  drawings/context.svg      caller → demo-lamps → lamp (localhost:4100), one arrow per action
+```
+
+The manifest gains one `drawing NAME SHA256` line per drawing. A draft made
+without a session has none of this, and approval says so:
+
+```text
+approve without records: {:error, {:unverified, ["a dry run and its scenarios are required"]}}
+alice approves her own:  {:error, :own_version}
+bob approves:            :ok
+```
+
+The step vocabulary is listed under the Scenarios tab. A step it does not
+know fails the scenario with `no such step: …`; nothing raises.
 
 ## Model: preparing an order to ship
 
