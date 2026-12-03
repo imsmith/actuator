@@ -29,7 +29,9 @@ defmodule ActuatorWeb.TransducerLive.Show do
         <:item key="Entry type">{entry_type(@net, @transducer.entry_place)}</:item>
         <:item key="Bindings">
           <span :if={@bindings == %{}} style="color:var(--muted)">none</span>
-          <span :for={{t, b} <- @bindings} class="mr-4">{t} → {b.api_spec.name}:{b.operation_id}</span>
+          <span :for={{t, b} <- @bindings} class="mr-4">
+            {t} → {b.api_spec.name}:{b.operation_id} · {b.effect}<span :if={b.snapshot_operation_id}>, snapshot {b.snapshot_operation_id}</span>
+          </span>
         </:item>
       </.key_value>
 

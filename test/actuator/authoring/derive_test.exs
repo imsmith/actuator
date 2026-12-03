@@ -28,7 +28,7 @@ defmodule Actuator.Authoring.DeriveTest do
   end
 
   test "resolve_actions yields a template with the state slot auto-bound", %{catalog: c, doc: d} do
-    [{%Document.Action{name: "set"}, %Template{operation: "setState"}, bindings}] =
+    [{%Document.Action{name: "set"}, %Template{operation: "setState"}, bindings, nil}] =
       Derive.resolve_actions(d, c)
 
     assert bindings == %{"id" => "device", "state" => "state"}
@@ -40,7 +40,7 @@ defmodule Actuator.Authoring.DeriveTest do
         "# X\n\n```trigger\ndevice: device-id\nstate: lamp-state\n```\n\n```action set\nuse lamp-set-state\n```\n"
       )
 
-    [{_, %Template{operation: "setState"}, bindings}] = Derive.resolve_actions(d, c)
+    [{_, %Template{operation: "setState"}, bindings, _}] = Derive.resolve_actions(d, c)
     assert bindings == %{"id" => "device", "state" => "state"}
   end
 
@@ -180,6 +180,61 @@ defmodule Actuator.Authoring.DeriveTest do
       assert "catalog action broken needs a first line fire SPEC OPERATION or use CATALOG_ACTION" in diag.(
                "# X\n\n```trigger\ndevice: device-id\n```\n\n```action a\nuse broken\n```\n"
              )
+    end
+  end
+
+  describe "snapshot and effect" do
+    setup %{catalog: c} do
+      diag = fn md ->
+        d = Document.parse(md)
+        Derive.diagnostics(d, c, Derive.resolve_actions(d, c))
+      end
+
+      %{diag: diag}
+    end
+
+    @trig "```trigger\ndevice: device-id\nstate: lamp-state\n```\n"
+
+    test "a tighten action without a snapshot is a diagnostic", %{diag: diag} do
+      assert "action set changes configuration without a snapshot" in diag.(
+               "# X\n\n#{@trig}\n```action set\nfire lamp setState\neffect tighten\nid: $device\n```\n"
+             )
+    end
+
+    test "a snapshot operation not in the spec is a diagnostic", %{diag: diag} do
+      assert "snapshot operation nope is not in lamp" in diag.(
+               "# X\n\n#{@trig}\n```action set\nfire lamp setState\nsnapshot nope\neffect tighten\nid: $device\n```\n"
+             )
+    end
+
+    test "a bad effect word is a diagnostic", %{diag: diag} do
+      assert "effect sideways is not tighten, relax or observe" in diag.(
+               "# X\n\n#{@trig}\n```action set\nfire lamp setState\neffect sideways\nid: $device\n```\n"
+             )
+    end
+
+    test "resolve_actions carries the snapshot template and the statement names it", %{catalog: c} do
+      d =
+        Document.parse(
+          "# X\n\n#{@trig}\n```action set\nfire lamp setState\nsnapshot getDevice\neffect tighten\nid: $device\n```\n"
+        )
+
+      resolved = Derive.resolve_actions(d, c)
+
+      assert [{_, %Template{operation: "setState"}, _, %Template{operation: "getDevice"}}] =
+               resolved
+
+      assert Derive.statement(d, resolved) =~
+               "snapshot with getDevice, then fire setState on lamp"
+
+      assert Derive.diagnostics(d, c, resolved) == []
+    end
+
+    test "a use action from the catalog carries its snapshot and effect", %{catalog: c} do
+      d = Document.parse("# X\n\n#{@trig}\n```action set\nuse lamp-set-state\n```\n")
+
+      assert [{%Document.Action{effect: "tighten", snapshot: "getDevice"}, _, _, %Template{}}] =
+               Derive.resolve_actions(d, c)
     end
   end
 end

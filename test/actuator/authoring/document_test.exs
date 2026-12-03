@@ -80,4 +80,24 @@ defmodule Actuator.Authoring.DocumentTest do
     assert {3, "fence opened at line 3 is not closed"} in d.problems
     assert [%Document.Action{name: "a"}] = d.actions
   end
+
+  test "snapshot and effect lines are parsed into the action" do
+    d =
+      Document.parse(
+        "# X\n\n```action set\nfire lamp setState\nsnapshot getDevice\neffect tighten\nid: $device\n```\n"
+      )
+
+    assert [
+             %Document.Action{
+               snapshot: "getDevice",
+               effect: "tighten",
+               slots: %{"id" => "device"}
+             }
+           ] = d.actions
+  end
+
+  test "an action without those lines observes and has no snapshot" do
+    d = Document.parse("# X\n\n```action get\nfire lamp getDevice\nid: $device\n```\n")
+    assert [%Document.Action{snapshot: nil, effect: "observe"}] = d.actions
+  end
 end

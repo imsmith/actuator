@@ -11,14 +11,15 @@ defmodule Actuator.Authoring.Template do
 
   alias __MODULE__.Slot
 
-  defstruct spec: nil, operation: nil, method: nil, path: nil, slots: []
+  defstruct spec: nil, operation: nil, method: nil, path: nil, slots: [], response: nil
 
   @type t :: %__MODULE__{
           spec: String.t(),
           operation: String.t(),
           method: String.t(),
           path: String.t(),
-          slots: [Slot.t()]
+          slots: [Slot.t()],
+          response: map() | nil
         }
 
   @type request :: %{method: String.t(), path: String.t(), query: map(), body: map() | nil}
@@ -70,7 +71,8 @@ defmodule Actuator.Authoring.Template do
       operation: id,
       method: method,
       path: path,
-      slots: path_slots ++ query_slots ++ body_slots
+      slots: path_slots ++ query_slots ++ body_slots,
+      response: get_in(op, ["responses", "200", "content", "application/json", "schema"])
     }
   end
 

@@ -1,3 +1,5 @@
 fire lamp setState
+snapshot getDevice
+effect tighten
 id: $device
 state: $state

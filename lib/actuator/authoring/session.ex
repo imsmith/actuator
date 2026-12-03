@@ -119,7 +119,7 @@ defmodule Actuator.Authoring.Session do
   defp ensure_specs(templates, catalog) do
     templates
     |> Enum.flat_map(fn
-      {_, %Template{spec: spec}, _} -> [spec]
+      {_, %Template{spec: spec}, _, _} -> [spec]
       _ -> []
     end)
     |> Enum.uniq()
@@ -159,8 +159,10 @@ defmodule Actuator.Authoring.Session do
 
   defp bind_all(transducer, templates, specs) do
     Enum.reduce_while(templates, :ok, fn
-      {%Action{name: t}, %Template{spec: spec, operation: op}, bindings}, :ok ->
-        case Transducers.bind(transducer, t, specs[spec], op, bindings) do
+      {%Action{name: t} = a, %Template{spec: spec, operation: op}, bindings, _}, :ok ->
+        opts = [effect: a.effect, snapshot: a.snapshot]
+
+        case Transducers.bind(transducer, t, specs[spec], op, bindings, opts) do
           {:ok, _} -> {:cont, :ok}
           {:error, changeset} -> {:halt, {:error, changeset}}
         end

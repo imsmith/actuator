@@ -35,4 +35,11 @@ defmodule ActuatorWeb.AuthoringLiveTest do
     {path, %{"info" => "Created lights."}} = assert_redirect(view)
     assert path == ~p"/admin/transducers/#{transducer}"
   end
+
+  test "the starting document simulates a snapshot and a reversal", %{conn: conn} do
+    {:ok, view, _} = live(conn, ~p"/admin/authoring")
+    assert has_element?(view, "#authoring-simulation", "snapshot")
+    assert has_element?(view, "#authoring-simulation", "reversal")
+    assert has_element?(view, "#authoring-templates", "tighten")
+  end
 end

@@ -10,11 +10,13 @@ defmodule Actuator.Authoring.Simulate do
 
   defmodule Step do
     @moduledoc "One firing in the simulated run."
-    defstruct transition: nil, request: nil, unfilled: []
+    defstruct transition: nil, snapshot: nil, request: nil, reversal: nil, unfilled: []
 
     @type t :: %__MODULE__{
             transition: String.t(),
+            snapshot: Template.request() | nil,
             request: Template.request() | nil,
+            reversal: Template.request() | nil,
             unfilled: [String.t()]
           }
   end
@@ -24,7 +26,7 @@ defmodule Actuator.Authoring.Simulate do
   @doc "Puts `sample` on `inbox`, runs to quiescence, renders each fired action's request."
   @spec run(Net.t(), [Derive.resolved()], map()) :: result
   def run(%Net{} = net, resolved, sample) do
-    by_name = Map.new(resolved, fn {%Action{name: n}, t, b} -> {n, {t, b}} end)
+    by_name = Map.new(resolved, fn {%Action{name: n}, t, b, s} -> {n, {t, b, s}} end)
     marking = Marking.put(Marking.initial(net), "inbox", sample)
     step(net, marking, by_name, nil, [])
   end
@@ -42,12 +44,49 @@ defmodule Actuator.Authoring.Simulate do
   end
 
   defp render(name, nil, _token), do: %Step{transition: name}
-  defp render(name, {nil, _bindings}, _token), do: %Step{transition: name}
+  defp render(name, {nil, _bindings, _snap}, _token), do: %Step{transition: name}
 
-  defp render(name, {%Template{} = template, bindings}, token) do
-    case Template.fill(template, bindings, token) do
-      {:ok, request} -> %Step{transition: name, request: request}
-      {:error, unfilled} -> %Step{transition: name, unfilled: unfilled}
+  defp render(name, {%Template{} = template, bindings, snap}, token) do
+    step =
+      case Template.fill(template, bindings, token) do
+        {:ok, request} -> %Step{transition: name, request: request}
+        {:error, unfilled} -> %Step{transition: name, unfilled: unfilled}
+      end
+
+    case snap do
+      nil ->
+        step
+
+      %Template{} ->
+        %{
+          step
+          | snapshot: fill_or_nil(snap, bindings, token),
+            reversal: reversal(template, bindings, snap, token)
+        }
     end
   end
+
+  defp fill_or_nil(template, bindings, token) do
+    case Template.fill(template, bindings, token) do
+      {:ok, request} -> request
+      {:error, _} -> nil
+    end
+  end
+
+  # ponytail: the stand-in before-state is a sample built from the snapshot operation's response schema, or the slot names when it has none
+  defp reversal(%Template{slots: slots} = template, bindings, %Template{} = snap, token) do
+    body_names = for %Template.Slot{in: :body, name: n} <- slots, do: n
+    before = Map.new(body_names, &{&1, Map.get(stand_in(snap), &1, "<#{&1} from snapshot>")})
+    values = Map.merge(Map.drop(token, body_names), before)
+    fill_or_nil(template, Map.merge(bindings, Map.new(body_names, &{&1, &1})), values)
+  end
+
+  defp stand_in(%Template{response: %{"properties" => props}}) when is_map(props) do
+    Map.new(props, fn {k, schema} -> {k, sample_value(k, schema)} end)
+  end
+
+  defp stand_in(_), do: %{}
+
+  defp sample_value(_k, %{"enum" => [first | _]}), do: first
+  defp sample_value(k, _), do: "example-#{k}"
 end

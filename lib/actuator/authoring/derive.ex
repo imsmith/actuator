@@ -12,7 +12,11 @@ defmodule Actuator.Authoring.Derive do
   alias Actuator.Authoring.{Catalog, Document, Template}
   alias Actuator.Authoring.Document.Action
 
-  @type resolved :: {Action.t(), Template.t() | nil, %{String.t() => String.t()}}
+  @typedoc "An action, its template, its slot bindings, and its snapshot template (nil for observe)."
+  @type resolved ::
+          {Action.t(), Template.t() | nil, %{String.t() => String.t()}, Template.t() | nil}
+
+  @effects ~w(tighten relax observe)
 
   @reserved ~w(inbox done)
 
@@ -31,9 +35,16 @@ defmodule Actuator.Authoring.Derive do
           %Template{slots: slots} -> auto_bind(slots, action.slots, fields)
         end
 
-      {action, template, bindings}
+      {action, template, bindings, snapshot_template(action, catalog)}
     end
   end
+
+  defp snapshot_template(%Action{snapshot: nil}, _catalog), do: nil
+
+  defp snapshot_template(%Action{source: {:fire, spec, _}, snapshot: op}, catalog),
+    do: template(%Action{source: {:fire, spec, op}}, catalog)
+
+  defp snapshot_template(_action, _catalog), do: nil
 
   @doc "Term name to YANG typedef body for every term the trigger names. Document terms shadow the catalog."
   @spec terms(Document.t(), Catalog.t()) :: %{String.t() => String.t()}
@@ -79,7 +90,7 @@ defmodule Actuator.Authoring.Derive do
   # ponytail: chain-shaped net in document order; branching and joins when a policy needs them
   def net(%Document{} = doc, resolved) do
     name = module_name(doc)
-    actions = resolved |> Enum.map(fn {a, _, _} -> a.name end) |> Enum.uniq()
+    actions = resolved |> Enum.map(fn {a, _, _, _} -> a.name end) |> Enum.uniq()
     places = ["inbox" | Enum.map(Enum.drop(actions, -1), &"after-#{&1}")] ++ ["done"]
 
     place_lines =
@@ -102,11 +113,12 @@ defmodule Actuator.Authoring.Derive do
 
     actions =
       Enum.map_join(resolved, ", then ", fn
-        {%Action{source: {:fire, spec, op}}, _, bindings} ->
+        {%Action{source: {:fire, spec, op}, snapshot: snap}, _, bindings, _} ->
           slots = Enum.map_join(Enum.sort(bindings), ", ", fn {s, f} -> "#{s} = $#{f}" end)
-          "fire #{op} on #{spec}" <> if(slots == "", do: "", else: " with #{slots}")
+          before = if snap, do: "snapshot with #{snap}, then ", else: ""
+          before <> "fire #{op} on #{spec}" <> if(slots == "", do: "", else: " with #{slots}")
 
-        {%Action{name: n}, _, _} ->
+        {%Action{name: n}, _, _, _} ->
           "fire #{n}"
       end)
 
@@ -135,8 +147,8 @@ defmodule Actuator.Authoring.Derive do
   @spec diagnostics(Document.t(), Catalog.t(), [resolved]) :: [String.t()]
   def diagnostics(%Document{} = doc, %Catalog{} = catalog, resolved) do
     fields = trigger_fields(doc)
-    names = Enum.map(resolved, fn {a, _, _} -> a.name end)
-    used_fields = resolved |> Enum.flat_map(fn {_, _, b} -> Map.values(b) end) |> MapSet.new()
+    names = Enum.map(resolved, fn {a, _, _, _} -> a.name end)
+    used_fields = resolved |> Enum.flat_map(fn {_, _, b, _} -> Map.values(b) end) |> MapSet.new()
 
     structural =
       List.flatten([
@@ -161,7 +173,36 @@ defmodule Actuator.Authoring.Derive do
     structural ++ net_diagnostics(doc, resolved) ++ yang_diagnostics(doc, catalog)
   end
 
-  defp action_diagnostics({%Action{source: {:use, name}}, nil, _}, catalog, _fields) do
+  defp action_diagnostics({action, template, bindings, snapshot}, catalog, fields) do
+    effect_diagnostics(action, template, snapshot) ++
+      template_diagnostics({action, template, bindings}, catalog, fields)
+  end
+
+  defp effect_diagnostics(
+         %Action{name: name, effect: effect, snapshot: snap} = action,
+         template,
+         snapshot
+       ) do
+    List.flatten([
+      if(effect not in @effects,
+        do: ["effect #{effect} is not tighten, relax or observe"],
+        else: []
+      ),
+      if(effect in ["tighten", "relax"] and is_nil(snap),
+        do: ["action #{name} changes configuration without a snapshot"],
+        else: []
+      ),
+      case {snap, template, snapshot, action.source} do
+        {op, %Template{}, nil, {:fire, spec, _}} when is_binary(op) ->
+          ["snapshot operation #{op} is not in #{spec}"]
+
+        _ ->
+          []
+      end
+    ])
+  end
+
+  defp template_diagnostics({%Action{source: {:use, name}}, nil, _}, catalog, _fields) do
     case Map.fetch(catalog.actions, name) do
       :error ->
         ["catalog action #{name} is not in the catalog"]
@@ -179,13 +220,13 @@ defmodule Actuator.Authoring.Derive do
     end
   end
 
-  defp action_diagnostics({%Action{source: {:fire, spec, op}}, nil, _}, catalog, _fields) do
+  defp template_diagnostics({%Action{source: {:fire, spec, op}}, nil, _}, catalog, _fields) do
     if Map.has_key?(catalog.specs, spec),
       do: ["operation #{op} is not in #{spec}"],
       else: ["spec #{spec} is not in the catalog"]
   end
 
-  defp action_diagnostics(
+  defp template_diagnostics(
          {%Action{name: name} = action, %Template{} = t, bindings},
          _catalog,
          fields
@@ -242,8 +283,16 @@ defmodule Actuator.Authoring.Derive do
     case Map.fetch(catalog.actions, name) do
       {:ok, text} ->
         case Document.action_from_text(action.name, text, action.line) do
-          {:ok, expanded, _} -> %{expanded | slots: Map.merge(expanded.slots, action.slots)}
-          {:error, _} -> action
+          {:ok, expanded, _} ->
+            %{
+              expanded
+              | slots: Map.merge(expanded.slots, action.slots),
+                snapshot: action.snapshot || expanded.snapshot,
+                effect: if(action.effect == "observe", do: expanded.effect, else: action.effect)
+            }
+
+          {:error, _} ->
+            action
         end
 
       :error ->

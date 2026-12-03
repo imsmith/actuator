@@ -32,7 +32,9 @@ proc openapi {} {
  "paths": {
    "/devices": {"get": {"operationId": "listDevices", "summary": "List lamps"}},
    "/devices/{id}": {"get": {"operationId": "getDevice", "summary": "One lamp",
-     "parameters": [{"name": "id", "in": "path", "required": true, "schema": {"type": "string"}}]}},
+     "parameters": [{"name": "id", "in": "path", "required": true, "schema": {"type": "string"}}],
+     "responses": {"200": {"description": "One lamp", "content": {"application/json": {"schema":
+       {"type": "object", "properties": {"id": {"type": "string"}, "state": {"type": "string", "enum": ["on", "off"]}}}}}}}}},
    "/devices/{id}/state": {"put": {"operationId": "setState", "summary": "Set a lamp on or off",
      "parameters": [{"name": "id", "in": "path", "required": true, "schema": {"type": "string"}}],
      "requestBody": {"required": true, "content": {"application/json": {"schema":

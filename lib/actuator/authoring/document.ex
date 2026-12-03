@@ -6,7 +6,8 @@ defmodule Actuator.Authoring.Document do
 
       ```trigger          one `field: term` per line
       ```term NAME        one YANG `type` statement, verbatim
-      ```action NAME      `fire SPEC OPERATION` or `use CATALOG_ACTION`, then `slot: $field` lines
+      ```action NAME      `fire SPEC OPERATION` or `use CATALOG_ACTION`, then any of
+                          `snapshot OPERATION`, `effect tighten|relax|observe`, `slot: $field`
 
   `parse/1` never raises. Anything it cannot read becomes a problem with
   its line number, and every block it can read still counts.
@@ -28,12 +29,14 @@ defmodule Actuator.Authoring.Document do
 
   defmodule Action do
     @moduledoc "One `action` block."
-    defstruct name: nil, source: nil, slots: %{}, line: 0
+    defstruct name: nil, source: nil, slots: %{}, snapshot: nil, effect: "observe", line: 0
 
     @type t :: %__MODULE__{
             name: String.t(),
             source: {:fire, String.t(), String.t()} | {:use, String.t()},
             slots: %{String.t() => String.t()},
+            snapshot: String.t() | nil,
+            effect: String.t(),
             line: pos_integer
           }
   end
@@ -134,17 +137,39 @@ defmodule Actuator.Authoring.Document do
 
     with [{first, _} | slot_lines] <- body,
          {:ok, source} <- action_source(first) do
-      {slots, problems} =
-        Enum.reduce(slot_lines, {%{}, []}, fn {text, l}, {slots, probs} ->
-          case Regex.run(~r/^\s*([\w-]+)\s*:\s*\$([\w-]+)\s*$/, text) do
-            [_, slot, field] -> {Map.put(slots, slot, field), probs}
-            nil -> {slots, [{l, "slot line #{l} is not slot: $field"} | probs]}
+      {action, problems} =
+        Enum.reduce(slot_lines, {%Action{name: name, source: source, line: line}, []}, fn {text,
+                                                                                           l},
+                                                                                          {a,
+                                                                                           probs} ->
+          case action_line(text) do
+            {:slot, slot, field} -> {%{a | slots: Map.put(a.slots, slot, field)}, probs}
+            {:snapshot, op} -> {%{a | snapshot: op}, probs}
+            {:effect, word} -> {%{a | effect: word}, probs}
+            :error -> {a, [{l, "slot line #{l} is not slot: $field"} | probs]}
           end
         end)
 
-      {:ok, %Action{name: name, source: source, slots: slots, line: line}, problems}
+      {:ok, action, problems}
     else
       _ -> {:error, "action #{name} needs a first line fire SPEC OPERATION or use CATALOG_ACTION"}
+    end
+  end
+
+  # `snapshot OP`, `effect WORD`, or `slot: $field`
+  defp action_line(text) do
+    case String.split(String.trim(text)) do
+      ["snapshot", op] ->
+        {:snapshot, op}
+
+      ["effect", word] ->
+        {:effect, word}
+
+      _ ->
+        case Regex.run(~r/^\s*([\w-]+)\s*:\s*\$([\w-]+)\s*$/, text) do
+          [_, slot, field] -> {:slot, slot, field}
+          nil -> :error
+        end
     end
   end
 

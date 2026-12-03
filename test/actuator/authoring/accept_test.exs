@@ -101,4 +101,29 @@ defmodule Actuator.Authoring.AcceptTest do
 
     assert YangModules.get_by_name("lights").source == p.yang_source
   end
+
+  test "accept stores effect and snapshot on the binding", %{catalog: c} do
+    p =
+      Session.evaluate(
+        "# Lights\n\n```trigger\ndevice: device-id\nstate: lamp-state\n```\n\n```action set\nfire lamp setState\nsnapshot getDevice\neffect tighten\nid: $device\n```\n",
+        c
+      )
+
+    assert p.diagnostics == []
+    assert {:ok, t} = Session.accept(p, "lights", c)
+
+    assert [%Binding{effect: "tighten", snapshot_operation_id: "getDevice"}] =
+             Transducers.list_bindings(t)
+  end
+
+  test "a change without a snapshot is refused by accept", %{catalog: c} do
+    p =
+      Session.evaluate(
+        "# Lights\n\n```trigger\ndevice: device-id\nstate: lamp-state\n```\n\n```action set\nfire lamp setState\neffect tighten\nid: $device\n```\n",
+        c
+      )
+
+    assert {:error, ["action set changes configuration without a snapshot" | _]} =
+             Session.accept(p, "lights", c)
+  end
 end

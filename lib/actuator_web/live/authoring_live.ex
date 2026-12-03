@@ -20,6 +20,8 @@ defmodule ActuatorWeb.AuthoringLive do
 
   ```action set
   fire lamp setState
+  snapshot getDevice
+  effect tighten
   id: $device
   ```
   """
@@ -167,8 +169,11 @@ defmodule ActuatorWeb.AuthoringLive do
 
           <section id="authoring-templates" hidden={@tab != "templates"}>
             <.state_panel :if={@projection.templates == []} title="No actions yet." />
-            <div :for={{action, template, bindings} <- @projection.templates} class="mb-3">
-              <p class="ds-label">{action.name}</p>
+            <div :for={{action, template, bindings, snapshot} <- @projection.templates} class="mb-3">
+              <p class="ds-label">
+                {action.name} · {action.effect}
+                <span :if={snapshot}> · snapshot {String.upcase(snapshot.method)} {snapshot.path}</span>
+              </p>
               <p :if={is_nil(template)} style="color:var(--muted)">
                 no template: the spec or operation is not in the catalog
               </p>
@@ -196,12 +201,25 @@ defmodule ActuatorWeb.AuthoringLive do
               <li :for={step <- @projection.simulation.fired} class="mb-2">
                 <span class="ds-label">{step.transition}</span>
                 <pre
+                  :if={step.snapshot}
+                  class="ds-data"
+                  style="white-space:pre;overflow-x:auto"
+                  phx-no-curly-interpolation
+                >snapshot  <%= String.upcase(step.snapshot.method) %> <%= step.snapshot.path %></pre>
+                <pre
                   :if={step.request}
                   class="ds-data"
                   style="white-space:pre;overflow-x:auto"
                   phx-no-curly-interpolation
-                ><%= String.upcase(step.request.method) %> <%= step.request.path %><%= if step.request.body do %>
+                >change    <%= String.upcase(step.request.method) %> <%= step.request.path %><%= if step.request.body do %>
     <%= Jason.encode!(step.request.body) %><% end %></pre>
+                <pre
+                  :if={step.reversal}
+                  class="ds-data"
+                  style="white-space:pre;overflow-x:auto"
+                  phx-no-curly-interpolation
+                >reversal  <%= String.upcase(step.reversal.method) %> <%= step.reversal.path %><%= if step.reversal.body do %>
+    <%= Jason.encode!(step.reversal.body) %><% end %></pre>
                 <p :if={step.unfilled != []} style="color:var(--muted)">
                   unfilled: {Enum.join(step.unfilled, ", ")}
                 </p>
@@ -257,7 +275,7 @@ defmodule ActuatorWeb.AuthoringLive do
   end
 
   defp template_labels(projection) do
-    for {action, %{} = template, _} <- projection.templates, into: %{} do
+    for {action, %{} = template, _, _} <- projection.templates, into: %{} do
       {action.name, "#{template.spec}:#{template.operation}"}
     end
   end

@@ -36,4 +36,25 @@ defmodule Actuator.Authoring.SimulateTest do
     %{fired: [step]} = Simulate.run(net, resolved, sample)
     assert step.unfilled == ["state"] and step.request == nil
   end
+
+  test "a tighten step shows its snapshot and its reversal" do
+    {net, resolved, sample} =
+      prepare(
+        "# Lights\n\n#{@trigger}\n```action set\nfire lamp setState\nsnapshot getDevice\neffect tighten\nid: $device\n```\n"
+      )
+
+    %{fired: [step]} = Simulate.run(net, resolved, sample)
+    assert step.snapshot.method == "get" and step.snapshot.path == "/devices/example-device"
+    assert step.request.path == "/devices/example-device/state"
+    assert step.reversal.path == "/devices/example-device/state"
+    assert %{"state" => _} = step.reversal.body
+  end
+
+  test "an observe step has neither snapshot nor reversal" do
+    {net, resolved, sample} =
+      prepare("# Lights\n\n#{@trigger}\n```action get\nfire lamp getDevice\nid: $device\n```\n")
+
+    %{fired: [step]} = Simulate.run(net, resolved, sample)
+    assert step.snapshot == nil and step.reversal == nil
+  end
 end
