@@ -85,14 +85,14 @@ defmodule Actuator.JobsTest do
     assert %Job{status: "failed", code: 504} = Jobs.get(t.name, job.id)
   end
 
-  test "recover requeues jobs left running" do
+  test "recover closes jobs left running as interrupted" do
     t = transducer_fixture()
-    Jobs.enqueue(t, %{})
-    %Job{status: "running", id: id} = Jobs.claim()
-    assert Jobs.claim() == nil
+    job = Jobs.enqueue(t, %{"device" => "lamp-1"})
+    job |> Ecto.Changeset.change(status: "running") |> Repo.update!()
     assert Jobs.recover() == 1
-    assert Jobs.get(t.name, id).status == "queued"
-    assert %Job{id: ^id, status: "running"} = Jobs.claim()
+
+    assert %Job{status: "failed", result: %{"error" => "interrupted by restart"}} =
+             Jobs.get(t.name, job.id)
   end
 
   test "deleting the transducer deletes its jobs" do

@@ -162,15 +162,24 @@ defmodule Actuator.Jobs do
     end
   end
 
-  @doc "Puts jobs left `running` by a crashed worker back on the queue."
+  @doc """
+  Closes every job left `running` by a crash or restart (NFR-03). An
+  interrupted run is never re-run forward, which could re-apply changes:
+  it is set back from its snapshots and ends `reversed`, or `failed` when a
+  set-back fails or there was nothing to set back. Returns the count.
+  """
   @spec recover() :: non_neg_integer
   def recover do
-    {n, _} =
-      Repo.update_all(from(j in Job, where: j.status == "running"),
-        set: [status: "queued", started_at: nil, updated_at: now()]
-      )
+    jobs = Repo.all(from j in Job, where: j.status == "running", order_by: j.id)
 
-    n
+    for job <- jobs do
+      Journal.record!(%{topic: "run.recovered", job_id: job.id, transducer: job.transducer})
+      result = %{"error" => "interrupted by restart"}
+      {status, result} = settle(job, 500, result)
+      finish(job, status, 500, result)
+    end
+
+    length(jobs)
   end
 
   @doc "Runs one claimed job to its end and records the outcome."
