@@ -64,9 +64,21 @@ defmodule Actuator.Versions do
   run and scenario gates arrive with S5.
   """
   @spec approve(Version.t(), String.t()) ::
-          {:ok, Version.t()} | {:error, :not_draft | :own_version | {:forbidden, String.t()}}
+          {:ok, Version.t()}
+          | {:error,
+             :not_draft
+             | :own_version
+             | {:forbidden, String.t()}
+             | {:unverified, [String.t()]}
+             | {:no_snapshot, String.t()}}
   def approve(%Version{status: "draft"} = v, by) when is_binary(by) do
     cond do
+      unverified(v) != [] ->
+        {:error, {:unverified, unverified(v)}}
+
+      no_snapshot(v) ->
+        {:error, {:no_snapshot, no_snapshot(v)}}
+
       not Principals.can?(by, "approve") ->
         {:error, {:forbidden, by}}
 
@@ -98,6 +110,43 @@ defmodule Actuator.Versions do
   end
 
   def approve(%Version{}, _by), do: {:error, :not_draft}
+
+  # PRD PR-11, PR-14: a recorded, passing dry run and passing scenarios. The
+  # legacy paths author as `system` and have no session to record them.
+  defp unverified(%Version{author: "system"}), do: []
+
+  defp unverified(%Version{dry_run: dry_run, scenario_results: results}) do
+    dry =
+      case Actuator.Authoring.DryRun.decode(dry_run) do
+        {:ok, %{passed?: true}} -> []
+        {:ok, _} -> ["the dry run did not pass"]
+        {:error, _} -> ["a dry run and its scenarios are required"]
+      end
+
+    dry ++ failed_scenarios(results)
+  end
+
+  defp failed_scenarios(nil), do: []
+
+  defp failed_scenarios(text) do
+    case ExCpn.Tcl.commands(text) do
+      {:ok, commands} ->
+        for %{words: ["scenario", name, "failed", message]} <- commands,
+            do: "scenario #{name} failed: #{message}"
+
+      _ ->
+        ["scenario results cannot be read"]
+    end
+  end
+
+  # PRD PR-14: a snapshot before every change. The authoring path validates it at bind; the runtime path may not.
+  defp no_snapshot(%Version{} = v) do
+    v
+    |> Actuator.Transducers.list_bindings()
+    |> Enum.find_value(fn b ->
+      if b.effect in ["tighten", "relax"] and is_nil(b.snapshot_operation_id), do: b.transition
+    end)
+  end
 
   @doc """
   Makes an approved version the one its transducer runs (PRD PR-19). In one

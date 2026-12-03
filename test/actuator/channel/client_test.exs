@@ -16,7 +16,10 @@ defmodule Actuator.Channel.ClientTest do
 
   defp approved do
     t = transducer_fixture()
-    {:ok, v} = Versions.create_draft(t, %{source: other_source(), entry_place: "inbox"}, "alice")
+
+    {:ok, v} =
+      Versions.create_draft(t, verified(%{source: other_source(), entry_place: "inbox"}), "alice")
+
     {:ok, v} = Versions.approve(v, "bob")
     v
   end
@@ -188,7 +191,7 @@ defmodule Actuator.Channel.ClientTest do
     t = transducer_fixture()
 
     {:ok, draft} =
-      Versions.create_draft(t, %{source: other_source(), entry_place: "inbox"}, "alice")
+      Versions.create_draft(t, verified(%{source: other_source(), entry_place: "inbox"}), "alice")
 
     assert {:error, "version is draft"} = Client.deploy(draft, "bob")
   end

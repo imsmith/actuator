@@ -129,4 +129,73 @@ defmodule Actuator.Authoring.AcceptTest do
     assert {:error, ["action set changes configuration without a snapshot" | _]} =
              Session.accept(p, "lights", c, author: "alice")
   end
+
+  @two_lamps """
+  # Two lamps
+
+  ```trigger
+  device: device-id
+  other: device-id
+  state: lamp-state
+  ```
+
+  ```action first
+  fire lamp setState
+  snapshot getDevice
+  effect tighten
+  id: $device
+  ```
+
+  ```action second
+  fire lamp setState
+  snapshot getDevice
+  effect tighten
+  id: $other
+  ```
+
+  ```scenarios
+  every-action-fires
+  change-refused
+  ```
+  """
+
+  test "accept is refused without a passing dry run and names the reason", %{catalog: c} do
+    # A clean document whose dry run did not pass (an unbound slot is also a diagnostic, which wins).
+    p = Session.evaluate(@two_lamps, c)
+
+    p = %{
+      p
+      | dry_run: %{p.dry_run | passed?: false, reasons: ["action first: slot state is unbound"]}
+    }
+
+    assert {:error,
+            ["a dry run and its scenarios are required", "action first: slot state is unbound"]} =
+             Session.accept(p, "lights", c, author: "alice")
+
+    assert {:error, ["a dry run and its scenarios are required"]} =
+             Session.accept(%{p | dry_run: nil}, "lights", c, author: "alice")
+  end
+
+  test "accept is refused when a scenario fails", %{catalog: c} do
+    p =
+      Session.evaluate(
+        @two_lamps <>
+          "\n```scenario Never\nWhen the version runs\nThen first does not fire\n```\n",
+        c
+      )
+
+    assert {:error, ["scenario Never failed at: first does not fire" <> _]} =
+             Session.accept(p, "lights", c, author: "alice")
+  end
+
+  test "an accepted version carries its dry run, scenarios and results", %{catalog: c} do
+    {:ok, v} = Session.accept(Session.evaluate(@two_lamps, c), "lights", c, author: "alice")
+    assert v.dry_run =~ "passed yes"
+
+    assert v.scenarios =~ "Feature: lights version 1" and
+             v.scenarios =~ "Scenario: Every action fires"
+
+    assert v.scenario_results =~
+             ~r/^scenario \{Every action fires on the sample detection\} passed \{\}$/m
+  end
 end

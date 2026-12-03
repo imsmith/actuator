@@ -7,7 +7,10 @@ defmodule Actuator.PrincipalsTest do
 
   defp draft(author) do
     t = transducer_fixture()
-    {:ok, v} = Versions.create_draft(t, %{source: t.source, entry_place: "inbox"}, author)
+
+    {:ok, v} =
+      Versions.create_draft(t, verified(%{source: t.source, entry_place: "inbox"}), author)
+
     v
   end
 
@@ -49,5 +52,48 @@ defmodule Actuator.PrincipalsTest do
              &(&1.topic == "version.approved" and &1.event["data"]["by"] == "bob" and
                  &1.event["data"]["number"] == v.number)
            )
+  end
+
+  test "approval needs the dry run and scenario records unless system authored it" do
+    {:ok, _} = Principals.create("bob", ["approve"])
+    t = transducer_fixture()
+    {:ok, bare} = Versions.create_draft(t, %{source: t.source, entry_place: "inbox"}, "alice")
+    assert {:error, {:unverified, [_ | _]}} = Versions.approve(bare, "bob")
+    {:ok, legacy} = Versions.create_draft(t, %{source: t.source, entry_place: "inbox"}, "system")
+    assert {:ok, _} = Versions.approve(legacy, "bob")
+
+    {:ok, v} =
+      Versions.create_draft(
+        t,
+        %{
+          source: t.source,
+          entry_place: "inbox",
+          dry_run: "passed yes\n",
+          scenarios: "Feature: x\n",
+          scenario_results: "scenario {A} passed {}\nscenario {B} failed {second did not fire}\n"
+        },
+        "alice"
+      )
+
+    assert {:error, {:unverified, ["scenario B failed: second did not fire"]}} =
+             Versions.approve(v, "bob")
+  end
+
+  test "approval is refused when a change has no snapshot" do
+    {:ok, _} = Principals.create("bob", ["approve"])
+
+    spec =
+      Actuator.ApiSpecsFixtures.api_spec_fixture(%{source: Actuator.ApiSpecsFixtures.lamp_json()})
+
+    v = draft("system")
+
+    {:ok, b} =
+      Actuator.Transducers.bind(v, "handle", spec, "setState", %{},
+        effect: "tighten",
+        snapshot: "getDevice"
+      )
+
+    Repo.query!("UPDATE bindings SET snapshot_operation_id = NULL WHERE id = ?", [b.id])
+    assert {:error, {:no_snapshot, "handle"}} = Versions.approve(v, "bob")
   end
 end

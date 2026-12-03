@@ -52,6 +52,13 @@ defmodule ActuatorWeb.DeploymentsLive do
 
       {:error, :not_draft} ->
         {:noreply, put_flash(socket, :error, "Only a draft can be approved.")}
+
+      {:error, {:unverified, reasons}} ->
+        {:noreply, put_flash(socket, :error, "Not verified: " <> Enum.join(reasons, "; "))}
+
+      {:error, {:no_snapshot, action}} ->
+        {:noreply,
+         put_flash(socket, :error, "action #{action} changes configuration without a snapshot")}
     end
   end
 

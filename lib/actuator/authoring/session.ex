@@ -115,13 +115,43 @@ defmodule Actuator.Authoring.Session do
 
   def accept(%Projection{} = p, name, %Catalog{} = catalog, opts) do
     author = Keyword.fetch!(opts, :author)
+
+    case verification(p) do
+      [] -> do_accept(p, name, catalog, author, opts)
+      reasons -> {:error, reasons}
+    end
+  end
+
+  # PRD PR-11: no acceptance without a passing dry run and passing scenarios.
+  defp verification(%Projection{dry_run: dry_run, scenarios: scenarios}) do
+    dry =
+      case dry_run do
+        %{passed?: true} -> []
+        %{reasons: reasons} -> ["a dry run and its scenarios are required" | reasons]
+        nil -> ["a dry run and its scenarios are required"]
+      end
+
+    failed =
+      for %{status: :failed, name: n, failed_step: step, message: m} <- scenarios do
+        "scenario #{n} failed at: #{(step && step.text) || "?"} (#{m})"
+      end
+
+    dry ++ failed
+  end
+
+  defp do_accept(%Projection{} = p, name, %Catalog{} = catalog, author, opts) do
     content = %{source: p.net_source, entry_place: "inbox"}
 
     Repo.transaction(fn ->
       with {:ok, _module} <- upsert_module(p.yang_source),
            {:ok, specs} <- ensure_specs(p.templates, catalog),
            {:ok, transducer} <- transducer_for(name, content),
-           {:ok, version} <- Actuator.Versions.create_draft(transducer, content, author),
+           {:ok, version} <-
+             Actuator.Versions.create_draft(
+               transducer,
+               records(p, name, transducer, catalog),
+               author
+             ),
            :ok <- bind_all(version, p.templates, specs),
            {:ok, version} <- store_manifest(version, catalog),
            :ok <- write_artifacts(version, opts[:artifacts_dir], catalog) do
@@ -130,6 +160,29 @@ defmodule Actuator.Authoring.Session do
         {:error, reason} -> Repo.rollback(reason)
       end
     end)
+  end
+
+  # The accepted records (PRD PR-11): the dry run, the scenarios as one feature, and their results.
+  defp records(%Projection{} = p, name, transducer, catalog) do
+    number = length(Actuator.Versions.list(transducer)) + 1
+    scenarios = Enum.map(p.scenarios, & &1.name)
+
+    %{
+      source: p.net_source,
+      entry_place: "inbox",
+      dry_run: Actuator.Authoring.DryRun.encode(p.dry_run),
+      scenarios:
+        Actuator.Scenarios.Gherkin.encode(
+          "#{name} version #{number}",
+          p.document
+          |> Actuator.Authoring.Derive.scenarios(catalog)
+          |> Enum.filter(&(&1.name in scenarios))
+        ),
+      scenario_results:
+        Enum.map_join(p.scenarios, "", fn r ->
+          "scenario {#{r.name}} #{r.status} {#{r.message || ""}}\n"
+        end)
+    }
   end
 
   # A new transducer row carries the draft's content and has no current

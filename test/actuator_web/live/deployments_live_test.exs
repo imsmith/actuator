@@ -25,7 +25,10 @@ defmodule ActuatorWeb.DeploymentsLiveTest do
 
     {:ok, _} = Principals.create("bob", ["approve"])
     t = transducer_fixture()
-    {:ok, v} = Versions.create_draft(t, %{source: other_source(), entry_place: "inbox"}, "alice")
+
+    {:ok, v} =
+      Versions.create_draft(t, verified(%{source: other_source(), entry_place: "inbox"}), "alice")
+
     %{version: v}
   end
 

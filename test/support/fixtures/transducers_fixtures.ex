@@ -33,6 +33,15 @@ defmodule Actuator.TransducersFixtures do
     """
   end
 
+  @doc "Draft attrs that satisfy the approval gates (PRD PR-11): a passing dry run and scenario records."
+  @spec verified(map) :: map
+  def verified(attrs \\ %{}) do
+    Map.merge(
+      %{dry_run: "passed yes\n", scenarios: "Feature: fixture\n", scenario_results: ""},
+      attrs
+    )
+  end
+
   @spec transducer_fixture(map) :: Actuator.Transducers.Transducer.t()
   def transducer_fixture(attrs \\ %{}) do
     {:ok, transducer} =

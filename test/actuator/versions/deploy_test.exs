@@ -12,7 +12,9 @@ defmodule Actuator.Versions.DeployTest do
   end
 
   defp approved_draft(t, author \\ "alice") do
-    {:ok, v} = Versions.create_draft(t, %{source: other_source(), entry_place: "inbox"}, author)
+    {:ok, v} =
+      Versions.create_draft(t, verified(%{source: other_source(), entry_place: "inbox"}), author)
+
     {:ok, v} = Versions.approve(v, "bob")
     v
   end
@@ -43,7 +45,10 @@ defmodule Actuator.Versions.DeployTest do
 
   test "deploying a draft is refused" do
     t = transducer_fixture()
-    {:ok, v2} = Versions.create_draft(t, %{source: t.source, entry_place: "inbox"}, "alice")
+
+    {:ok, v2} =
+      Versions.create_draft(t, verified(%{source: t.source, entry_place: "inbox"}), "alice")
+
     assert {:error, {:status, "draft"}} = Versions.deploy(v2)
   end
 

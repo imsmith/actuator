@@ -30,6 +30,9 @@ defmodule Actuator.Versions.Version do
     field :deployed_at, :utc_datetime_usec
     field :retired_at, :utc_datetime_usec
     field :manifest, :string
+    field :dry_run, :string
+    field :scenarios, :string
+    field :scenario_results, :string
 
     timestamps(type: :utc_datetime)
   end
@@ -42,7 +45,16 @@ defmodule Actuator.Versions.Version do
   @spec changeset(t, map) :: Ecto.Changeset.t()
   def changeset(version, attrs) do
     version
-    |> cast(attrs, [:source, :entry_place, :time_budget_ms, :label, :manifest])
+    |> cast(attrs, [
+      :source,
+      :entry_place,
+      :time_budget_ms,
+      :label,
+      :manifest,
+      :dry_run,
+      :scenarios,
+      :scenario_results
+    ])
     |> Transducer.default_entry_place()
     |> validate_required([:source, :entry_place, :time_budget_ms, :number, :author, :label])
     |> validate_number(:time_budget_ms, greater_than: 0)
