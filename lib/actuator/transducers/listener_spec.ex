@@ -17,7 +17,7 @@ defmodule Actuator.Transducers.ListenerSpec do
       iex> source = "cpn-spec 1.0\\nplace inbox -type home:request\\n"
       iex> doc = ListenerSpec.document([%Transducer{name: "lights", source: source, entry_place: "inbox"}], "https://a.example")
       iex> Map.keys(doc["paths"])
-      ["/t/lights", "/t/lights/jobs/{id}", "/t/lights/jobs/{id}/journal", "/t/lights/mttc"]
+      ["/t/lights", "/t/lights/detections/{id}/journal", "/t/lights/jobs/{id}", "/t/lights/jobs/{id}/journal", "/t/lights/mttc"]
       iex> [token | _] = get_in(doc, ["paths", "/t/lights", "post", "requestBody", "content", "application/json", "schema", "anyOf"])
       iex> token["title"]
       "home:request"
@@ -59,7 +59,13 @@ defmodule Actuator.Transducers.ListenerSpec do
         Map.new(
           Enum.flat_map(
             transducers,
-            &[{"/t/#{&1.name}", path_item(&1)}, job_path(&1), journal_path(&1), mttc_path(&1)]
+            &[
+              {"/t/#{&1.name}", path_item(&1)},
+              job_path(&1),
+              journal_path(&1),
+              detection_journal_path(&1),
+              mttc_path(&1)
+            ]
           )
         )
     }
@@ -157,11 +163,49 @@ defmodule Actuator.Transducers.ListenerSpec do
              "in" => "path",
              "required" => true,
              "schema" => %{"type" => "integer"}
+           },
+           %{
+             "name" => "lineage",
+             "in" => "query",
+             "required" => false,
+             "schema" => %{"type" => "boolean"},
+             "description" =>
+               "true adds the policy behind the run: the version's acceptance, approval and deployment, and the entries carried from the authoring environment"
            }
          ],
          "responses" => %{
            "200" => %{
              "description" => "Every event of the run, content-addressed and chained",
+             "content" => %{
+               "application/cloudevents-batch+json" => %{"schema" => %{"type" => "array"}}
+             }
+           },
+           "404" => %{"$ref" => "#/components/responses/NotFound"}
+         }
+       }
+     }}
+  end
+
+  defp detection_journal_path(%Transducer{name: name}) do
+    {"/t/#{name}/detections/{id}/journal",
+     %{
+       "get" => %{
+         "operationId" => "detection-journal-#{name}",
+         "summary" =>
+           "The run for a detection id with the policy behind it, as a CloudEvents 1.0 batch (PRD PR-20)",
+         "parameters" => [
+           %{
+             "name" => "id",
+             "in" => "path",
+             "required" => true,
+             "schema" => %{"type" => "string"},
+             "description" => "The value of the trigger's detection-id field"
+           }
+         ],
+         "responses" => %{
+           "200" => %{
+             "description" =>
+               "The run's events, then the version's own, then the ones carried from the authoring environment",
              "content" => %{
                "application/cloudevents-batch+json" => %{"schema" => %{"type" => "array"}}
              }

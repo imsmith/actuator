@@ -109,9 +109,11 @@ defmodule ActuatorWeb.ChannelController do
   defp import_and_deploy(bundle, by) do
     Repo.transaction(fn ->
       with {:ok, loaded} <- Artifacts.load(bundle),
+           {:ok, lineage} <- verify_lineage(loaded[:lineage]),
            previous = previous_number(loaded.transducer),
            {:ok, v} <- Versions.import(loaded, approved_by: by),
-           {:ok, v} <- Versions.deploy(v) do
+           {:ok, v} <- Versions.deploy(v),
+           :ok <- record_lineage(v, lineage) do
         %{
           version: v,
           previous: previous,
@@ -136,6 +138,37 @@ defmodule ActuatorWeb.ChannelController do
           Repo.rollback(inspect(reason))
       end
     end)
+  end
+
+  # Lineage (PRD PR-20): the authoring environment's entries for the version,
+  # verified as a chain before anything of the bundle takes effect.
+  defp verify_lineage(nil), do: {:ok, []}
+
+  defp verify_lineage(json) when is_binary(json) do
+    with {:ok, events} when is_list(events) <- Jason.decode(json),
+         {:ok, _} <- Export.verify(events) do
+      {:ok, events}
+    else
+      {:error, {:altered, i, _}} -> {:error, "lineage altered at entry #{i}"}
+      _ -> {:error, "lineage.json is not a CloudEvents batch"}
+    end
+  end
+
+  defp record_lineage(_v, []), do: :ok
+
+  defp record_lineage(v, events) do
+    Journal.record!(%{
+      topic: "version.lineage",
+      transducer: transducer_name(v),
+      data: %{
+        "transducer" => transducer_name(v),
+        "number" => v.number,
+        "label" => v.label,
+        "entries" => events
+      }
+    })
+
+    :ok
   end
 
   defp previous_number(name) do

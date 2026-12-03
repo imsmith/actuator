@@ -11,8 +11,9 @@ defmodule Actuator.Journal do
 
   Topics: `run.accepted`, `run.token`, `action.snapshot`, `action.request`,
   `action.response`, `action.failed`, `run.reversal`, `run.terminal`,
-  `action.refused`, `run.confirmed`, `run.recovered`, `run.rejected`, `run.duplicate`, `version.approved`,
-  `version.deployed`, `version.retired`.
+  `action.refused`, `run.confirmed`, `run.recovered`, `run.rejected`, `run.duplicate`,
+  `version.accepted`, `version.approved`, `version.deployed`, `version.lineage`,
+  `version.retired`.
   """
 
   import Ecto.Query, only: [from: 2]
@@ -132,6 +133,21 @@ defmodule Actuator.Journal do
   @doc "The latest address, or nil before the first entry."
   @spec head() :: String.t() | nil
   def head, do: Repo.one(from e in Entry, order_by: [desc: e.id], limit: 1, select: e.address)
+
+  @doc """
+  A version's own entries (PRD PR-20): the no-job entries naming that
+  transducer and version number — `version.accepted`, `version.approved`,
+  `version.deployed`, `version.lineage`, `version.retired` — oldest first.
+  """
+  @spec for_version(String.t(), integer) :: [Entry.t()]
+  def for_version(name, number) when is_binary(name) and is_integer(number) do
+    Repo.all(
+      from e in Entry,
+        where: e.transducer == ^name and is_nil(e.job_id) and like(e.topic, "version.%"),
+        order_by: e.id
+    )
+    |> Enum.filter(&(&1.event["data"]["number"] == number))
+  end
 
   @doc "A job's entries, oldest first."
   @spec for_job(integer) :: [Entry.t()]

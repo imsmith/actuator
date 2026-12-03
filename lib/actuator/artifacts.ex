@@ -70,7 +70,19 @@ defmodule Actuator.Artifacts do
       |> Map.merge(records(t, v))
       |> Map.merge(drawings(t, v, bindings, specs, opts[:catalog]))
 
-    Map.put(files, "manifest.tcl", manifest(t, v, specs, modules, files, opts[:catalog]))
+    files
+    |> Map.put("manifest.tcl", manifest(t, v, specs, modules, files, opts[:catalog]))
+    |> Map.put("lineage.json", lineage(t, v))
+  end
+
+  # Lineage (PRD PR-20): this environment's own entries for the version, as a
+  # CloudEvents batch. Not hashed into the manifest: it grows with approval.
+  defp lineage(%Transducer{name: name}, %Version{number: number}) do
+    name
+    |> Actuator.Journal.for_version(number)
+    |> Enum.reject(&(&1.topic == "version.lineage"))
+    |> Actuator.Journal.Export.to_cloudevents()
+    |> Jason.encode!()
   end
 
   # The acceptance records travel with the version; absent on a legacy (system) version.
@@ -204,6 +216,7 @@ defmodule Actuator.Artifacts do
          context_svg: bundle["drawings/context.svg"],
          scenario_results: bundle["scenario-results.tcl"],
          dry_run: bundle["dry-run.tcl"],
+         lineage: bundle["lineage.json"],
          diagnostics: diagnostics
        }}
     end

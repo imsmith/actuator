@@ -36,6 +36,35 @@ defmodule Actuator.Journal.Export do
   end
 
   @doc """
+  A run with the policy behind it (PRD PR-20): the job's entries, then this
+  node's entries for the job's version, then the entries carried over the
+  channel in that version's `version.lineage` entry. The carried entries keep
+  their own addresses; a verifier counts their chain as gaps.
+  """
+  @spec with_lineage(Actuator.Jobs.Job.t()) :: [cloudevent]
+  def with_lineage(%Actuator.Jobs.Job{} = job) do
+    own = Journal.for_job(job.id)
+
+    {version_entries, carried} =
+      case job.version do
+        %{number: number} ->
+          entries = Journal.for_version(job.transducer, number)
+          {Enum.reject(entries, &(&1.topic == "version.lineage")), carried(entries)}
+
+        _ ->
+          {[], []}
+      end
+
+    to_cloudevents(own ++ version_entries) ++ carried
+  end
+
+  defp carried(entries) do
+    entries
+    |> Enum.filter(&(&1.topic == "version.lineage"))
+    |> Enum.flat_map(&(&1.event["data"]["entries"] || []))
+  end
+
+  @doc """
   Recomputes every address from the batch. The first entry's `prev` is taken
   as given, so an export that starts mid-chain verifies from its own start;
   entries of other runs between two of ours are counted as gaps. See

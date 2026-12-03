@@ -110,6 +110,18 @@ defmodule Actuator.Jobs do
   def get(name, id) when is_integer(id),
     do: Job |> Repo.get_by(id: id, transducer: name) |> Repo.preload(:version)
 
+  @doc "The latest job of a transducer carrying that detection id (PRD PR-07), or nil."
+  @spec by_detection(String.t(), String.t()) :: Job.t() | nil
+  def by_detection(name, detection_id) when is_binary(name) and is_binary(detection_id) do
+    Repo.one(
+      from j in Job,
+        where: j.transducer == ^name and j.detection_id == ^detection_id,
+        order_by: [desc: j.id],
+        limit: 1,
+        preload: :version
+    )
+  end
+
   @doc """
   Records a caller's containment confirmation for a succeeded job (PRD
   PR-10, D5). Ends the MTTC clock. Only a `succeeded` job, only once.

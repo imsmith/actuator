@@ -173,18 +173,36 @@ defmodule ActuatorWeb.TransducerController do
   end
 
   @doc "GET /t/:name/jobs/:id/journal — the job's journal as a CloudEvents 1.0 batch."
-  def journal(conn, %{"name" => name, "id" => id}) do
+  def journal(conn, %{"name" => name, "id" => id} = params) do
     case Jobs.get(name, id) do
       %Job{} = job ->
-        events = job.id |> Journal.for_job() |> Export.to_cloudevents()
-
-        conn
-        |> put_resp_content_type("application/cloudevents-batch+json")
-        |> send_resp(200, Jason.encode!(events))
+        send_journal(conn, job, params["lineage"] == "true")
 
       nil ->
         conn |> put_status(:not_found) |> json(%{error: "no job #{id} for #{name}"})
     end
+  end
+
+  @doc "GET /t/:name/detections/:id/journal — the run for a detection id, with the policy behind it (PRD PR-20)."
+  def detection_journal(conn, %{"name" => name, "id" => id}) do
+    case Jobs.by_detection(name, id) do
+      %Job{} = job ->
+        send_journal(conn, job, true)
+
+      nil ->
+        conn |> put_status(:not_found) |> json(%{error: "no run for detection #{id} on #{name}"})
+    end
+  end
+
+  defp send_journal(conn, job, lineage?) do
+    events =
+      if lineage?,
+        do: Export.with_lineage(job),
+        else: job.id |> Journal.for_job() |> Export.to_cloudevents()
+
+    conn
+    |> put_resp_content_type("application/cloudevents-batch+json")
+    |> send_resp(200, Jason.encode!(events))
   end
 
   @doc "GET /t/:name/jobs/:id — the job's status, code, and result."

@@ -179,6 +179,13 @@ defmodule Actuator.Authoring.Session do
   defp do_accept(%Projection{} = p, name, %Catalog{} = catalog, author, opts) do
     content = %{source: p.net_source, entry_place: "inbox"}
 
+    # The chain lock before the transaction, as every other journaling write does.
+    Actuator.Journal.serialized(fn ->
+      accept_transaction(p, name, catalog, author, opts, content)
+    end)
+  end
+
+  defp accept_transaction(p, name, catalog, author, opts, content) do
     Repo.transaction(fn ->
       with {:ok, _module} <- upsert_module(p.yang_source),
            {:ok, specs} <- ensure_specs(p.templates, catalog),
@@ -191,6 +198,7 @@ defmodule Actuator.Authoring.Session do
              ),
            :ok <- bind_all(version, p.templates, specs),
            {:ok, version} <- store_manifest(version, catalog),
+           :ok <- journal_accepted(p, name, version, catalog),
            :ok <- write_artifacts(version, opts[:artifacts_dir], catalog) do
         version
       else
@@ -249,6 +257,30 @@ defmodule Actuator.Authoring.Session do
       transducer ->
         {:ok, transducer}
     end
+  end
+
+  # Lineage (PRD PR-20): what was accepted, from what, with what evidence.
+  defp journal_accepted(%Projection{} = p, name, version, catalog) do
+    Actuator.Journal.record!(%{
+      topic: "version.accepted",
+      transducer: name,
+      data: %{
+        "transducer" => name,
+        "number" => version.number,
+        "label" => version.label,
+        "statement" => version.statement,
+        "author" => version.author,
+        "catalog" => [catalog.path, Catalog.revision(catalog)],
+        "composition" => Actuator.Artifacts.composition(version.manifest),
+        "dry_run_passed" => p.dry_run && p.dry_run.passed?,
+        "scenarios" =>
+          Enum.map(p.scenarios, &%{"name" => &1.name, "status" => to_string(&1.status)})
+      }
+    })
+
+    :ok
+  rescue
+    e in Actuator.Journal.WriteError -> {:error, ["journal: #{Exception.message(e)}"]}
   end
 
   defp store_manifest(version, catalog) do

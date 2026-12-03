@@ -52,6 +52,7 @@ defmodule Actuator.ArtifactsTest do
              "data-model",
              "drawings",
              "dry-run.tcl",
+             "lineage.json",
              "manifest.tcl",
              "scenario-results.tcl",
              "scenarios",
