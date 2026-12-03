@@ -32,7 +32,7 @@ COPY lib lib
 COPY priv priv
 COPY assets assets
 COPY catalog catalog
-RUN mix assets.deploy && mix compile && mix release ${RELEASE} --overwrite
+RUN mix compile && mix assets.deploy && mix release ${RELEASE} --overwrite
 
 FROM docker.io/library/debian:trixie-slim
 ARG RELEASE

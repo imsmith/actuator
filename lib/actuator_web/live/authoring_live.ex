@@ -78,7 +78,7 @@ defmodule ActuatorWeb.AuthoringLive do
         {:noreply,
          socket
          |> put_flash(:info, "Accepted #{name} as draft version #{version.number}.")
-         |> push_navigate(to: ~p"/admin/transducers/#{version.transducer_id}")}
+         |> push_navigate(to: ~p"/admin/deployments")}
 
       {:error, %Ecto.Changeset{} = changeset} ->
         {:noreply, put_flash(socket, :error, first_error(changeset))}

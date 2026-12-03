@@ -96,7 +96,8 @@ defmodule Actuator.Jobs do
     end
   end
 
-  def get(name, id) when is_integer(id), do: Repo.get_by(Job, id: id, transducer: name)
+  def get(name, id) when is_integer(id),
+    do: Job |> Repo.get_by(id: id, transducer: name) |> Repo.preload(:version)
 
   @doc """
   Records a caller's containment confirmation for a succeeded job (PRD

@@ -37,6 +37,7 @@ defmodule Actuator.Jobs.Job do
     %{
       id: job.id,
       transducer: job.transducer,
+      version: version_number(job),
       status: job.status,
       code: job.code,
       token: job.token,
@@ -47,4 +48,7 @@ defmodule Actuator.Jobs.Job do
       confirmed_at: job.confirmed_at
     }
   end
+
+  defp version_number(%__MODULE__{version: %{number: n}}), do: n
+  defp version_number(_), do: nil
 end

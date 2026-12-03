@@ -52,6 +52,18 @@ HTTPS request ──▶ POST /t/<name> ──▶ job row (queued) ──▶ 202 
   consumer of the GRID·OPS design system; one theme per deployment via
   `config :actuator, theme: :tron, mode: :dark`.
 * **Published listener API** at `GET /t/openapi.json`.
+* **Versions**: a transducer's content lives on `transducer_versions`;
+  jobs and bindings pin the version they were accepted on; deploy retires the
+  previous version once it is quiescent. `Actuator.Versions`.
+* **Principals** with capabilities `author approve approve_relax restore`;
+  approval refuses the author. `Actuator.Principals`.
+* **Artifacts**: an accepted version as files with a Tcl manifest, and the
+  files back into a version. `Actuator.Artifacts`.
+* **Channel**: a bearer credential in the secrets broker, `POST
+  /channel/deploy`, `GET /channel/journal`, a channel file for the colocated
+  case. `Actuator.Channel`, `Actuator.Channel.Client`.
+* **Two releases**, `actuator` and `authoring`, from one application; routes
+  and children follow `Actuator.role/0`. `rel/Containerfile`.
 * **Journal**: every run event as a `Comn.Events.EventStruct` on one
   content-addressed chain in SQLite, exported as CloudEvents and verified
   with `mix actuator.verify`. `Actuator.Journal`.
@@ -244,6 +256,90 @@ mix actuator.verify tampered.json
 Requests are journaled as method, path, query and body; headers never are,
 so no credential reaches the journal. A restart closes any run it
 interrupted by setting it back from its snapshots, never by re-running it.
+
+## Demo: author here, run there
+
+Actuator is two deployables (NFR-04): the `actuator` release runs the
+listener, the jobs and the deployment API; the `authoring` release runs the
+authoring session and talks to an instance over the channel. One codebase,
+one `ACTUATOR_ROLE`. Dev runs both roles in one node; this runs them as two,
+each on its own SQLite file:
+
+```sh
+sh demo/two-nodes.sh
+# runtime   http://localhost:4001   authoring   http://localhost:4002   lamp :4100
+```
+
+The runtime writes `tmp/channel`, one line, `url credential`, mode 600. The
+authoring node reads it, so `/admin/deployments` on 4002 shows
+`Channel: http://radon:4001 (from file)` with nothing configured. A remote
+instance is configured instead with `ACTUATOR_CHANNEL_URL` and the secret
+name of its credential, and must be `https`.
+
+Author the two-lamp policy on 4002 as `alice`, name it `two-lamps`, and give
+an artifacts directory. Accepting writes a draft version, never a deployment,
+and the version's files, ready for the author's own version control:
+
+```text
+artifacts/two-lamps/
+  action-model.cpn.tcl
+  bindings.tcl
+  data-model/two-lamps.yang
+  manifest.tcl
+  specs/lamp.json
+```
+
+```tcl
+transducer two-lamps
+version 1
+label p-e71f85b4-095d-464b-9c4a-ef26bb5e3254
+author alice
+approved_by -
+entry_place inbox
+time_budget_ms 60000
+catalog /home/imsmith/github/actuator/catalog -
+spec lamp 2f0e59b7af06a3b4dda2b03b93c4a37192599c0cf551e405708fa016f3a1c864
+terms two-lamps eeccd57e35dce4e4b3cd4e1be36f93e00d2d1332a51d38fdae2b12c7305207fd
+```
+
+```tcl
+first lamp setState tighten getDevice 10000 {id device state state}
+second lamp setState tighten getDevice 10000 {id other state state}
+```
+
+The manifest names what the version was composed from: the catalog and its
+git revision, and the SHA-256 of every spec and module carried. Loading the
+directory into a fresh environment rebuilds the same version; a hash that no
+longer matches is reported, not refused.
+
+On `/admin/deployments`, act as `bob` and approve. `alice` cannot: a
+principal never approves their own version. Then deploy. The bundle goes to
+`POST /channel/deploy` with the bearer credential; the runtime rebuilds the
+version, records `bob` as approver, journals `version.deployed`, and answers
+with the secret names it does not hold, if any. Without the credential the
+API answers 401 and nothing else.
+
+A deploy disturbs no run. With version 2 deployed, a detection on a lamp that
+takes eight seconds to answer was posted, and version 3 deployed five seconds
+later. The runtime's journal:
+
+```text
+version.deployed  3   03:00:01.430
+version.retired   2   03:00:04.576
+job 4   version 2   started 02:59:56   finished 03:00:04   succeeded
+job 5   version 3   succeeded
+```
+
+The job in flight finished on version 2; version 2 retired when it did; the
+next detection ran on version 3. The remote runs section on the deployments
+page is the same journal, pulled over the channel with a cursor.
+
+Containers:
+
+```sh
+podman build -f rel/Containerfile --build-arg RELEASE=actuator  -t actuator:dev .
+podman build -f rel/Containerfile --build-arg RELEASE=authoring -t actuator-authoring:dev .
+```
 
 ## Model: preparing an order to ship
 

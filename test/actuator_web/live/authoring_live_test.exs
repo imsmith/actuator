@@ -33,7 +33,7 @@ defmodule ActuatorWeb.AuthoringLiveTest do
     transducer = Actuator.Transducers.get_by_name("lights")
     assert transducer
     {path, %{"info" => "Accepted lights as draft version 1."}} = assert_redirect(view)
-    assert path == ~p"/admin/transducers/#{transducer}"
+    assert path == ~p"/admin/deployments"
   end
 
   test "the starting document simulates a snapshot and a reversal", %{conn: conn} do

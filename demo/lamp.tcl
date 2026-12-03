@@ -7,13 +7,14 @@
 #   GET  /devices/{id}            one lamp
 #   PUT  /devices/{id}/state      body {"state": "on"|"off"}; creates the lamp if new;
 #                                 a lamp whose id ends in -stuck refuses with 409
+#                                 a lamp whose id ends in -slow answers after 8 seconds
 #   GET  /openapi.json            the spec to paste into Actuator
 #
 # Every change is printed to stdout, which is the point: watch this terminal
 # while you POST to Actuator.
 
 set port [expr {[llength $argv] ? [lindex $argv 0] : 4100}]
-array set lamps {lamp-1 off lamp-2 off lamp-stuck off}
+array set lamps {lamp-1 off lamp-2 off lamp-stuck off lamp-slow off}
 
 proc json_lamps {} {
     global lamps
@@ -80,6 +81,10 @@ proc handle {sock} {
                 puts "[clock format [clock seconds] -format %H:%M:%S]  $id: refused (stuck)"
                 reply $sock "409 Conflict" {{"error": "stuck"}}
                 return
+            }
+            if {[string match {*-slow} $id]} {
+                puts "[clock format [clock seconds] -format %H:%M:%S]  $id: thinking for 8 s"
+                after 8000
             }
             if {![regexp {"state"\s*:\s*"(on|off)"} $body -> state]} {
                 reply $sock "400 Bad Request" {{"error": "body must be {\"state\": \"on\"|\"off\"}"}}
