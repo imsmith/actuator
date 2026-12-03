@@ -50,4 +50,30 @@ defmodule Actuator.ApiSpecsTest do
     assert {:error, cs} = ApiSpecs.create_api_spec(%{name: "Dup", source: valid_yaml()})
     assert %{name: [_]} = errors_on(cs)
   end
+
+  test "a secret value is locked away and only its name is stored" do
+    {:ok, spec} =
+      ApiSpecs.create_api_spec(%{
+        name: "fw",
+        source: valid_yaml(),
+        secret_name: "fw-token",
+        secret_value: "Bearer s3cret"
+      })
+
+    assert spec.secret_name == "fw-token"
+    row = Actuator.Repo.get!(ApiSpec, spec.id)
+    for {_k, v} <- Map.from_struct(row), is_binary(v), do: refute(v =~ "s3cret")
+    assert {:ok, "Bearer s3cret"} = Actuator.Secrets.fetch("fw-token")
+  end
+
+  test "a secret value without a name is refused" do
+    assert {:error, changeset} =
+             ApiSpecs.create_api_spec(%{
+               name: "fw",
+               source: valid_yaml(),
+               secret_value: "Bearer x"
+             })
+
+    assert %{secret_name: ["is required to store a secret value"]} = errors_on(changeset)
+  end
 end

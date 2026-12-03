@@ -101,4 +101,14 @@ defmodule Actuator.JobsTest do
     {:ok, _} = Transducers.delete_transducer(t)
     assert Jobs.get(t.name, job.id) == nil
   end
+
+  test "an unresolvable secret fails the job with 500 and names the secret only" do
+    spec = api_spec_fixture(%{secret_name: "ghost"})
+    t = transducer_fixture()
+    {:ok, _} = Transducers.bind(t, "handle", spec, "setState")
+    job = Jobs.enqueue(t, %{"id" => "lamp-1"})
+    :ok = Jobs.work()
+    assert %Job{status: "failed", code: 500, result: result} = Jobs.get(t.name, job.id)
+    assert result == %{"transition" => "handle", "error" => "secret ghost cannot be resolved"}
+  end
 end

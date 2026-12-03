@@ -8,7 +8,7 @@ defmodule Actuator.Transducers.Action do
     * `{param}` segments in the path are filled from token keys of the same name
     * remaining keys go in the query for GET, DELETE, HEAD, OPTIONS, and in the
       JSON body otherwise
-    * the spec's `auth_header`, when set, is sent verbatim as `Authorization`
+    * the spec's secret, when it names one, is unlocked per call and sent as `Authorization`
 
   A 2xx response produces, for every out place, the token merged with
   `"status"` and `"response"` (the decoded body). Anything else is
@@ -81,10 +81,16 @@ defmodule Actuator.Transducers.Action do
   defp query_or_body(_method, query, body), do: [params: query, json: body || %{}]
 
   defp send_request(spec, op, token, out_places, path, payload) do
+    with {:ok, headers} <- auth(spec) do
+      send_request(spec, op, token, out_places, path, payload, headers)
+    end
+  end
+
+  defp send_request(spec, op, token, out_places, path, payload, headers) do
     method = String.to_existing_atom(op.method)
 
     req =
-      [method: method, url: (spec.base_url || "") <> path, headers: auth(spec), retry: false]
+      [method: method, url: (spec.base_url || "") <> path, headers: headers, retry: false]
       |> Keyword.merge(payload)
       |> Keyword.merge(Application.get_env(:actuator, :req_options, []))
       |> Req.new()
@@ -112,7 +118,14 @@ defmodule Actuator.Transducers.Action do
   defp payload(method, rest) when method in @query_methods, do: [params: rest]
   defp payload(_method, rest), do: [json: rest]
 
-  defp auth(%ApiSpec{auth_header: nil}), do: []
-  defp auth(%ApiSpec{auth_header: ""}), do: []
-  defp auth(%ApiSpec{auth_header: h}), do: [authorization: h]
+  # The credential is resolved per call and never stored on the spec (PRD PR-15).
+  defp auth(%ApiSpec{secret_name: nil}), do: {:ok, []}
+  defp auth(%ApiSpec{secret_name: ""}), do: {:ok, []}
+
+  defp auth(%ApiSpec{secret_name: name}) do
+    case Actuator.Secrets.fetch(name) do
+      {:ok, value} -> {:ok, [authorization: value]}
+      {:error, reason} -> {:error, {:secret, name, reason}}
+    end
+  end
 end

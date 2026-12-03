@@ -17,7 +17,8 @@ defmodule Actuator.ApiSpecs.ApiSpec do
     field :name, :string
     field :source, :string
     field :base_url, :string
-    field :auth_header, :string, redact: true
+    field :secret_name, :string
+    field :secret_value, :string, virtual: true, redact: true
 
     timestamps(type: :utc_datetime)
   end
@@ -25,15 +26,24 @@ defmodule Actuator.ApiSpecs.ApiSpec do
   @name_format ~r/^[a-z0-9][a-z0-9-]*$/
   @methods ~w(get put post delete options head patch trace)
 
-  @doc "Validates name, that `source` is an OpenAPI 3 document with paths, and fills `base_url` from the spec when blank."
+  @doc """
+  Validates name, that `source` is an OpenAPI 3 document with paths, fills
+  `base_url` from the spec when blank, and requires a `secret_name` when a
+  `secret_value` is given. The value is locked by `Actuator.ApiSpecs` and
+  is never a column.
+  """
   @spec changeset(t, map) :: Ecto.Changeset.t()
   def changeset(spec, attrs) do
     spec
-    |> cast(attrs, [:name, :source, :base_url, :auth_header])
+    |> cast(attrs, [:name, :source, :base_url, :secret_name, :secret_value])
     |> validate_required([:name, :source])
     |> validate_format(:name, @name_format,
       message: "must be lowercase letters, digits, and dashes"
     )
+    |> validate_format(:secret_name, @name_format,
+      message: "must be lowercase letters, digits, and dashes"
+    )
+    |> validate_secret_value()
     |> validate_document()
     |> unique_constraint(:name)
   end
@@ -135,6 +145,17 @@ defmodule Actuator.ApiSpecs.ApiSpec do
       {nil, %{"servers" => [%{"url" => url} | _]}} -> put_change(changeset, :base_url, url)
       {"", %{"servers" => [%{"url" => url} | _]}} -> put_change(changeset, :base_url, url)
       _ -> changeset
+    end
+  end
+
+  # A value can only be stored under a name; the value itself never reaches the row.
+  defp validate_secret_value(changeset) do
+    case {get_change(changeset, :secret_value), get_field(changeset, :secret_name)} do
+      {value, nil} when is_binary(value) and value != "" ->
+        add_error(changeset, :secret_name, "is required to store a secret value")
+
+      _ ->
+        changeset
     end
   end
 end

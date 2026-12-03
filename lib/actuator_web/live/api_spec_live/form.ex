@@ -36,7 +36,7 @@ defmodule ActuatorWeb.ApiSpecLive.Form do
         </.fieldset>
         <.fieldset
           legend="Calls"
-          hint="The auth header is sent verbatim as Authorization on every call."
+          hint="The secret is unlocked per call and sent as Authorization. Its value is locked on save and never shown again."
         >
           <.input
             field={@form[:base_url]}
@@ -45,9 +45,15 @@ defmodule ActuatorWeb.ApiSpecLive.Form do
             placeholder="from spec servers"
           />
           <.input
-            field={@form[:auth_header]}
+            field={@form[:secret_name]}
+            type="text"
+            label="Secret name"
+            placeholder="fw-prod-token"
+          />
+          <.input
+            field={@form[:secret_value]}
             type="password"
-            label="Auth header"
+            label="Secret value"
             placeholder="Bearer …"
           />
         </.fieldset>

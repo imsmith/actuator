@@ -23,7 +23,14 @@ defmodule ActuatorWeb.ApiSpecLive.Show do
 
       <.key_value class="mb-6">
         <:item key="Base URL">{@api_spec.base_url || "none"}</:item>
-        <:item key="Auth header">{if @api_spec.auth_header, do: "set", else: "none"}</:item>
+        <:item key="Secret">
+          <span :if={is_nil(@api_spec.secret_name)}>none</span>
+          <span :if={@api_spec.secret_name}>
+            {@api_spec.secret_name} · {if Actuator.Secrets.exists?(@api_spec.secret_name),
+              do: "held",
+              else: "not in the store"}
+          </span>
+        </:item>
         <:item key="Operations"><span class="ds-data">{length(@operations)}</span></:item>
       </.key_value>
 

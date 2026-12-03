@@ -14,8 +14,8 @@ defmodule Actuator.Transducers.ActionTest do
     :ok
   end
 
-  test "PUT fills path params, sends the rest as JSON, carries the auth header, produces the response" do
-    spec = api_spec_fixture(%{auth_header: "Bearer s3cret"})
+  test "PUT fills path params, sends the rest as JSON, carries the secret as Authorization, produces the response" do
+    spec = api_spec_fixture(%{secret_name: "fw", secret_value: "Bearer s3cret"})
     op = ApiSpec.operation(spec, "setState")
     test = self()
 
@@ -123,5 +123,21 @@ defmodule Actuator.Transducers.ActionTest do
                "id" => "device",
                "state" => "state"
              })
+  end
+
+  test "a secret that cannot be resolved fails before anything is sent" do
+    spec = api_spec_fixture(%{secret_name: "ghost"})
+    op = ApiSpec.operation(spec, "setState")
+    test = self()
+
+    Req.Test.stub(Action, fn conn ->
+      send(test, :sent)
+      Req.Test.json(conn, %{})
+    end)
+
+    assert {:error, {:secret, "ghost", :not_found}} =
+             Action.perform(spec, op, %{"id" => "lamp-1"}, [])
+
+    refute_received :sent
   end
 end

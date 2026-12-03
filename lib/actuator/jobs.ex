@@ -151,6 +151,9 @@ defmodule Actuator.Jobs do
 
   defp outcome({:http, status, body}, t), do: {status, %{"transition" => t, "response" => body}}
 
+  defp outcome({:secret, name, _reason}, t),
+    do: {500, %{"transition" => t, "error" => "secret #{name} cannot be resolved"}}
+
   defp outcome({:transport, %{reason: :timeout} = why}, t),
     do: {504, %{"transition" => t, "error" => inspect(why)}}
 

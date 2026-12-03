@@ -58,4 +58,23 @@ defmodule ActuatorWeb.ApiSpecLiveTest do
     view |> form("#delete-confirm", name: spec.name) |> render_submit()
     refute has_element?(view, "#api_specs-#{spec.id}")
   end
+
+  test "the form takes a secret name and value and the show page says it is held", %{conn: conn} do
+    {:ok, form_live, _} = live(conn, ~p"/admin/api_specs/new")
+
+    {:ok, _show, html} =
+      form_live
+      |> form("#api_spec-form",
+        api_spec:
+          Map.merge(@create_attrs, %{secret_name: "fw-token", secret_value: "Bearer s3cret"})
+      )
+      |> render_submit()
+      |> follow_redirect(conn)
+
+    refute html =~ "s3cret"
+    spec = Actuator.ApiSpecs.get_by_name(@create_attrs.name)
+    {:ok, _show, html} = live(conn, ~p"/admin/api_specs/#{spec}")
+    assert html =~ "fw-token"
+    assert html =~ "held"
+  end
 end
