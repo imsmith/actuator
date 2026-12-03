@@ -58,4 +58,39 @@ defmodule Actuator.Authoring.SimulateTest do
     %{fired: [step]} = Simulate.run(net, resolved, sample)
     assert step.snapshot == nil and step.reversal == nil
   end
+
+  test "an empty enum in the snapshot response does not crash the simulation" do
+    catalog = Catalog.load(@fixtures)
+
+    doc =
+      catalog.specs["lamp"]
+      |> put_in(
+        [
+          "paths",
+          "/devices/{id}",
+          "get",
+          "responses",
+          "200",
+          "content",
+          "application/json",
+          "schema",
+          "properties",
+          "state",
+          "enum"
+        ],
+        []
+      )
+
+    catalog = %{catalog | specs: Map.put(catalog.specs, "lamp", doc)}
+
+    d =
+      Document.parse(
+        "# Lights\n\n#{@trigger}\n```action set\nfire lamp setState\nsnapshot getDevice\neffect tighten\nid: $device\n```\n"
+      )
+
+    resolved = Derive.resolve_actions(d, catalog)
+    {:ok, net} = ExCpn.parse(Derive.net(d, resolved))
+    %{fired: [step]} = Simulate.run(net, resolved, Derive.sample(d, Derive.terms(d, catalog)))
+    assert step.reversal
+  end
 end

@@ -155,4 +155,18 @@ defmodule Actuator.TransducersTest do
       assert %{time_budget_ms: [_]} = errors_on(changeset)
     end
   end
+
+  test "a snapshot operation must be a read" do
+    import Actuator.ApiSpecsFixtures
+    t = transducer_fixture()
+    spec = api_spec_fixture(%{source: lamp_json()})
+
+    assert {:error, changeset} =
+             Transducers.bind(t, "handle", spec, "setState", %{},
+               effect: "tighten",
+               snapshot: "setState"
+             )
+
+    assert %{snapshot_operation_id: ["is not a read"]} = errors_on(changeset)
+  end
 end

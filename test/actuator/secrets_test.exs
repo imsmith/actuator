@@ -43,4 +43,13 @@ defmodule Actuator.SecretsTest do
     :ok = Secrets.put("a", "2")
     assert Secrets.list_names() == ["a", "b"]
   end
+
+  test "a corrupted blob cannot be unlocked and does not raise" do
+    :ok = Secrets.put("c", "Bearer x")
+    %Secret{locked: blob} = row = Repo.get_by!(Secret, name: "c")
+    locked = :erlang.binary_to_term(blob)
+    tampered = %{locked | encrypted: :crypto.strong_rand_bytes(byte_size(locked.encrypted))}
+    row |> Ecto.Changeset.change(locked: :erlang.term_to_binary(tampered)) |> Repo.update!()
+    assert {:error, :cannot_unlock} = Secrets.fetch("c")
+  end
 end

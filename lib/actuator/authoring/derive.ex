@@ -196,6 +196,9 @@ defmodule Actuator.Authoring.Derive do
         {op, %Template{}, nil, {:fire, spec, _}} when is_binary(op) ->
           ["snapshot operation #{op} is not in #{spec}"]
 
+        {op, _, %Template{method: m}, _} when is_binary(op) and m != "get" ->
+          ["snapshot operation #{op} is not a read"]
+
         _ ->
           []
       end

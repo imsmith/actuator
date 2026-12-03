@@ -6,7 +6,7 @@
 #   GET  /devices                 list lamps and their state
 #   GET  /devices/{id}            one lamp
 #   PUT  /devices/{id}/state      body {"state": "on"|"off"}; creates the lamp if new;
-#                                 a lamp whose id ends in -stuck refuses with 503
+#                                 a lamp whose id ends in -stuck refuses with 409
 #   GET  /openapi.json            the spec to paste into Actuator
 #
 # Every change is printed to stdout, which is the point: watch this terminal
@@ -78,7 +78,7 @@ proc handle {sock} {
             set id [lindex $m 1]
             if {[string match {*-stuck} $id]} {
                 puts "[clock format [clock seconds] -format %H:%M:%S]  $id: refused (stuck)"
-                reply $sock "503 Service Unavailable" {{"error": "stuck"}}
+                reply $sock "409 Conflict" {{"error": "stuck"}}
                 return
             }
             if {![regexp {"state"\s*:\s*"(on|off)"} $body -> state]} {

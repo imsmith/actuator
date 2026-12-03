@@ -93,12 +93,14 @@ defmodule Actuator.Jobs.ReversalTest do
   test "the second fails and the first is set back from its snapshot", %{t: t, token: token} do
     lamp(self())
     job = run(t, token)
-    assert %Job{status: "reversed", code: 503, result: result} = job
+    # lamp-bad answers 503 to the set-back too, so set-b stays in effect and the job is failed.
+    assert %Job{status: "failed", code: 503, result: result} = job
     assert result["reversed"] == ["set-a"]
     assert result["transition"] == "set-b"
+    assert [%{"transition" => "set-b"}] = result["left_in_effect"]
     assert_received {"PUT", "/devices/lamp-ok/state", %{"state" => "on"}}
     assert_received {"PUT", "/devices/lamp-ok/state", %{"state" => "off"}}
-    assert [%Snapshot{transition: "set-a", restored_at: %DateTime{}}] = Snapshot.for_job(job.id)
+    assert Enum.find(Snapshot.for_job(job.id), &(&1.transition == "set-a")).restored_at
   end
 
   test "a reversal that fails leaves the action in effect and the job failed", %{
@@ -121,11 +123,12 @@ defmodule Actuator.Jobs.ReversalTest do
     job = run(t, token)
     assert %Job{status: "failed", code: 503, result: result} = job
 
-    assert [%{"transition" => "set-a", "before" => %{"state" => "off"}, "error" => _}] =
-             result["left_in_effect"]
+    assert Enum.any?(
+             result["left_in_effect"],
+             &match?(%{"transition" => "set-a", "before" => %{"state" => "off"}}, &1)
+           )
 
-    assert [%Snapshot{restore_error: err}] = Snapshot.for_job(job.id)
-    assert is_binary(err)
+    assert Enum.find(Snapshot.for_job(job.id), &(&1.transition == "set-a")).restore_error
   end
 
   test "a transport error after the snapshot still reverses, that action included", %{
@@ -172,7 +175,11 @@ defmodule Actuator.Jobs.ReversalTest do
     t: t,
     token: token
   } do
-    lamp(self(), before: fn id -> %{"id" => id} end)
+    lamp(self(),
+      before: fn id -> %{"id" => id} end,
+      bad: fn conn -> conn |> Plug.Conn.put_status(409) |> Req.Test.json(%{}) end
+    )
+
     job = run(t, token)
     assert %Job{status: "failed", result: result} = job
     assert [%{"transition" => "set-a", "error" => err}] = result["left_in_effect"]
@@ -190,5 +197,95 @@ defmodule Actuator.Jobs.ReversalTest do
     job = run(t, token)
     assert %Job{status: "failed", code: 500, result: %{"transition" => "set-a"}} = job
     refute_received {"PUT", _}
+  end
+
+  describe "review fixes" do
+    test "a 4xx refusal is not in effect: its snapshot is kept as refused and not set back", %{
+      t: t,
+      token: token
+    } do
+      lamp(self(),
+        bad: fn conn ->
+          conn |> Plug.Conn.put_status(409) |> Req.Test.json(%{"error" => "busy"})
+        end
+      )
+
+      job = run(t, token)
+      assert %Job{status: "reversed", code: 409, result: %{"reversed" => ["set-a"]}} = job
+      refute_received {"PUT", "/devices/lamp-bad/state", %{"state" => "off"}}
+      assert Enum.any?(Snapshot.all_for_job(job.id), &(&1.transition == "set-b" and &1.refused))
+      assert Enum.map(Snapshot.for_job(job.id), & &1.transition) == ["set-a"]
+    end
+
+    test "a 5xx may have landed: that action is set back too", %{t: t, token: token} do
+      calls = :counters.new(1, [])
+
+      lamp(self(),
+        bad: fn conn ->
+          :counters.add(calls, 1, 1)
+
+          if :counters.get(calls, 1) == 1,
+            do: conn |> Plug.Conn.put_status(502) |> Req.Test.json(%{}),
+            else: Req.Test.json(conn, %{})
+        end
+      )
+
+      job = run(t, token)
+
+      assert %Job{status: "reversed", code: 502, result: %{"reversed" => ["set-b", "set-a"]}} =
+               job
+
+      assert_received {"PUT", "/devices/lamp-bad/state", %{"state" => "off"}}
+    end
+
+    test "the before-state never overrides a path value" do
+      spec = api_spec_fixture(%{source: lamp_json(), base_url: "http://lamp.test"})
+      t = transducer_fixture(%{source: @net})
+      opts = [effect: "tighten", snapshot: "getDevice"]
+
+      {:ok, _} =
+        Transducers.bind(t, "set-a", spec, "setState", %{"id" => "id", "state" => "state"}, opts)
+
+      {:ok, _} =
+        Transducers.bind(
+          t,
+          "set-b",
+          spec,
+          "setState",
+          %{"id" => "other", "state" => "state"},
+          opts
+        )
+
+      lamp(self(),
+        before: fn id -> %{"id" => "/subscriptions/x/lamps/#{id}", "state" => "off"} end,
+        bad: fn conn -> conn |> Plug.Conn.put_status(409) |> Req.Test.json(%{}) end
+      )
+
+      job = run(t, %{"id" => "lamp-ok", "other" => "lamp-bad", "state" => "on"})
+      assert %Job{status: "reversed"} = job
+      assert_received {"PUT", "/devices/lamp-ok/state", %{"state" => "off"}}
+    end
+
+    test "a change operation with a body but no body slots cannot be set back", %{token: token} do
+      lazy =
+        api_spec_fixture(%{
+          source: Actuator.ApiSpecsFixtures.lazy_lamp_json(),
+          base_url: "http://lazy.test"
+        })
+
+      t = transducer_fixture(%{source: @net})
+      opts = [effect: "tighten", snapshot: "getDevice"]
+      {:ok, _} = Transducers.bind(t, "set-a", lazy, "setState", %{"id" => "device"}, opts)
+      {:ok, _} = Transducers.bind(t, "set-b", lazy, "setState", %{"id" => "other"}, opts)
+      lamp(self(), bad: fn conn -> conn |> Plug.Conn.put_status(409) |> Req.Test.json(%{}) end)
+      job = run(t, token)
+
+      assert %Job{
+               status: "failed",
+               result: %{"left_in_effect" => [%{"transition" => "set-a", "error" => err}]}
+             } = job
+
+      assert err =~ "no body slots"
+    end
   end
 end

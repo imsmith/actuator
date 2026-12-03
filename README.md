@@ -37,8 +37,8 @@ HTTPS request ──▶ POST /t/<name> ──▶ job row (queued) ──▶ 202 
   `202` with the job id and `href`. `GET /t/<name>/jobs/<id>` reports it.
   Status changes also broadcast on PubSub topic `jobs:<name>`.
   `ActuatorWeb.TransducerController`.
-* **API specs** are OpenAPI 3 documents, JSON or YAML, with a base URL and an
-  optional auth header. `Actuator.ApiSpecs`.
+* **API specs** are OpenAPI 3 documents, JSON or YAML, with a base URL and,
+  optionally, the name of a secret sent as `Authorization`. `Actuator.ApiSpecs`.
 * **YANG modules** are stored as given, name and prefix read from the source.
   A net that says `yang import home` must have `home` stored, and every
   `place -type hm:request` must name a top-level node, typedef, or grouping
@@ -133,7 +133,7 @@ kept. If a later action fails, or the run outlives its time budget, each
 completed action's own operation is fired again with its body filled from
 the before-state, newest first, so the enforcement point is set back to
 what the snapshot read. A lamp whose id ends in `-stuck` refuses every
-change with 503, which is enough to show it. Author this and accept it as
+change with 409, which is enough to show it. Author this and accept it as
 `two-lamps`:
 
 ````markdown
@@ -174,10 +174,10 @@ curl -X POST http://localhost:$PORT/t/two-lamps \
 #                 17:24:34  lamp-2: on -> off
 ```
 
-The job ends `reversed` with code 503 and `"reversed": ["first"]`. A change
-the enforcement point refused was never in effect, so only the actions
-before it are set back; a change lost in transit may have landed, so that
-action is set back too. A set-back that itself fails leaves the job `failed`
+The job ends `reversed` with code 409 and `"reversed": ["first"]`. A change
+the enforcement point refused with a 4xx was never in effect, so only the
+actions before it are set back; a 5xx or a change lost in transit may have
+landed, so that action is set back too. A set-back that itself fails leaves the job `failed`
 with `"left_in_effect"` naming the action and the state it should hold.
 
 Credentials never sit on an API spec. The spec names a secret; the value

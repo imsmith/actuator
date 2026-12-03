@@ -77,4 +77,22 @@ defmodule ActuatorWeb.ApiSpecLiveTest do
     assert html =~ "fw-token"
     assert html =~ "held"
   end
+
+  test "a secret value is not echoed back after a validation error", %{conn: conn} do
+    {:ok, form_live, _} = live(conn, ~p"/admin/api_specs/new")
+
+    html =
+      form_live
+      |> form("#api_spec-form",
+        api_spec: %{
+          name: "BAD NAME",
+          source: "",
+          secret_name: "fw",
+          secret_value: "Bearer s3cret"
+        }
+      )
+      |> render_change()
+
+    refute html =~ "s3cret"
+  end
 end

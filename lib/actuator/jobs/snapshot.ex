@@ -22,6 +22,7 @@ defmodule Actuator.Jobs.Snapshot do
     field :before, :map
     field :restored_at, :utc_datetime
     field :restore_error, :string
+    field :refused, :boolean, default: false
     belongs_to :job, Actuator.Jobs.Job
     belongs_to :api_spec, Actuator.ApiSpecs.ApiSpec
     timestamps(type: :utc_datetime)
@@ -38,18 +39,26 @@ defmodule Actuator.Jobs.Snapshot do
     |> Repo.insert()
   end
 
-  @doc "Removes a snapshot whose change was refused: there is nothing to set back."
-  @spec discard(t) :: :ok
-  def discard(%__MODULE__{} = s) do
-    Repo.delete(s)
-    :ok
+  @doc "Marks a snapshot whose change was refused with a 4xx: never in effect, kept for the record, not set back."
+  @spec refuse(t) :: t
+  def refuse(%__MODULE__{} = s), do: s |> change(refused: true) |> Repo.update!()
+
+  @doc "All of a job's snapshots, refused ones included, newest first."
+  @spec all_for_job(integer) :: [t]
+  def all_for_job(job_id) do
+    Repo.all(
+      from s in __MODULE__, where: s.job_id == ^job_id, order_by: [desc: s.id], preload: :api_spec
+    )
   end
 
-  @doc "A job's snapshots, newest first: the order reversal walks them."
+  @doc "A job's snapshots that may be in effect, newest first: the order reversal walks them."
   @spec for_job(integer) :: [t]
   def for_job(job_id) do
     Repo.all(
-      from s in __MODULE__, where: s.job_id == ^job_id, order_by: [desc: s.id], preload: :api_spec
+      from s in __MODULE__,
+        where: s.job_id == ^job_id and not s.refused,
+        order_by: [desc: s.id],
+        preload: :api_spec
     )
   end
 

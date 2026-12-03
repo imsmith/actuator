@@ -61,6 +61,7 @@ defmodule Actuator.Jobs.Reversal do
            ApiSpec.operation(spec, s.operation_id) ||
              {:error, "operation #{s.operation_id} is no longer in the spec"},
          template = Template.from_operation(spec.name, ApiSpec.document(spec), op),
+         :ok <- body_slots_present(template, ApiSpec.document(spec), op),
          {:ok, request} <- fill_from_before(template, s),
          {:ok, status, body} <- Action.request(spec, op.method, request, timeout_ms: s.timeout_ms) do
       if status in 200..299,
@@ -74,11 +75,38 @@ defmodule Actuator.Jobs.Reversal do
     end
   end
 
-  defp fill_from_before(%Template{slots: slots} = template, %Snapshot{} = s) do
-    body_slots = for %Template.Slot{in: :body, name: n} <- slots, into: %{}, do: {n, n}
-    bindings = Map.merge(Binding.slots_map(%Binding{slots: s.slots}), body_slots)
-    # Body values come from the before-state only; the token never leaks into a set-back body.
-    values = Map.merge(Map.drop(s.token, Map.keys(body_slots)), s.before)
+  # An operation that takes a body but declares no required fields gives a
+  # template with no body slots; a set-back would send `{}` and prove nothing.
+  defp body_slots_present(%Template{slots: slots}, document, op) do
+    has_body? = get_in(document, ["paths", op.path, op.method, "requestBody"]) != nil
+    body_slots = Enum.count(slots, &(&1.in == :body))
+
+    if has_body? and body_slots == 0,
+      do: {:error, "operation #{op.id} has no body slots to set back"},
+      else: :ok
+  end
+
+  @doc """
+  Bindings and values for a set-back: path and query slots fill from the
+  token, body slots from the before-state only, under a `before.` prefix so
+  the two name spaces never collide. Shared with the authoring simulation.
+  """
+  @spec before_bindings(Template.t(), map(), map(), map()) :: {map(), map()}
+  def before_bindings(%Template{slots: slots}, slot_bindings, token, before) do
+    body_names = for %Template.Slot{in: :body, name: n} <- slots, do: n
+    bindings = Map.merge(slot_bindings, Map.new(body_names, &{&1, "before." <> &1}))
+
+    before_values =
+      body_names
+      |> Map.new(&{"before." <> &1, Map.get(before, &1)})
+      |> Map.reject(fn {_, v} -> is_nil(v) end)
+
+    {bindings, Map.merge(token, before_values)}
+  end
+
+  defp fill_from_before(%Template{} = template, %Snapshot{} = s) do
+    {bindings, values} =
+      before_bindings(template, Binding.slots_map(%Binding{slots: s.slots}), s.token, s.before)
 
     case Template.fill(template, bindings, values) do
       {:ok, request} -> {:ok, request}

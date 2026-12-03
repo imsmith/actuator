@@ -38,7 +38,7 @@ defmodule Actuator.Secrets do
 
       %Secret{locked: blob} ->
         with %Comn.Secrets.LockedBlob{} = locked <- safe_term(blob),
-             {:ok, value} <- Local.unlock(locked, key()) do
+             {:ok, value} <- safe_unlock(locked) do
           {:ok, value}
         else
           _ -> {:error, :cannot_unlock}
@@ -69,6 +69,13 @@ defmodule Actuator.Secrets do
       public: pub,
       private: priv
     }
+  end
+
+  # A corrupted blob must never raise: a crypto error's stacktrace can carry key material.
+  defp safe_unlock(locked) do
+    Local.unlock(locked, key())
+  rescue
+    _ -> {:error, :cannot_unlock}
   end
 
   defp safe_term(blob) do

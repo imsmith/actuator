@@ -237,4 +237,17 @@ defmodule Actuator.Authoring.DeriveTest do
                Derive.resolve_actions(d, c)
     end
   end
+
+  test "a snapshot operation that is not a read is a diagnostic", %{catalog: c} do
+    d =
+      Document.parse(
+        "# X\n\n```trigger\ndevice: device-id\nstate: lamp-state\n```\n\n```action set\nfire lamp setState\nsnapshot setState\neffect tighten\nid: $device\n```\n"
+      )
+
+    assert "snapshot operation setState is not a read" in Derive.diagnostics(
+             d,
+             c,
+             Derive.resolve_actions(d, c)
+           )
+  end
 end

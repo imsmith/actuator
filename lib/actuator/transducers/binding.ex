@@ -108,9 +108,11 @@ defmodule Actuator.Transducers.Binding do
         changeset
 
       id ->
-        if ApiSpec.operation(spec, id),
-          do: changeset,
-          else: add_error(changeset, :snapshot_operation_id, "is not in the spec")
+        case ApiSpec.operation(spec, id) do
+          nil -> add_error(changeset, :snapshot_operation_id, "is not in the spec")
+          %{method: "get"} -> changeset
+          _ -> add_error(changeset, :snapshot_operation_id, "is not a read")
+        end
     end
   end
 end

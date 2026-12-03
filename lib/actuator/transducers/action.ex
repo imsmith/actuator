@@ -118,10 +118,11 @@ defmodule Actuator.Transducers.Action do
              payload,
              opts[:timeout_ms] || 10_000
            ) do
-        # A refused change is not in effect: nothing to set back. A transport
-        # failure may have landed, so its snapshot stays for reversal.
-        {:error, {:http, _, _}} = refused ->
-          if snapshot, do: Snapshot.discard(snapshot)
+        # A 4xx is a definite refusal: the change is not in effect and is not
+        # set back, though its before-state stays on record. A 5xx or a
+        # transport failure may have landed, so that snapshot is set back too.
+        {:error, {:http, status, _}} = refused when status in 400..499 ->
+          if snapshot, do: Snapshot.refuse(snapshot)
           refused
 
         other ->

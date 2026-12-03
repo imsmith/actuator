@@ -84,8 +84,8 @@ defmodule Actuator.Authoring.Simulate do
         {n, Map.get(stand_in(snap, changed), n, "<#{n} from snapshot>")}
       end)
 
-    values = Map.merge(Map.drop(token, body_names), before)
-    fill_or_nil(template, Map.merge(bindings, Map.new(body_names, &{&1, &1})), values)
+    {bindings, values} = Actuator.Jobs.Reversal.before_bindings(template, bindings, token, before)
+    fill_or_nil(template, bindings, values)
   end
 
   defp stand_in(%Template{response: %{"properties" => props}}, changed) when is_map(props) do
@@ -94,8 +94,8 @@ defmodule Actuator.Authoring.Simulate do
 
   defp stand_in(_, _changed), do: %{}
 
-  defp sample_value(_k, %{"enum" => enums}, changed),
-    do: Enum.find(enums, hd(enums), &(&1 != changed))
+  defp sample_value(k, %{"enum" => enums}, changed) when is_list(enums),
+    do: Enum.find(enums, List.first(enums) || "example-#{k}", &(&1 != changed))
 
   defp sample_value(k, _, _), do: "example-#{k}"
 end

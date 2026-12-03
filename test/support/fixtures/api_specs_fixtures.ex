@@ -23,6 +23,26 @@ defmodule Actuator.ApiSpecsFixtures do
   @spec lamp_json() :: String.t()
   def lamp_json, do: File.read!(Path.expand("catalog/specs/lamp.json", __DIR__))
 
+  @doc "The lamp spec with the request body's required list removed: a body but no body slots."
+  @spec lazy_lamp_json() :: String.t()
+  def lazy_lamp_json do
+    lamp_json()
+    |> Jason.decode!()
+    |> update_in(
+      [
+        "paths",
+        "/devices/{id}/state",
+        "put",
+        "requestBody",
+        "content",
+        "application/json",
+        "schema"
+      ],
+      &Map.delete(&1, "required")
+    )
+    |> Jason.encode!()
+  end
+
   @spec valid_json() :: String.t()
   def valid_json do
     Jason.encode!(%{

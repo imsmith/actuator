@@ -130,7 +130,13 @@ defmodule ActuatorWeb.ApiSpecLive.Form do
 
   @impl true
   def handle_event("validate", %{"api_spec" => api_spec_params}, socket) do
-    changeset = ApiSpecs.change_api_spec(socket.assigns.api_spec, api_spec_params)
+    changeset =
+      socket.assigns.api_spec
+      |> ApiSpecs.change_api_spec(api_spec_params)
+      # The value is validated but never rendered back into the page.
+      |> Ecto.Changeset.delete_change(:secret_value)
+      |> then(&%{&1 | params: Map.delete(&1.params, "secret_value")})
+
     {:noreply, assign(socket, form: to_form(changeset, action: :validate))}
   end
 
