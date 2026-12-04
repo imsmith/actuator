@@ -9,7 +9,6 @@
   --bg:#05080a; --panel:#0a1014; --edge:#15262e; --border:#2b3f48; --ink:#d6e2e6; --dim:#6d8288;
   --accent:#00E5FF; --accent-tint:rgba(0,229,255,.12); --warn:#FF8A00; --ok:#03A062; --err:#ff5c5c;
   --mono:"MartianMono Nerd Font","Martian Mono",ui-monospace,"SF Mono",Menlo,Consolas,monospace;
-  --prose:"Martian Grotesk","Space Grotesk",ui-sans-serif,system-ui,sans-serif;
   --glow:0 0 8px rgba(0,229,255,.33);
 }
 @media (prefers-color-scheme: light){ :root:not([data-theme="dark"]){
@@ -20,22 +19,16 @@
 html,body{height:100%;margin:0}
 body{background:var(--bg);color:var(--ink);font:13px/1.45 var(--mono);display:flex;flex-direction:column;overflow:hidden}
 
-/* top bar */
 header{display:flex;align-items:center;gap:16px;padding:6px 14px;border-bottom:1px solid var(--edge);background:var(--panel);font-size:12px}
 header .brand{letter-spacing:.18em;color:var(--accent);text-shadow:var(--glow);font-weight:600}
 header .target{display:flex;align-items:center;gap:8px;color:var(--dim)}
 header .target b{color:var(--ink);font-weight:500}
 header .spacer{flex:1}
-header kbd{margin-left:6px}
-kbd{font:11px var(--mono);border:1px solid var(--border);border-bottom-width:2px;border-radius:3px;padding:0 5px;color:var(--dim);background:var(--bg)}
+kbd{font:11px var(--mono);border:1px solid var(--border);border-bottom-width:2px;border-radius:3px;padding:0 5px;color:var(--dim);background:var(--bg);margin-left:4px}
 button.ghost{font:inherit;color:var(--dim);background:none;border:1px solid var(--border);border-radius:3px;padding:2px 8px;cursor:pointer;transition:all 120ms}
 button.ghost:hover{color:var(--accent);border-color:var(--accent);box-shadow:var(--glow)}
 
-/* grid */
-main{flex:1;display:grid;min-height:0;
-  grid-template-columns:minmax(260px,1fr) minmax(380px,1.6fr) minmax(260px,1fr);
-  grid-template-rows:minmax(0,1.7fr) minmax(0,1fr);
-  gap:1px;background:var(--edge)}
+main{flex:1;display:grid;min-height:0;grid-template-columns:minmax(260px,1fr) minmax(380px,1.7fr) minmax(260px,1fr);grid-template-rows:minmax(0,1.8fr) minmax(0,1fr);gap:1px;background:var(--edge)}
 .pane{background:var(--panel);display:flex;flex-direction:column;min-height:0;min-width:0}
 #action{grid-column:1/-1}
 .pane>.tabs{display:flex;align-items:center;gap:2px;padding:4px 8px 0;border-bottom:1px solid var(--edge);font-size:11px;letter-spacing:.06em;text-transform:uppercase;color:var(--dim)}
@@ -47,38 +40,31 @@ main{flex:1;display:grid;min-height:0;
 .pane>.body{flex:1;min-height:0;overflow:auto;padding:10px 14px;position:relative}
 pre{margin:0;white-space:pre;font:inherit;tab-size:2}
 .repl .prompt{color:var(--accent);user-select:none}
-.repl .line{display:flex;gap:8px}
 .repl .meta{color:var(--dim);font-size:11px;margin:8px 0 2px}
-.k{color:#c792ea}.s{color:#c3e88d}.n{color:#f78c6c}.t{color:var(--accent)}.c{color:var(--dim);font-style:italic}.p{color:#82aaff}.v{color:#ffcb6b}.e{text-decoration:underline wavy var(--err);text-decoration-skip-ink:none}.w{text-decoration:underline wavy var(--warn);text-decoration-skip-ink:none}
+.k{color:#c792ea}.s{color:#c3e88d}.n{color:#f78c6c}.t{color:var(--accent)}.c{color:var(--dim);font-style:italic}.p{color:#82aaff}.v{color:#ffcb6b}.f{color:#89ddff}.e{text-decoration:underline wavy var(--err);text-decoration-skip-ink:none}.w{text-decoration:underline wavy var(--warn);text-decoration-skip-ink:none}
 .empty{color:var(--dim);padding:8px 0}
 .empty b{color:var(--ink);font-weight:500}
 
-/* IDE */
 #ide .body{padding:0;display:flex;flex-direction:column}
 .editor{position:relative;flex:1;min-height:0;overflow:auto}
-.editor pre, .editor textarea{position:absolute;inset:0;margin:0;padding:10px 14px 10px 46px;font:13px/1.6 var(--mono);white-space:pre;overflow:hidden;tab-size:2}
+.editor pre,.editor textarea{position:absolute;inset:0;margin:0;padding:10px 14px 10px 46px;font:13px/1.6 var(--mono);white-space:pre;overflow:hidden;tab-size:2}
 .editor textarea{background:transparent;color:transparent;caret-color:var(--accent);border:0;outline:0;resize:none;width:100%;height:100%}
-.editor pre{pointer-events:none;color:var(--ink);counter-reset:ln}
+.editor pre{pointer-events:none;color:var(--ink)}
 .editor pre .ln{display:inline-block;width:26px;margin-left:-32px;margin-right:6px;text-align:right;color:var(--dim);opacity:.6;user-select:none}
 .editor pre .cur{background:var(--accent-tint)}
-.editor .ghost{color:var(--dim);opacity:.65}
 .hint{border-top:1px solid var(--edge);padding:5px 14px;font-size:12px;color:var(--dim);display:flex;gap:14px;align-items:center;min-height:30px;flex-wrap:wrap}
 .hint b{color:var(--ink);font-weight:500}
-.hint .ok{color:var(--ok)}.hint .warn{color:var(--warn)}.hint .err{color:var(--err)}
-.hint .act{color:var(--accent)}
+.hint .ok{color:var(--ok)}.hint .warn{color:var(--warn)}.hint .err{color:var(--err)}.hint .act{color:var(--accent)}.hint .civ{color:#c792ea}
 .hint .lint{margin-left:auto}
 
-/* completion */
-#menu{position:absolute;z-index:10;display:none;min-width:320px;max-width:560px;background:var(--panel);border:1px solid var(--border);border-radius:4px;box-shadow:0 8px 24px rgba(0,0,0,.45),var(--glow);font-size:12px;overflow:hidden}
+#menu{position:absolute;z-index:10;display:none;min-width:340px;max-width:600px;background:var(--panel);border:1px solid var(--border);border-radius:4px;box-shadow:0 8px 24px rgba(0,0,0,.45),var(--glow);font-size:12px;overflow:hidden}
 #menu .item{display:grid;grid-template-columns:auto 1fr auto;gap:10px;padding:4px 10px;cursor:pointer;align-items:baseline}
 #menu .item .ico{color:var(--dim);width:16px;text-align:center}
 #menu .item .lbl{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-#menu .item .lbl b{color:var(--accent);font-weight:500}
-#menu .item .det{color:var(--dim);font-size:11px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:260px}
+#menu .item .det{color:var(--dim);font-size:11px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:300px}
 #menu .item.sel{background:var(--accent-tint)}
 #menu .foot{border-top:1px solid var(--edge);padding:3px 10px;color:var(--dim);font-size:11px;display:flex;gap:10px}
 
-/* catalog overlay */
 #catalog{position:absolute;inset:0;background:var(--panel);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;z-index:5}
 #catalog h2{margin:0;font:500 13px var(--mono);letter-spacing:.14em;color:var(--dim);text-transform:uppercase}
 #catalog .list{width:min(560px,90%);border:1px solid var(--border);border-radius:4px;overflow:hidden}
@@ -91,22 +77,23 @@ pre{margin:0;white-space:pre;font:inherit;tab-size:2}
 #catalog .keys{color:var(--dim);font-size:11px;display:flex;gap:14px}
 #file{display:none}
 
-/* graph */
 svg text{font:11px var(--mono);fill:var(--ink)}
-svg .place{fill:var(--bg);stroke:var(--border);stroke-width:1.2}
-svg .place.typed{stroke:var(--accent)}
+svg .place{fill:var(--bg);stroke:var(--accent);stroke-width:1.2}
 svg .trans{fill:var(--panel);stroke:var(--ink);stroke-width:1.2}
+svg .trans.tighten{stroke:var(--warn)}svg .trans.relax{stroke:var(--accent)}svg .trans.observe{stroke:var(--dim);stroke-dasharray:3 2}
 svg .arc{stroke:var(--dim);stroke-width:1.2;fill:none;marker-end:url(#arr)}
+svg .inv{stroke:var(--warn);stroke-width:1;fill:none;stroke-dasharray:3 3}
 svg .lab{fill:var(--dim);font-size:10px}
 svg .op{fill:var(--accent);font-size:10px}
+svg .eff{font-size:10px}
 </style>
 </head>
 <body>
 <header>
   <span class="brand">ACTUATOR · AUTHOR</span>
-  <span class="target">target <b id="target-name">none</b> <button class="ghost" id="pick">change <kbd>⌃T</kbd></button></span>
+  <span class="target">target <b id="target-name">none</b> <button class="ghost" id="pick">select <kbd>⌃T</kbd></button></span>
   <span class="spacer"></span>
-  <span class="target"><kbd>⌃Space</kbd> complete <kbd>⌃N</kbd><kbd>⌃P</kbd> move <kbd>Tab</kbd> accept <kbd>⌃.</kbd> apply hint <kbd>⌃1-4</kbd> pane tab</span>
+  <span class="target"><kbd>⌃Space</kbd> complete <kbd>⌃N</kbd><kbd>⌃P</kbd> move <kbd>Tab</kbd> accept <kbd>⌃.</kbd> apply hint <kbd>⌃1-4</kbd> pane view</span>
 </header>
 
 <main>
@@ -114,30 +101,23 @@ svg .op{fill:var(--accent);font-size:10px}
     <div class="tabs"><span class="title">INCOMING API</span><span class="tab on" data-tab="payload">payload</span><span class="tab" data-tab="spec">spec</span></div>
     <div class="body"><pre id="api-out"></pre></div>
   </section>
-
   <section class="pane" id="ide">
     <div class="tabs"><span class="title">IDE</span><span class="tab on">transducer.tcl</span><span class="right" id="ide-status"></span></div>
     <div class="body">
-      <div class="editor">
-        <pre id="hl"></pre>
-        <textarea id="src" spellcheck="true" autocapitalize="off" autocomplete="off" wrap="off"></textarea>
-        <div id="menu"></div>
-      </div>
+      <div class="editor"><pre id="hl"></pre><textarea id="src" spellcheck="true" autocapitalize="off" autocomplete="off" wrap="off"></textarea><div id="menu"></div></div>
       <div class="hint" id="hint"></div>
       <div id="catalog">
-        <h2>Pick a target API</h2>
+        <h2>Select a target API</h2>
         <div class="list" id="cat-list"></div>
-        <div class="keys"><span><kbd>j</kbd><kbd>k</kbd> move</span><span><kbd>Enter</kbd> select</span><span><kbd>u</kbd> upload OpenAPI</span></div>
+        <div class="keys"><span><kbd>j</kbd><kbd>k</kbd> move</span><span><kbd>Enter</kbd> select</span><span><kbd>u</kbd> import OpenAPI</span></div>
         <input type="file" id="file" accept=".json,application/json">
       </div>
     </div>
   </section>
-
   <section class="pane repl" id="model">
     <div class="tabs"><span class="title">DATA MODEL</span><span id="model-tabs" style="display:contents"></span></div>
     <div class="body"><pre id="model-out"></pre></div>
   </section>
-
   <section class="pane repl" id="action">
     <div class="tabs"><span class="title">ACTION MODEL</span><span class="tab on" data-tab="graph">graph</span><span class="tab" data-tab="text">text</span></div>
     <div class="body" id="action-out"></div>
@@ -145,19 +125,19 @@ svg .op{fill:var(--accent);font-size:10px}
 </main>
 
 <script>
-/* ───────────── catalog: three small OpenAPI 3 specs (lamp is the repo's two-lamps target) ───────────── */
-const CATALOG = [
- {id:"lamp", spec:{openapi:"3.0.3",info:{title:"Demo lamp",version:"1"},servers:[{url:"http://localhost:4100"}],paths:{
+/* ───────────── target catalog: three small OpenAPI 3 specs (lamp is the repo's two-lamps target) ───────────── */
+const CATALOG=[
+ {id:"lamp",spec:{openapi:"3.0.3",info:{title:"Demo lamp",version:"1"},paths:{
   "/devices":{get:{operationId:"listDevices",summary:"List lamps"}},
   "/devices/{id}":{get:{operationId:"getDevice",summary:"One lamp",parameters:[{in:"path",name:"id",required:true,schema:{type:"string"}}]}},
   "/devices/{id}/state":{put:{operationId:"setState",summary:"Set a lamp on or off",parameters:[{in:"path",name:"id",required:true,schema:{type:"string"}}],
      requestBody:{required:true,content:{"application/json":{schema:{type:"object",required:["state"],properties:{state:{type:"string",enum:["on","off"]}}}}}}}}}}},
- {id:"thermostat", spec:{openapi:"3.0.3",info:{title:"Thermostat",version:"2"},paths:{
+ {id:"thermostat",spec:{openapi:"3.0.3",info:{title:"Thermostat",version:"2"},paths:{
   "/zones/{zoneId}":{get:{operationId:"getZone",summary:"Zone by uuid",parameters:[{in:"path",name:"zoneId",required:true,schema:{type:"string",format:"uuid"}}]}},
   "/thermostats/{address}":{get:{operationId:"getThermostat",summary:"Thermostat at an IPv4 address",parameters:[{in:"path",name:"address",required:true,schema:{type:"string",format:"ipv4"}}]}},
   "/thermostats/{address}/setpoint":{put:{operationId:"setSetpoint",summary:"Set target temperature",parameters:[{in:"path",name:"address",required:true,schema:{type:"string",format:"ipv4"}}],
      requestBody:{content:{"application/json":{schema:{type:"object",required:["celsius"],properties:{celsius:{type:"number",minimum:5,maximum:35},mode:{type:"string",enum:["heat","cool","auto","off"]}}}}}}}}}}},
- {id:"dns", spec:{openapi:"3.0.3",info:{title:"DNS zone",version:"1"},paths:{
+ {id:"dns",spec:{openapi:"3.0.3",info:{title:"DNS zone",version:"1"},paths:{
   "/zones/{zone}/records/{name}":{put:{operationId:"putRecord",summary:"Create or replace an A record",parameters:[
      {in:"path",name:"zone",required:true,schema:{type:"string",format:"hostname"}},{in:"path",name:"name",required:true,schema:{type:"string",format:"hostname"}}],
      requestBody:{content:{"application/json":{schema:{type:"object",required:["address"],properties:{address:{type:"string",format:"ipv4"},ttl:{type:"integer",minimum:0,maximum:604800}}}}}},
@@ -165,37 +145,42 @@ const CATALOG = [
      {in:"path",name:"zone",required:true,schema:{type:"string",format:"hostname"}},{in:"path",name:"name",required:true,schema:{type:"string",format:"hostname"}}]}}}}}},
 ];
 
-/* ───────────── standard YANG types offered for re-use (RFC 6991) ───────────── */
-const STD = [
- ["inet:ip-address","IPv4 or IPv6 address",["address","addr","ip"]],
- ["inet:ipv4-address","IPv4 dotted quad",["address","addr","ip","ipv4"]],
- ["inet:ipv6-address","IPv6 address",["address","addr","ip","ipv6"]],
- ["inet:ip-prefix","CIDR prefix",["prefix","cidr","subnet","net"]],
- ["inet:domain-name","DNS name",["domain","host","hostname","name","fqdn","zone"]],
- ["inet:host","IP address or domain name",["host","target","endpoint"]],
- ["inet:port-number","0..65535",["port"]],
- ["inet:uri","URI per RFC 3986",["uri","url","link","href"]],
- ["inet:as-number","BGP AS number",["asn","as"]],
- ["inet:dscp","0..63",["dscp","qos"]],
- ["yang:mac-address","IEEE 802 MAC",["mac","hwaddr"]],
- ["yang:phys-address","generic L2 address",["phys","hwaddr"]],
- ["yang:uuid","RFC 4122 UUID",["uuid","guid","id"]],
- ["yang:date-and-time","RFC 3339 timestamp",["time","date","at","when","timestamp","ts"]],
- ["yang:timeticks","hundredths of a second",["ticks","uptime"]],
- ["yang:counter32","monotonic 32-bit counter",["count","counter","total"]],
- ["yang:counter64","monotonic 64-bit counter",["count","counter","total"]],
- ["yang:gauge32","32-bit gauge",["gauge","level","temp","celsius","value"]],
- ["yang:zero-based-counter32","counter reset to zero",["counter"]],
- ["yang:hex-string","hex octets",["hex","digest","hash"]],
- ["yang:xpath1.0","XPath expression",["xpath","path","filter"]],
- ["yang:yang-identifier","YANG identifier",["identifier","key"]],
+/* ───────────── verb crosswalk: Common Interaction Vocabulary catalog v1 → HTTP, default effect ─────────────
+   ids, synonyms and HTTP mappings are from ~/github/behavior-catalog/catalog/catalog-v1.csv. Only behaviors
+   that name an operation against a remote object are listed; REFERENCE/VIEW.PRESENT/CLIPBOARD belong to the UI. */
+const VERBS=[
+ {v:"open",    civ:"VIEW.NAVIGATE.OPEN",   http:["GET"],          eff:"observe",syn:"view, show, display, read, inspect, preview, details, get, fetch"},
+ {v:"filter",  civ:"VIEW.FILTER",          http:["GET"],          eff:"observe",syn:"restrict, narrow, refine, show only, slice, where, list"},
+ {v:"search",  civ:"VIEW.SEARCH",          http:["GET"],          eff:"observe",syn:"find, look up, query, locate"},
+ {v:"create",  civ:"OBJECT.CREATE",        http:["POST"],         eff:null,     syn:"new, add, insert, make, compose, post, mkdir"},
+ {v:"edit",    civ:"OBJECT.EDIT",          http:["PUT","PATCH"],  eff:null,     syn:"modify, update, change, set, revise, toggle, put, patch"},
+ {v:"delete",  civ:"OBJECT.DELETE",        http:["DELETE"],       eff:null,     syn:"remove, trash, discard, erase, purge, destroy, rm"},
+ {v:"relocate",civ:"OBJECT.RELOCATE",      http:["PATCH","MOVE"], eff:null,     syn:"move, reposition, refile, mv"},
+ {v:"import",  civ:"TRANSFER.IMPORT",      http:["POST","PUT"],   eff:null,     syn:"upload, attach, ingest, load"},
+ {v:"export",  civ:"TRANSFER.EXPORT",      http:["GET"],          eff:"observe",syn:"download, save as, extract, back up"},
+ {v:"send",    civ:"TRANSFER.SEND",        http:["POST"],         eff:null,     syn:"post, message, broadcast, notify, forward"},
+ {v:"execute", civ:"CONTROL.EXECUTE",      http:["POST"],         eff:null,     syn:"run, invoke, apply, perform, trigger, start, submit"},
+ {v:"revert",  civ:"CONTROL.HISTORY.REVERT",http:["POST","PUT"],  eff:null,     syn:"roll back, restore, reset, revert to saved"},
 ];
-const STD_FORMAT = {ipv4:"inet:ipv4-address",ipv6:"inet:ipv6-address",hostname:"inet:domain-name",uri:"inet:uri",uuid:"yang:uuid","date-time":"yang:date-and-time"};
-const PREFIX_MOD = {inet:"ietf-inet-types",yang:"ietf-yang-types"};
+const verbOf=w=>VERBS.find(x=>x.v===w);
+const verbBySyn=w=>VERBS.find(x=>x.syn.split(/,\s*/).includes(w));
 
-/* ───────────── state ───────────── */
-const $ = s=>document.querySelector(s);
-const S = {spec:null, title:"", ops:[], tabs:{api:"payload",model:null,action:"graph"}, menu:null, catSel:0, hintAction:null, text:""};
+/* ───────────── standard YANG types offered for re-use (RFC 6991) ───────────── */
+const STD=[
+ ["inet:ip-address","IPv4 or IPv6 address",["address","addr","ip"]],["inet:ipv4-address","IPv4 dotted quad",["address","addr","ip","ipv4"]],
+ ["inet:ipv6-address","IPv6 address",["address","addr","ip","ipv6"]],["inet:ip-prefix","CIDR prefix",["prefix","cidr","subnet","net"]],
+ ["inet:domain-name","DNS name",["domain","host","hostname","name","fqdn","zone"]],["inet:host","IP address or domain name",["host","target","endpoint"]],
+ ["inet:port-number","0..65535",["port"]],["inet:uri","URI per RFC 3986",["uri","url","link","href"]],["inet:as-number","BGP AS number",["asn","as"]],
+ ["yang:mac-address","IEEE 802 MAC",["mac","hwaddr"]],["yang:uuid","RFC 4122 UUID",["uuid","guid","id"]],["yang:date-and-time","RFC 3339 timestamp",["time","date","at","when","timestamp","ts"]],
+ ["yang:counter64","monotonic 64-bit counter",["count","counter","total"]],["yang:gauge32","32-bit gauge",["gauge","level","temp","celsius","value"]],
+ ["yang:hex-string","hex octets",["hex","digest","hash"]],["yang:yang-identifier","YANG identifier",["identifier","key"]],
+];
+const BUILTIN=["string","boolean","int8","int16","int32","int64","uint8","uint16","uint32","uint64","decimal64","enumeration","empty","binary"];
+const STD_FORMAT={ipv4:"inet:ipv4-address",ipv6:"inet:ipv6-address",hostname:"inet:domain-name",uri:"inet:uri",uuid:"yang:uuid","date-time":"yang:date-and-time"};
+const PREFIX_MOD={inet:"ietf-inet-types",yang:"ietf-yang-types"};
+
+const $=s=>document.querySelector(s);
+const S={spec:null,title:"",slug:"",ops:[],tabs:{api:"payload",model:null,action:"graph"},menu:null,catSel:0,hintAction:null,text:""};
 
 /* ───────────── spec → operations ───────────── */
 function loadSpec(spec){
@@ -215,152 +200,220 @@ function loadSpec(spec){
   $("#src").focus(); refresh();
 }
 function seed(){
-  const first=S.ops.find(o=>o.method!=="GET")||S.ops[0];
-  const name=S.slug;
-  const vars=first?first.params.map(p=>`{${p.name}}`).join("/"):"{id}";
-  const body=first?first.fields.map(f=>`{${f.name}}`).join(" "):"";
-  $("#src").value=`transducer ${name}\n\n# incoming request this transducer accepts\naccept POST /${name}/${vars} ${body}\n\n# calls against ${S.title}\ncall first ${first?first.method:"GET"} ${first?first.path:"/"} ${body}\n`;
+  const first=S.ops.find(o=>o.method!=="GET")||S.ops[0]; const name=S.slug;
+  const vars=first?first.params.map(p=>`{${p.name}}`).join("/"):"{id}"; const body=first?first.fields.map(f=>`{${f.name}}`).join(" "):"";
+  const verb=first?VERBS.find(v=>v.http.includes(first.method)).v:"open";
+  $("#src").value=`transducer ${name}\n\nmodel {\n  container trigger {\n  }\n}\n\n# listener: the incoming request\naccept create /${name}/${vars} ${body}\n\n# steps against ${S.title}\nstep first ${verb} ${first?first.path:"/"} ${body}\n`;
 }
 
-/* ───────────── DSL parse ───────────── */
-/*  transducer <name>
-    accept <METHOD> <path> [{field[:type]} ...]
-    call <name> <METHOD> <path> [{field[:type]} ...]        ; comments after # or ;            */
+/* ───────────── Tcl-shaped tokenizer: words, {brace groups}, "quotes", # ; comments; statements end at newline depth 0 ───────────── */
+function statements(text,baseLine){
+  const out=[]; let i=0,line=baseLine,cur=[],word="",brace=false,startLine=line,col=0;
+  const flush=()=>{ if(word||brace){cur.push({t:word,brace,line:wline}); word=""; brace=false;} };
+  let wline=line;
+  while(i<text.length){ const c=text[i];
+    if(c==="\n"){ flush(); if(cur.length) out.push({line:startLine,words:cur}); cur=[]; line++; startLine=line; wline=line; i++; continue; }
+    if(c===" "||c==="\t"||c==="\r"){ flush(); i++; wline=line; continue; }
+    if((c==="#"||c===";")&&!word){ while(i<text.length&&text[i]!=="\n") i++; continue; }
+    if(c==="{"&&!word){ let d=1,j=i+1; while(j<text.length&&d){ if(text[j]==="{")d++; else if(text[j]==="}")d--; if(d)j++; }
+      word=text.slice(i+1,j); brace=true; const nl=(word.match(/\n/g)||[]).length; flush(); line+=nl; i=j+1; continue; }
+    if(c==='"'&&!word){ let j=i+1; while(j<text.length&&text[j]!=='"') j++; word=text.slice(i+1,j); flush(); i=j+1; continue; }
+    word+=c; i++;
+  }
+  flush(); if(cur.length) out.push({line:startLine,words:cur}); return out;
+}
+
+/* ───────────── DSL parse ─────────────
+   transducer <name>
+   model { typedef <name> <base> [{pattern "…"|range "…"|enum names…}] ; container <name> {…} ; list <name> -key <leaf> {…} ; leaf <name> <type> ["description"] }
+   accept <verb> <path> [{field[:type]} …]
+   step <name> <verb> <path> [{field[:type]} …] [-effect tighten|relax|observe] [-inverse {<verb> <path> [{field} …]}]      */
 const VAR=/\{([A-Za-z_][\w-]*)(?::([\w.:-]+))?\}/g;
 function parse(text){
-  const doc={name:null,accept:null,calls:[],vars:new Map(),lints:[],lines:[]};
-  text.split("\n").forEach((raw,i)=>{
-    const line=raw.replace(/[#;].*$/,"").trimEnd(); const toks=line.trim().split(/\s+/).filter(Boolean);
-    const L={i,raw,toks,kind:null,errs:[]}; doc.lines.push(L);
-    if(!toks.length) return;
-    const kw=toks[0]; L.kind=kw;
-    const vars=t=>[...t.matchAll(VAR)].map(m=>({name:m[1],type:m[2],src:t}));
-    const note=(sev,msg,word)=>{L.errs.push({sev,msg,word}); doc.lints.push({line:i,sev,msg});};
-    const bind=(v,role,schema,op,param)=>{ const cur=doc.vars.get(v.name)||{name:v.name,uses:[],type:null,schema:null,from:null};
-      if(v.type&&!cur.type) cur.type=v.type; if(schema&&!cur.schema){cur.schema=schema;cur.from=op?`${op.method} ${op.path} · ${param}`:null;}
-      cur.uses.push({line:i,role}); doc.vars.set(v.name,cur); };
-    if(kw==="transducer"){ if(toks.length<2) note("err","transducer needs a name"); else doc.name=toks[1]; return; }
-    if(kw==="accept"||kw==="call"){
-      const o=kw==="call"?1:0; const [name,method,path,...rest]=kw==="call"?toks.slice(1):[null,...toks.slice(1)];
-      if(kw==="call"&&!name) return note("err","call needs a name");
-      if(!method||!/^(GET|PUT|POST|DELETE|PATCH)$/.test(method)) return note("err",`${kw}: expected METHOD after ${kw==="call"?name:kw}`,method);
-      if(!path||path[0]!=="/") return note("err",`${kw}: expected /path`,path);
-      const pv=vars(path), fv=rest.flatMap(vars);
-      if(kw==="accept"){ doc.accept={method,path,vars:pv,fields:fv,line:i}; pv.forEach(v=>bind(v,"path")); fv.forEach(v=>bind(v,"body")); return; }
-      const op=S.ops.find(op=>op.method===method&&op.re.test(path));
-      const entry={name,method,path,op,vars:pv,fields:fv,line:i};
-      if(!op){ note("err",`no ${method} ${path.replace(VAR,"{…}")} in ${S.title||"target"}`,path); pv.forEach(v=>bind(v,"path")); fv.forEach(v=>bind(v,"body")); }
-      else{
-        const m=path.match(op.re); pv.forEach((v,k)=>bind(v,"path",op.params[k]&&op.params[k].schema,op,op.params[k]&&op.params[k].name));
-        fv.forEach(v=>{ const f=op.fields.find(f=>f.name===v.name); if(!f) note("warn",`${op.id} has no body field ${v.name}`,v.src); bind(v,"body",f&&f.schema,op,f&&f.name); });
-        op.fields.filter(f=>f.required&&!fv.find(v=>v.name===f.name)).forEach(f=>note("warn",`${op.id} requires body field {${f.name}}`,path));
-      }
-      doc.calls.push(entry); return;
-    }
-    note("err",`unknown keyword ${kw}`,kw);
-  });
+  const doc={name:null,model:null,accept:null,steps:[],vars:new Map(),lints:[],lines:text.split("\n").map((raw,i)=>({i,raw,kind:null,errs:[]}))};
+  const note=(line,sev,msg,word)=>{ const L=doc.lines[line]; if(L) L.errs.push({sev,msg,word}); doc.lints.push({line,sev,msg}); };
+  const varsIn=(w)=>w.brace?[...("{"+w.t+"}").matchAll(VAR)].map(m=>({name:m[1],type:m[2],src:"{"+w.t+"}"})):[...w.t.matchAll(VAR)].map(m=>({name:m[1],type:m[2],src:m[0]}));
+  const bind=(v,role,line,schema,op,param)=>{ const cur=doc.vars.get(v.name)||{name:v.name,uses:[],type:null,schema:null,from:null};
+    if(v.type&&!cur.type) cur.type=v.type; if(schema&&!cur.schema){cur.schema=schema;cur.from=op?`${op.method} ${op.path} · ${param}`:null;}
+    cur.uses.push({line,role}); doc.vars.set(v.name,cur); };
+  const request=(kw,words,line,name)=>{ // shared by accept, step and -inverse
+    const [vw,pw,...rest]=words; const verb=vw&&vw.t; const r={verb,path:pw&&pw.t,vars:[],fields:[],line,op:null,method:null};
+    if(!verb) return note(line,"err",`${kw}: expected a verb after ${name||kw}`),r;
+    const V=verbOf(verb); if(!V){ const alt=verbBySyn(verb); note(line,"err",`"${verb}" is not a vocabulary verb${alt?` — did you mean ${alt.v} (${alt.civ})?`:""}`,verb); return r; }
+    r.V=V; if(!r.path||r.path[0]!=="/") return note(line,"err",`${kw}: expected /path after ${verb}`,r.path),r;
+    r.vars=varsIn(pw); const fi=rest.findIndex(w=>!w.brace&&w.t.startsWith("-")); r.fields=(fi<0?rest:rest.slice(0,fi)).filter(w=>w.brace||w.t.startsWith("{")).flatMap(varsIn);
+    return r; };
+  for(const st of statements(text,0)){
+    const [kwd,...w]=st.words; const kw=kwd.t; const line=st.line; doc.lines[line].kind=kw;
+    if(kw==="transducer"){ if(!w[0]) note(line,"err","transducer needs a name"); else doc.name=w[0].t; continue; }
+    if(kw==="model"){ if(!w[0]||!w[0].brace) { note(line,"err","model needs a { block }"); continue; }
+      doc.model={line,endLine:line+(w[0].t.match(/\n/g)||[]).length,typedefs:[],nodes:[],trigger:null}; parseModel(doc,w[0].t,line,doc.model.nodes); continue; }
+    if(kw==="accept"){ const r=request("accept",w,line); if(!r.V) continue; r.method=r.V.http[0];
+      doc.accept=r; r.vars.forEach(v=>bind(v,"path",line)); r.fields.forEach(v=>bind(v,"body",line)); continue; }
+    if(kw==="step"){ const name=w[0]&&!w[0].brace&&w[0].t; if(!name) { note(line,"err","step needs a name"); continue; }
+      const r=request("step",w.slice(1),line,name); r.name=name; if(!r.V) continue;
+      const rest=w.slice(3); for(let k=0;k<rest.length;k++){ const f=rest[k].t;
+        if(f==="-effect"){ r.effect=rest[k+1]&&rest[k+1].t; k++; if(!/^(tighten|relax|observe)$/.test(r.effect||"")) note(line,"err","-effect must be tighten, relax or observe",r.effect); }
+        else if(f==="-inverse"){ const g=rest[k+1]; k++; if(!g||!g.brace) note(line,"err","-inverse needs a { verb /path … } block"); else { const iw=statements(g.t,line)[0]; r.inverse=iw?request("inverse",iw.words,line):null; if(r.inverse&&r.inverse.V) resolveOp(r.inverse,line,true); } }
+        else if(!rest[k].brace&&f.startsWith("-")) note(line,"warn",`unknown flag ${f}`,f); }
+      resolveOp(r,line,false); doc.steps.push(r);
+      if(!r.effect){ if(r.V.eff) r.effect=r.V.eff; else note(line,"warn",`${r.V.v} changes the target: declare -effect tighten or relax`,r.V.v); }
+      if(r.effect==="tighten"&&!r.inverse) note(line,"err",`PR-04: tighten step "${name}" needs -inverse`,name);
+      if(r.effect==="observe"&&!r.V.eff) note(line,"warn",`${r.V.v} (${r.V.civ}) is not an observation`,r.V.v);
+      if(r.inverse&&r.inverse.V&&r.inverse.V.eff) note(line,"warn",`inverse verb ${r.inverse.V.v} cannot undo anything`,r.inverse.V.v);
+      continue; }
+    note(line,"err",`unknown statement ${kw}`,kw);
+  }
+  function resolveOp(r,line,inverse){
+    const op=S.ops.find(op=>r.V.http.includes(op.method)&&op.re.test(r.path)); r.op=op; r.method=op?op.method:r.V.http[0];
+    if(!op){ const any=S.ops.find(op=>op.re.test(r.path)); note(line,"err",any?`${r.V.v} maps to ${r.V.http.join("|")} but ${S.title} only has ${any.method} ${any.path}`:`no ${r.V.http.join("|")} ${r.path.replace(VAR,"{…}")} in ${S.title||"target"}`,r.path);
+      if(!inverse){ r.vars.forEach(v=>bind(v,"path",line)); r.fields.forEach(v=>bind(v,"body",line)); } return; }
+    if(inverse) return; // inverse fields bind to the step's response, not the trigger
+    r.vars.forEach((v,k)=>bind(v,"path",line,op.params[k]&&op.params[k].schema,op,op.params[k]&&op.params[k].name));
+    r.fields.forEach(v=>{ const f=op.fields.find(f=>f.name===v.name); if(!f) note(line,"warn",`${op.id} has no body field ${v.name}`,v.src); bind(v,"body",line,f&&f.schema,op,f&&f.name); });
+    op.fields.filter(f=>f.required&&!r.fields.find(v=>v.name===f.name)).forEach(f=>note(line,"warn",`${op.id} requires body field {${f.name}}`,r.path));
+  }
   if(!doc.name) doc.lints.push({line:0,sev:"warn",msg:"no transducer name"});
-  for(const v of doc.vars.values()){ v.yang=resolveType(v); if(v.yang.status==="untyped") doc.lints.push({line:v.uses[0].line,sev:"info",msg:`{${v.name}} has no model type`}); }
+  // model-declared leaves of trigger type their vars; undeclared vars fall back to the target spec
+  const declared=new Map(); if(doc.model&&doc.model.trigger) walk(doc.model.trigger.children,n=>{ if(n.kind==="leaf") declared.set(n.name,n); });
+  for(const v of doc.vars.values()){ v.decl=declared.get(v.name)||null; v.yang=resolveType(v,doc); if(v.yang.status==="untyped") doc.lints.push({line:v.uses[0].line,sev:"info",msg:`{${v.name}} has no model type`}); }
+  // model lint: leaf types must exist
+  if(doc.model){ const names=new Set([...BUILTIN,...doc.model.typedefs.map(t=>t.name),...STD.map(s=>s[0])]);
+    walk(doc.model.nodes,n=>{ if(n.kind==="leaf"&&!names.has(n.type)) note(n.line,"err",`unknown type ${n.type}`,n.type); });
+    const seen=new Set(); doc.model.typedefs.forEach(t=>{ if(seen.has(t.name)) note(t.line,"warn",`typedef ${t.name} declared twice`,t.name); seen.add(t.name); }); }
   return doc;
 }
-/* var → yang type. explicit annotation wins; else synthesize from the target spec schema; else string */
+function walk(nodes,f){ for(const n of nodes){ f(n); if(n.children) walk(n.children,f); } }
+function parseModel(doc,body,baseLine,into){
+  for(const st of statements(body,baseLine)){ const [kwd,...w]=st.words; const kw=kwd.t, line=st.line; doc.lines[line].kind="model:"+kw;
+    const note=(sev,msg,word)=>{ doc.lines[line].errs.push({sev,msg,word}); doc.lints.push({line,sev,msg}); };
+    if(kw==="typedef"){ const [n,b,r]=w; if(!n||!b) { note("err","typedef <name> <base> [{restrictions}]"); continue; }
+      const td={name:n.t,base:b.t,line,restr:null,enums:null}; if(r&&r.brace){ if(b.t==="enum"||b.t==="enumeration") td.enums=r.t.trim().split(/\s+/); else td.restr=statements(r.t,line).map(s=>s.words.map(x=>x.t)); }
+      if(b.t==="enum") td.base="enumeration"; doc.model.typedefs.push(td); continue; }
+    if(kw==="container"||kw==="list"){ const n=w[0]; const blk=w[w.length-1]; if(!n||!blk||!blk.brace){ note("err",`${kw} <name> [-key leaf] { … }`); continue; }
+      const node={kind:kw,name:n.t,line,endLine:line+(blk.t.match(/\n/g)||[]).length,key:null,children:[]}; const ki=w.findIndex(x=>x.t==="-key"); if(ki>=0&&w[ki+1]) node.key=w[ki+1].t;
+      if(kw==="list"&&!node.key) note("warn","list without -key is unordered",n.t);
+      into.push(node); if(kw==="container"&&n.t==="trigger"&&into===doc.model.nodes) doc.model.trigger=node; parseModel(doc,blk.t,line,node.children); continue; }
+    if(kw==="leaf"){ const [n,t,d]=w; if(!n||!t){ note("err","leaf <name> <type> [\"description\"]"); continue; } into.push({kind:"leaf",name:n.t,type:t.t,desc:d&&d.t,line}); continue; }
+    note("err",`unknown model statement ${kw}`,kw);
+  }
+}
 function schemaToYang(sc){ if(!sc) return null;
   if(sc.format&&STD_FORMAT[sc.format]) return {ref:STD_FORMAT[sc.format]};
-  if(sc.enum) return {inline:`enumeration { ${sc.enum.map(e=>`enum "${e}";`).join(" ")} }`};
+  if(sc.enum) return {inline:`enumeration { ${sc.enum.map(e=>`enum "${e}";`).join(" ")} }`,enums:sc.enum};
   if(sc.type==="integer"){ const r=sc.minimum!=null||sc.maximum!=null?` { range "${sc.minimum??"min"}..${sc.maximum??"max"}"; }`:""; return {inline:(sc.minimum>=0?"uint32":"int32")+r}; }
   if(sc.type==="number") return {inline:`decimal64 { fraction-digits 2;${sc.minimum!=null?` range "${sc.minimum}..${sc.maximum??"max"}";`:""} }`};
   if(sc.type==="boolean") return {inline:"boolean"};
   return {inline:"string"};
 }
-function resolveType(v){
+function resolveType(v,doc){
+  if(v.decl) return {status:"declared",ref:v.decl.type};
   const y=schemaToYang(v.schema);
-  if(v.type){ if(v.type.includes(":")) return {status:"std",ref:v.type}; return {status:"typedef",ref:v.type,body:y?(y.ref?`type ${y.ref};`:`type ${y.inline};`):"type string;"}; }
+  if(v.type){ if(v.type.includes(":")) return {status:"annotated",ref:v.type}; return {status:"annotated",ref:v.type,synth:doc.model&&doc.model.typedefs.find(t=>t.name===v.type)?null:(y||{inline:"string"})}; }
   if(y&&y.ref) return {status:"untyped",ref:y.ref,suggest:y.ref};
-  if(y) return {status:"untyped",inline:y.inline,suggest:`${S.slug}-${v.name}`};
+  if(y) return {status:"untyped",inline:y.inline,suggest:`${S.slug}-${v.name}`,suggestDecl:y};
   const h=heuristics(v.name); return {status:"untyped",inline:"string",suggest:h[0]&&h[0][0]};
 }
 function heuristics(name){ const n=name.toLowerCase(); return STD.filter(t=>t[2].some(k=>n===k||n.endsWith(k)||n.startsWith(k))); }
 
 /* ───────────── render: data model (YANG) ───────────── */
+function esc(s){return String(s).replace(/[&<>]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;"}[c]));}
 function renderModel(doc){
-  const name=doc.name||"untitled"; const typedefs=[],leaves=[],imports=new Set();
-  for(const v of doc.vars.values()){ const y=v.yang; let t;
-    if(y.status==="std"){ imports.add(y.ref.split(":")[0]); t=y.ref; }
-    else if(y.status==="typedef"){ if(y.body.includes(":")) imports.add(y.body.match(/type (\w+):/)[1]); typedefs.push(`  typedef ${y.ref} {\n    ${y.body}${v.from?`\n    description "From ${S.title}: ${v.from}.";`:""}\n  }`); t=y.ref; }
-    else { if(y.ref){imports.add(y.ref.split(":")[0]); t=y.ref;} else t=y.inline; }
-    leaves.push(`    leaf ${v.name} { type ${t}; }${y.status==="untyped"?`   // ⌃. to name this type`:""}`);
-  }
+  const name=doc.name||"untitled"; const imports=new Set(); const useRef=r=>{ if(r&&r.includes(":")) imports.add(r.split(":")[0]); return r; };
+  const typedefs=[]; const seen=new Set();
+  if(doc.model) for(const t of doc.model.typedefs){ seen.add(t.name); useRef(t.base);
+    const body=t.enums?`type enumeration {\n${t.enums.map(e=>`      enum "${e}";`).join("\n")}\n    }`:t.restr?`type ${t.base} {\n${t.restr.map(r=>`      ${r[0]} "${r.slice(1).join(" ")}";`).join("\n")}\n    }`:`type ${t.base};`;
+    typedefs.push(`  typedef ${t.name} {\n    ${body}\n  }`); }
+  for(const v of doc.vars.values()) if(v.yang.synth&&!seen.has(v.yang.ref)){ seen.add(v.yang.ref); const y=v.yang.synth; useRef(y.ref);
+    typedefs.push(`  typedef ${v.yang.ref} {\n    type ${y.ref||y.inline};${v.from?`\n    description "From ${S.title}: ${v.from}.";`:""}\n  }`); }
+  const node=(n,ind)=>{ const pad="  ".repeat(ind);
+    if(n.kind==="leaf") return `${pad}leaf ${n.name} {${n.desc?`\n${pad}  description "${n.desc}";\n${pad}  `:" "}type ${useRef(n.type)};${n.desc?`\n${pad}`:" "}}`;
+    return `${pad}${n.kind} ${n.name} {${n.key?`\n${pad}  key "${n.key}";`:""}\n${n.children.map(c=>node(c,ind+1)).join("\n")}${n.kind==="container"&&n.name==="trigger"?inferred(ind+1):""}\n${pad}}`; };
+  const inferred=ind=>{ const pad="  ".repeat(ind); const rows=[]; for(const v of doc.vars.values()){ if(v.decl) continue; const y=v.yang; const t=useRef(y.ref)||y.inline||"string";
+      rows.push(`${pad}leaf ${v.name} { type ${t}; }${y.status==="untyped"?`   // inferred from ${S.title||"use"} — ⌃. declares it`:""}`); } return rows.length?"\n"+rows.join("\n"):""; };
+  const nodes=doc.model?doc.model.nodes:[]; let tree=nodes.map(n=>node(n,1)).join("\n");
+  if(!doc.model||!doc.model.trigger){ const inf=inferred(2); tree+=(tree?"\n":"")+`  container trigger {${inf||"\n    // no fields yet"}\n  }`; }
   const imp=[...imports].filter(p=>PREFIX_MOD[p]).map(p=>`  import ${PREFIX_MOD[p]} { prefix ${p}; }`).join("\n");
-  const local=`module ${name} {\n  yang-version 1.1;\n  namespace "urn:actuator:${name}";\n  prefix ${name};\n${imp?imp+"\n":""}\n${typedefs.join("\n")}${typedefs.length?"\n\n":""}  container trigger {\n${leaves.join("\n")||"    // no fields yet"}\n  }\n}`;
+  const local=`module ${name} {\n  yang-version 1.1;\n  namespace "urn:actuator:${name}";\n  prefix ${name};\n${imp?imp+"\n":""}\n${typedefs.join("\n")}${typedefs.length?"\n\n":""}${tree}\n}`;
   const mods=[[name,local]];
-  for(const p of imports) if(PREFIX_MOD[p]){ const used=[...doc.vars.values()].map(v=>v.yang.ref||(v.yang.body||"").match(/type ([\w:.-]+)/)?.[1]).filter(r=>r&&r.startsWith(p+":"));
-    mods.push([PREFIX_MOD[p],`// re-used from RFC 6991 — not yours to edit\nmodule ${PREFIX_MOD[p]} {\n  prefix ${p};\n${[...new Set(used)].map(r=>{const d=STD.find(s=>s[0]===r); return `  typedef ${r.split(":")[1]} { ... }   // ${d?d[1]:""}`;}).join("\n")}\n}`]); }
+  for(const p of imports) if(PREFIX_MOD[p]){ const used=new Set(); const scan=s=>{ for(const m of s.matchAll(new RegExp(`\\b${p}:[\\w.-]+`,"g"))) used.add(m[0]); }; scan(local);
+    mods.push([PREFIX_MOD[p],`// re-used from RFC 6991 — not yours to edit\nmodule ${PREFIX_MOD[p]} {\n  prefix ${p};\n${[...used].map(r=>{const d=STD.find(s=>s[0]===r); return `  typedef ${r.split(":")[1]} { ... }   // ${d?d[1]:""}`;}).join("\n")}\n}`]); }
   if(!mods.find(m=>m[0]===S.tabs.model)) S.tabs.model=name;
   $("#model-tabs").innerHTML=mods.map(m=>`<span class="tab ${m[0]===S.tabs.model?"on":""}" data-tab="${m[0]}">${m[0]}.yang</span>`).join("");
   $("#model-out").innerHTML=hlYang(mods.find(m=>m[0]===S.tabs.model)[1]);
 }
-function esc(s){return s.replace(/[&<>]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;"}[c]));}
 function hlYang(s){ return esc(s).replace(/"([^"]*)"/g,'<span class="s">"$1"</span>')
-  .replace(/^(\s*)(module|yang-version|namespace|prefix|import|typedef|container|leaf|type|description|enum|range|fraction-digits)\b/gm,'$1<span class="k">$2</span>').replace(/\b(enumeration|enum)\b/g,'<span class="k">$1</span>')
+  .replace(/^(\s*)(module|yang-version|namespace|prefix|import|typedef|container|list|key|leaf|type|description|enum|range|pattern|fraction-digits)\b/gm,'$1<span class="k">$2</span>').replace(/\b(enumeration|enum)\b/g,'<span class="k">$1</span>')
   .replace(/\b((?:inet|yang):[\w.-]+)/g,'<span class="t">$1</span>').replace(/(\/\/.*)$/gm,'<span class="c">$1</span>'); }
 
 /* ───────────── render: incoming API ───────────── */
-function sample(v){ const y=v.yang, ref=y.ref||(y.body||"").match(/type ([\w:.-]+)/)?.[1]||"", sc=v.schema||{};
-  if(sc.enum) return sc.enum[0]; if(/ipv4/.test(ref)) return "192.0.2.10"; if(/ipv6/.test(ref)) return "2001:db8::1"; if(/ip-address/.test(ref)) return "192.0.2.10";
+function sample(v,doc){ const y=v.yang, ref=y.ref||"", sc=v.schema||{}; const td=doc.model&&doc.model.typedefs.find(t=>t.name===ref);
+  if(td&&td.enums) return td.enums[0]; if(td&&td.restr){ const p=td.restr.find(r=>r[0]==="pattern"); if(p) return p[1].replace(/[\[\]\\^$+*?{}()|.-]/g,"").slice(0,6)||v.name+"-1"; }
+  if(sc.enum) return sc.enum[0]; if(/ipv4|ip-address/.test(ref)) return "192.0.2.10"; if(/ipv6/.test(ref)) return "2001:db8::1";
   if(/domain|host/.test(ref)) return "example.net"; if(/uuid/.test(ref)) return "2f0e59b7-af06-4a3b-8dda-2b03b93c4a37"; if(/uri/.test(ref)) return "https://example.net/x";
   if(/port/.test(ref)) return 8080; if(/date-and-time/.test(ref)) return "2026-12-04T09:00:00Z"; if(/mac/.test(ref)) return "00:1b:63:84:45:e6";
-  if(sc.type==="integer") return sc.minimum??0; if(sc.type==="number") return sc.minimum??0; if(sc.type==="boolean") return true; return v.name+"-1"; }
+  if(sc.type==="integer"||/int|counter|gauge/.test(ref)) return sc.minimum??0; if(sc.type==="number"||/decimal/.test(ref)) return sc.minimum??0; if(sc.type==="boolean"||ref==="boolean") return true; return v.name+"-1"; }
+function typeLabel(v){ if(!v) return "?"; const y=v.yang; return y.status==="untyped"?(y.ref||y.inline||"string")+" (untyped)":y.ref; }
 function renderApi(doc){
   const out=$("#api-out"); const a=doc.accept;
-  if(!a){ out.innerHTML=`<div class="empty">no <b>accept</b> line yet — the incoming API is derived from it</div>`; return; }
+  if(!a||!a.path){ out.innerHTML=`<div class="empty">no <b>accept</b> line yet — the incoming API is derived from it</div>`; return; }
   const name=doc.name||"untitled";
   if(S.tabs.api==="payload"){
-    const path=a.path.replace(VAR,(m,n)=>{const v=doc.vars.get(n); return v?String(sample(v)):m;});
-    const body={}; a.fields.forEach(f=>{const v=doc.vars.get(f.name); body[f.name]=v?sample(v):null;});
-    const lines=[`<span class="prompt">▶</span> <span class="k">${a.method}</span> <span class="p">${esc(path)}</span>`,`  <span class="c">content-type: application/json</span>`,``,
+    const path=a.path.replace(VAR,(m,n)=>{const v=doc.vars.get(n); return v?String(sample(v,doc)):m;});
+    const body={}; a.fields.forEach(f=>{const v=doc.vars.get(f.name); body[f.name]=v?sample(v,doc):null;});
+    const lines=[`<span class="prompt">▶</span> <span class="k">${a.method}</span> <span class="p">${esc(path)}</span>   <span class="c">${a.V.v} · ${a.V.civ}</span>`,`  <span class="c">content-type: application/json</span>`,``,
       ...JSON.stringify(body,null,2).split("\n").map(l=>"  "+esc(l).replace(/"([^"]+)":/g,'<span class="v">"$1"</span>:').replace(/: ("[^"]*"|\d+|true|false)/g,': <span class="s">$1</span>')),``,
       `<span class="prompt">◀</span> <span class="n">202</span> Accepted  <span class="c">{"label": "p-…", "entry_place": "inbox"}</span>`,``,
       `<span class="meta">path params</span>`,...a.vars.map(v=>{const r=doc.vars.get(v.name); return `  <span class="v">${v.name}</span> → <span class="t">${typeLabel(r)}</span>`;}),
       a.fields.length?`<span class="meta">body fields</span>`:"",...a.fields.map(v=>{const r=doc.vars.get(v.name); return `  <span class="v">${v.name}</span> → <span class="t">${typeLabel(r)}</span>`;})];
     out.innerHTML=lines.join("\n");
   } else {
-    const yref=v=>{const r=doc.vars.get(v.name); const y=r.yang; return {"x-yang":`${name}:${y.status==="untyped"?v.name:(y.ref||v.name)}`,...(r.schema||{type:"string"})};};
-    const spec={openapi:"3.0.3",info:{title:name,version:"1"},paths:{[a.path.replace(VAR,"{$1}")]:{[a.method.toLowerCase()]:{operationId:"trigger",
+    const yref=v=>{const r=doc.vars.get(v.name); const y=r.yang; return {"x-yang":`${name}:${y.ref||v.name}`,...(r.schema||{type:"string"})};};
+    const spec={openapi:"3.0.3",info:{title:name,version:"1"},paths:{[a.path.replace(VAR,"{$1}")]:{[a.method.toLowerCase()]:{operationId:"trigger","x-civ":a.V.civ,
       parameters:a.vars.map(v=>({in:"path",name:v.name,required:true,schema:yref(v)})),
       ...(a.fields.length?{requestBody:{required:true,content:{"application/json":{schema:{type:"object",required:a.fields.map(f=>f.name),properties:Object.fromEntries(a.fields.map(f=>[f.name,yref(f)]))}}}}}:{}),
       responses:{"202":{description:"Accepted into place inbox"}}}}}};
-    out.innerHTML=esc(JSON.stringify(spec,null,2)).replace(/"([^"]+)":/g,'<span class="v">"$1"</span>:').replace(/: ("[^"]*")/g,': <span class="s">$1</span>').replace(/"x-yang": <span class="s">("[^"]*")<\/span>/g,'"x-yang": <span class="t">$1</span>');
+    out.innerHTML=esc(JSON.stringify(spec,null,2)).replace(/"([^"]+)":/g,'<span class="v">"$1"</span>:').replace(/: ("[^"]*")/g,': <span class="s">$1</span>').replace(/"x-(yang|civ)": <span class="s">("[^"]*")<\/span>/g,'"x-$1": <span class="t">$2</span>');
   }
 }
-function typeLabel(v){ if(!v) return "?"; const y=v.yang; if(y.status==="std") return y.ref; if(y.status==="typedef") return y.ref; return (y.ref||y.inline||"string")+" (untyped)"; }
 
 /* ───────────── render: action model (CPN) ───────────── */
 function renderAction(doc){
-  const out=$("#action-out"); const name=doc.name||"untitled";
-  if(!doc.calls.length){ out.innerHTML=`<div class="empty">no <b>call</b> lines yet — each call becomes a transition; places are threaded between them</div>`; return; }
-  const places=["inbox",...doc.calls.slice(0,-1).map(c=>`after-${c.name}`),"done"];
+  const out=$("#action-out"); const name=doc.name||"untitled"; const steps=doc.steps.filter(s=>s.V);
+  if(!steps.length){ out.innerHTML=`<div class="empty">no <b>step</b> lines yet — each step becomes a transition; places are threaded between them</div>`; return; }
+  const places=["inbox",...steps.slice(0,-1).map(c=>`after-${c.name}`),"done"];
+  const req=r=>`${r.V?r.V.v:"?"} ${r.path||""}${(r.fields||[]).map(f=>" {"+f.name+"}").join("")}`;
   if(S.tabs.action==="text"){
     const t=[`cpn-spec 1.0`,`yang import ${name}`,``,...places.map(p=>`place ${p} -type ${name}:trigger`),``,
-      ...doc.calls.map((c,i)=>`transition ${c.name} {\n  in  {${places[i]} r}\n  out {${places[i+1]} $r}\n}`),``,`# bindings — transition → target operation`,
-      ...doc.calls.map(c=>`${c.name} ${S.slug} ${c.op?c.op.id:"?"} {${[...c.vars,...c.fields].map(v=>v.name).join(" ")}}`)];
+      ...steps.map((c,i)=>`transition ${c.name} {\n  in      {${places[i]} r}\n  out     {${places[i+1]} $r}\n  effect  ${c.effect||"?"}${c.inverse?`\n  inverse {${req(c.inverse)}}`:""}\n}`),``,
+      `# bindings — transition → vocabulary verb → target operation`,
+      ...steps.map(c=>`${c.name} ${S.slug} ${c.V.civ} ${c.op?c.op.id:"?"} ${c.method} {${[...c.vars,...c.fields].map(v=>v.name).join(" ")}}`)];
     out.innerHTML=`<pre>${hlCpn(t.join("\n"))}</pre>`; return;
   }
-  const W=Math.max(560,160*doc.calls.length+200), y=70, step=(W-120)/(doc.calls.length);
-  let svg=`<svg width="${W}" height="150" viewBox="0 0 ${W} 150"><defs><marker id="arr" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0,0 L8,4 L0,8 z" fill="var(--dim)"/></marker></defs>`;
-  places.forEach((p,i)=>{ const x=60+i*step; svg+=`<circle class="place typed" cx="${x}" cy="${y}" r="16"/><text x="${x}" y="${y+36}" text-anchor="middle">${p}</text><text class="lab" x="${x}" y="${y+50}" text-anchor="middle">${name}:trigger</text>`; });
-  doc.calls.forEach((c,i)=>{ const x=60+i*step+step/2; svg+=`<line class="arc" x1="${60+i*step+16}" y1="${y}" x2="${x-34}" y2="${y}"/><rect class="trans" x="${x-34}" y="${y-18}" width="68" height="36" rx="2"/><text x="${x}" y="${y+4}" text-anchor="middle">${c.name}</text><line class="arc" x1="${x+34}" y1="${y}" x2="${60+(i+1)*step-16}" y2="${y}"/><text class="op" x="${x}" y="${y-28}" text-anchor="middle">${c.method} ${esc(c.path.replace(VAR,"{$1}"))}</text><text class="lab" x="${x}" y="${y-42}" text-anchor="middle">${c.op?c.op.id:"⚠ unresolved"}</text>`; });
+  const W=Math.max(560,190*steps.length+200), y=78, step=(W-120)/steps.length;
+  let svg=`<svg width="${W}" height="170" viewBox="0 0 ${W} 170"><defs><marker id="arr" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0,0 L8,4 L0,8 z" fill="var(--dim)"/></marker></defs>`;
+  places.forEach((p,i)=>{ const x=60+i*step; svg+=`<circle class="place" cx="${x}" cy="${y}" r="16"/><text x="${x}" y="${y+36}" text-anchor="middle">${p}</text><text class="lab" x="${x}" y="${y+50}" text-anchor="middle">${name}:trigger</text>`; });
+  steps.forEach((c,i)=>{ const x=60+i*step+step/2; const col=c.effect==="tighten"?"var(--warn)":c.effect==="relax"?"var(--accent)":"var(--dim)";
+    svg+=`<line class="arc" x1="${60+i*step+16}" y1="${y}" x2="${x-38}" y2="${y}"/><rect class="trans ${c.effect||""}" x="${x-38}" y="${y-18}" width="76" height="36" rx="2"/><text x="${x}" y="${y+4}" text-anchor="middle">${c.name}</text><line class="arc" x1="${x+38}" y1="${y}" x2="${60+(i+1)*step-16}" y2="${y}"/>`;
+    svg+=`<text class="op" x="${x}" y="${y-28}" text-anchor="middle">${c.V.v} ${esc(c.path.replace(VAR,"{$1}"))}</text><text class="lab" x="${x}" y="${y-42}" text-anchor="middle">${c.V.civ} → ${c.op?c.op.id:"⚠ unresolved"}</text>`;
+    svg+=`<text class="eff" x="${x}" y="${y+64}" text-anchor="middle" fill="${col}">${c.effect||"effect?"}${c.inverse?" ⟲ "+esc(req(c.inverse)):c.effect==="tighten"?" ⚠ no inverse":""}</text>`;
+    if(c.inverse) svg+=`<path class="inv" d="M${x+30},${y+18} C ${x+30},${y+44} ${x-30},${y+44} ${x-30},${y+18}" marker-end="url(#arr)"/>`; });
   svg+=`</svg>`;
-  out.innerHTML=svg+`<div class="meta" style="color:var(--dim);font-size:11px;margin-top:8px">token colour set: ${name}:trigger { ${[...doc.vars.keys()].join(", ")} } · ${doc.calls.length} transition${doc.calls.length>1?"s":""} · ${places.length} places</div>`;
+  out.innerHTML=svg+`<div class="meta" style="color:var(--dim);font-size:11px;margin-top:8px">token colour set ${name}:trigger { ${[...doc.vars.keys()].join(", ")} } · ${steps.length} transition${steps.length>1?"s":""} · ${places.length} places · tighten ${steps.filter(s=>s.effect==="tighten").length}, relax ${steps.filter(s=>s.effect==="relax").length}, observe ${steps.filter(s=>s.effect==="observe").length}</div>`;
 }
-function hlCpn(s){ return esc(s).replace(/(#.*)$/gm,'<span class="c">$1</span>').replace(/^(cpn-spec|yang|place|transition|in|out)\b/gm,'<span class="k">$1</span>').replace(/\b(in|out)\b(?=\s+\{)/g,'<span class="k">$1</span>').replace(/-type ([\w:-]+)/g,'-type <span class="t">$1</span>'); }
+function hlCpn(s){ return esc(s).replace(/(#.*)$/gm,'<span class="c">$1</span>').replace(/^(cpn-spec|yang|place|transition)\b/gm,'<span class="k">$1</span>').replace(/^(\s+)(in|out|effect|inverse)\b/gm,'$1<span class="k">$2</span>').replace(/-type ([\w:-]+)/g,'-type <span class="t">$1</span>').replace(/\b([A-Z]+\.[A-Z.]+)\b/g,'<span class="f">$1</span>'); }
 
-/* ───────────── IDE: highlight, hint bar, lint ───────────── */
+/* ───────────── IDE: highlight, hint bar ───────────── */
 const src=$("#src"), hl=$("#hl");
+const VERB_RE=new RegExp("\\b("+VERBS.map(v=>v.v).join("|")+")\\b","g");
 function hlLine(L){ let s=esc(L.raw); const bad=w=>L.errs.find(e=>e.word&&e.word===w);
-  s=s.replace(/^(\s*)(transducer|accept|call)\b/,'$1<span class="k">$2</span>').replace(/\b(GET|PUT|POST|DELETE|PATCH)\b/,'<span class="n">$1</span>')
-   .replace(/(\s)(\/[^\s#;]*)/,(m,a,p)=>a+`<span class="p${bad(p)?" e":""}">`+p.replace(/\{([^}:]+)(?::([^}]+))?\}/g,(m,n,t)=>`<span class="v">{${n}</span>${t?`:<span class="t">${t}</span>`:""}<span class="v">}</span>`)+`</span>`)
-   .replace(/(\s)\{([^}:/]+)(?::([^}]+))?\}/g,(m,a,n,t)=>`${a}<span class="v${bad("{"+n+(t?":"+t:"")+"}")?" w":""}">{${n}</span>${t?`:<span class="t">${t}</span>`:""}<span class="v">}</span>`)
+  s=s.replace(/"([^"]*)"/g,'<span class="s">"$1"</span>').replace(/^(\s*)(transducer|model|accept|step|typedef|container|list|leaf)\b/,'$1<span class="k">$2</span>')
+   .replace(/(\s)(-effect|-inverse|-key)\b/g,'$1<span class="f">$2</span>').replace(/\b(tighten|relax|observe)\b/,(m)=>`<span class="n${bad(m)?" w":""}">${m}</span>`)
+   .replace(/(\s)(\/[^\s#;}]*)/g,(m,a,p)=>a+`<span class="p${bad(p)?" e":""}">`+p.replace(/\{([^}:]+)(?::([^}]+))?\}/g,(m,n,t)=>`<span class="v">{${n}</span>${t?`:<span class="t">${t}</span>`:""}<span class="v">}</span>`)+`</span>`)
+   .replace(/(\s)\{([^}:/\s]+)(?::([^}\s]+))?\}/g,(m,a,n,t)=>`${a}<span class="v${bad("{"+n+(t?":"+t:"")+"}")?" w":""}">{${n}</span>${t?`:<span class="t">${t}</span>`:""}<span class="v">}</span>`)
    .replace(/([#;].*)$/,'<span class="c">$1</span>');
+  if(/^\s*(step|accept)\b/.test(L.raw)||/-inverse/.test(L.raw)) s=s.replace(VERB_RE,m=>`<span class="n">${m}</span>`);
+  for(const e of L.errs) if(e.word&&!/^[\/{]/.test(e.word)&&!/tighten|relax|observe/.test(e.word)) s=s.replace(new RegExp(`(^|[\\s>])(${e.word.replace(/[.*+?^$()|[\]\\]/g,"\\$&")})(?=[\\s<]|$)`),`$1<span class="${e.sev==="err"?"e":"w"}">$2</span>`);
   if(L.errs.length&&!L.errs.some(e=>e.word)) s=`<span class="${L.errs[0].sev==="err"?"e":"w"}">${s}</span>`;
   return s; }
 let doc;
@@ -371,72 +424,91 @@ function refresh(){
   hl.scrollTop=src.scrollTop; hl.scrollLeft=src.scrollLeft;
   renderModel(doc); renderApi(doc); renderAction(doc); renderHint();
   const e=doc.lints.filter(l=>l.sev==="err").length,w=doc.lints.filter(l=>l.sev==="warn").length;
-  $("#ide-status").innerHTML=e||w?`<span class="${e?"err":"warn"}" style="color:var(${e?"--err":"--warn"})">${e?e+" error":""}${e&&w?" · ":""}${w?w+" warn":""}</span>`:`<span style="color:var(--ok)">✓ consistent</span>`;
+  $("#ide-status").innerHTML=e||w?`<span style="color:var(${e?"--err":"--warn"})">${e?e+" error":""}${e&&w?" · ":""}${w?w+" warn":""}</span>`:`<span style="color:var(--ok)">✓ consistent</span>`;
 }
 function lineAt(pos){ return src.value.slice(0,pos).split("\n").length-1; }
-function varAtCaret(){ const pos=src.selectionStart, ls=src.value.lastIndexOf("\n",pos-1)+1, line=src.value.slice(ls,src.value.indexOf("\n",pos)<0?undefined:src.value.indexOf("\n",pos));
-  for(const m of line.matchAll(VAR)){ const a=ls+m.index,b=a+m[0].length; if(pos>=a&&pos<=b) return {name:m[1],type:m[2],a,b,m}; } return null; }
+function lineBounds(pos){ const a=src.value.lastIndexOf("\n",pos-1)+1; let b=src.value.indexOf("\n",pos); if(b<0) b=src.value.length; return [a,b]; }
+function varAtCaret(){ const pos=src.selectionStart, [ls,le]=lineBounds(pos), line=src.value.slice(ls,le);
+  for(const m of line.matchAll(VAR)){ const a=ls+m.index,b=a+m[0].length; if(pos>a&&pos<=b) return {name:m[1],type:m[2],a,b}; } return null; }
 function renderHint(){
   const h=$("#hint"); S.hintAction=null; const cur=lineAt(src.selectionStart); const L=doc.lines[cur]; const v=varAtCaret(); let left="";
   const lint=L&&L.errs.length?`<span class="lint ${L.errs[0].sev}">${esc(L.errs[0].msg)}</span>`:(doc.lints.length?`<span class="lint">${doc.lints.length} note${doc.lints.length>1?"s":""} in file</span>`:`<span class="lint ok">no notes</span>`);
-  if(v){ const r=doc.vars.get(v.name); const y=r&&r.yang;
-    const where=r&&r.from?`binds <b>${esc(r.from)}</b>`:(r&&r.uses.some(u=>u.role==="path")?"path param of the incoming API":"body field");
-    const sc=r&&r.schema?` · spec says <b>${r.schema.type}${r.schema.format?"/"+r.schema.format:""}${r.schema.enum?" ∈ {"+r.schema.enum.join(",")+"}":""}</b>`:"";
-    if(y&&y.status!=="untyped") left=`<b>{${v.name}}</b> ${where}${sc} · <span class="ok">model type ${y.ref}</span>`;
-    else { const sug=y&&y.suggest; const alts=heuristics(v.name).filter(t=>t[0]!==sug).length;
-      left=`<b>{${v.name}}</b> ${where}${sc} · <span class="warn">no model type</span>${sug?` · <span class="act">⌃. → ${sug}${sug.includes(":")?"":" (new typedef)"}</span>`:""}${alts?` · <span class="act">⌃Space for ${alts} more</span>`:""}`;
-      if(sug) S.hintAction=()=>annotate(v,sug); }
-  } else if(L&&L.kind==="call"){ const c=doc.calls.find(c=>c.line===cur); left=c&&c.op?`<b>${c.op.id}</b> · ${esc(c.op.summary)} · ${c.op.params.length} path param${c.op.params.length===1?"":"s"}, ${c.op.fields.length} body field${c.op.fields.length===1?"":"s"}`:`call · type a path, <span class="act">⌃Space</span> lists ${S.ops.length} operations of ${esc(S.title)}`; }
-  else if(L&&L.kind==="accept") left=`<b>accept</b> · defines the incoming API; path params and fields become leaves of ${doc.name||"…"}:trigger`;
-  else left=`<span class="act">acc⇥</span> accept · <span class="act">call⇥</span> call · <span class="act">⌃Space</span> complete`;
+  const stepHere=doc.steps.find(c=>c.line===cur)||(doc.accept&&doc.accept.line===cur?doc.accept:null);
+  if(v&&doc.vars.has(v.name)){ const r=doc.vars.get(v.name); const y=r.yang;
+    const where=r.from?`binds <b>${esc(r.from)}</b>`:(r.uses.some(u=>u.role==="path")?"path param of the incoming API":"body field");
+    const sc=r.schema?` · spec says <b>${r.schema.type}${r.schema.format?"/"+r.schema.format:""}${r.schema.enum?" ∈ {"+r.schema.enum.join(",")+"}":""}</b>`:"";
+    if(y.status==="declared") left=`<b>{${v.name}}</b> ${where}${sc} · <span class="ok">model leaf trigger/${v.name} : ${y.ref}</span>`;
+    else if(y.status==="annotated") left=`<b>{${v.name}}</b> ${where}${sc} · <span class="ok">${y.ref}</span>${y.synth?` (typedef synthesized)`:""} · <span class="act">⌃. declares it in model</span>`, S.hintAction=()=>declare(r,y.ref);
+    else { const sug=y.suggest; const alts=heuristics(v.name).filter(t=>t[0]!==sug).length;
+      left=`<b>{${v.name}}</b> ${where}${sc} · <span class="warn">no model type</span>${sug?` · <span class="act">⌃. → leaf ${v.name} ${sug}${sug.includes(":")||!y.suggestDecl?"":" + typedef"} in model</span>`:""}${alts?` · <span class="act">⌃Space for ${alts} more</span>`:""}`;
+      if(sug) S.hintAction=()=>declare(r,sug); }
+  } else if(stepHere&&stepHere.V){ const c=stepHere; const V=c.V;
+    left=`<b>${c.name||"accept"}</b> · <span class="civ">${V.v} = ${V.civ}</span> → <b>${c.method}</b>${c.op?` ${c.op.id} · ${esc(c.op.summary)}`:""}${c.effect?` · effect <b>${c.effect}</b>`:""}${c.inverse?` · inverse ${c.inverse.V?c.inverse.V.v:"?"}${c.inverse.op?" → "+c.inverse.op.id:" ⚠"}`:""}`;
+    if(c.effect==="tighten"&&!c.inverse&&c.op){ left+=` · <span class="act">⌃. add -inverse</span>`; S.hintAction=()=>{ const [,le]=lineBounds(src.selectionStart); ins(` -inverse {${V.v} ${c.path}${c.fields.map(f=>" {prior."+f.name+"}").join("")}}`,le,le); }; }
+  } else if(L&&L.kind==="step") left=`<b>step</b> <i>name</i> <i>verb</i> /path … · <span class="act">⌃Space</span> lists the vocabulary verbs`;
+  else if(L&&L.kind==="accept") left=`<b>accept</b> · defines the incoming API; its params and fields become leaves of ${doc.name||"…"}:trigger`;
+  else if(L&&L.kind&&L.kind.startsWith("model")) left=`<b>model</b> · typedef <i>name base {pattern|range|enum}</i> · container|list <i>name</i> { leaf <i>name type</i> } · trigger is the token colour set`;
+  else left=`<span class="act">model⇥</span> <span class="act">acc⇥</span> <span class="act">step⇥</span> snippets · <span class="act">⌃Space</span> complete`;
   h.innerHTML=left+lint;
 }
-function annotate(v,type){ const s=src.value; const rep=`{${v.name}:${type}}`; src.setRangeText(rep,v.a,v.b,"end"); src.setSelectionRange(v.a+rep.length-1,v.a+rep.length-1); refresh(); }
+/* declare {v} in the model: typedef if the type is new and synthesizable, leaf in container trigger; creates the block if needed */
+function declare(r,type){
+  let text=src.value; const lines=text.split("\n"); const pos=src.selectionStart;
+  const synth=r.yang.suggestDecl||r.yang.synth; const local=!type.includes(":")&&!BUILTIN.includes(type)&&!(doc.model&&doc.model.typedefs.find(t=>t.name===type));
+  const tdLine=local&&synth?(synth.enums?`  typedef ${type} enum {${synth.enums.join(" ")}}`:`  typedef ${type} ${synth.ref||synth.inline.replace(/ \{.*$/,"")}${/range "([^"]+)"/.test(synth.inline||"")?` {range "${synth.inline.match(/range "([^"]+)"/)[1]}"}`:""}`):null;
+  const leafLine=`    leaf ${r.name} ${type}`;
+  let insertAt,block;
+  if(!doc.model){ insertAt=(doc.lines.findIndex(L=>L.kind==="transducer")+1)||0; block=[`model {`,...(tdLine?[tdLine]:[]),`  container trigger {`,leafLine,`  }`,`}`,``]; if(insertAt>0) block.unshift(""); }
+  else if(!doc.model.trigger){ insertAt=doc.model.line+1; block=[...(tdLine?[tdLine]:[]),`  container trigger {`,leafLine,`  }`]; }
+  else { insertAt=doc.model.trigger.line+1; block=[leafLine]; if(tdLine){ lines.splice(doc.model.line+1,0,tdLine); insertAt++; } }
+  lines.splice(insertAt,0,...block); const added=lines.join("\n").length-text.length;
+  src.value=lines.join("\n"); const np=pos+(insertAt<=lineAt(pos)?added:0); src.setSelectionRange(np,np); refresh();
+}
 
 /* ───────────── completion ───────────── */
-const SNIP={acc:"accept POST /",call:"call step GET /",transducer:"transducer "};
+const SNIP={model:"model {\n  container trigger {\n    \n  }\n}",acc:"accept create /",step:"step name edit /",transducer:"transducer "};
 function completions(){
-  const pos=src.selectionStart, ls=src.value.lastIndexOf("\n",pos-1)+1, before=src.value.slice(ls,pos), toks=before.split(/\s+/), word=toks[toks.length-1];
-  const v=varAtCaret();
-  if(v){ // inside {name[:type]} → types
-    const typed=v.type!=null?v.type:(pos>v.a+1+v.name.length?"":null); const r=doc.vars.get(v.name); const q=(typed||"").toLowerCase();
-    const items=[]; const seen=new Set(); const push=(label,det,ico,ins)=>{ if(seen.has(label)) return; seen.add(label); items.push({label,det,ico,apply:()=>annotate(v,ins||label)}); };
-    if(r&&r.yang.suggest&&!r.yang.suggest.includes(":")) push(r.yang.suggest,`new typedef from ${r.from||"spec"} schema`,"＋");
-    heuristics(v.name).forEach(t=>push(t[0],t[1],"⟳"));
-    for(const o of doc.vars.values()) if(o.yang.status!=="untyped"&&o.name!==v.name) push(o.yang.ref,`as {${o.name}}`,"=");
-    STD.forEach(t=>push(t[0],t[1],"⟳"));
-    return {items:items.filter(i=>!q||i.label.toLowerCase().includes(q)),anchor:v.type!=null?v.a+2+v.name.length:pos,title:`type for {${v.name}}`};
+  const pos=src.selectionStart, [ls]=lineBounds(pos), before=src.value.slice(ls,pos), toks=before.split(/\s+/), word=toks[toks.length-1], q=word.toLowerCase();
+  const v=varAtCaret(); const L=doc.lines[lineAt(pos)]; const inModel=L&&L.kind&&L.kind.startsWith("model")||(doc.model&&lineAt(pos)>doc.model.line&&lineAt(pos)<=doc.model.endLine);
+  const localTypes=()=>doc.model?doc.model.typedefs.map(t=>({label:t.name,det:t.enums?`enum {${t.enums.join(" ")}}`:t.base,ico:"≡"})):[];
+  const stdTypes=name=>{ const items=[],seen=new Set(); const push=(label,det,ico)=>{ if(!seen.has(label)){ seen.add(label); items.push({label,det,ico}); } };
+    if(name) heuristics(name).forEach(t=>push(t[0],t[1],"⟳")); localTypes().forEach(t=>push(t.label,t.det,t.ico)); STD.forEach(t=>push(t[0],t[1],"⟳")); BUILTIN.forEach(b=>push(b,"built-in","·")); return items; };
+  if(v&&doc.vars.has(v.name)){ // inside {name[:type]} → types; accepting declares the leaf in the model
+    const r=doc.vars.get(v.name); const typed=(v.type||"").toLowerCase(); const items=[];
+    if(r.yang.suggest&&!r.yang.suggest.includes(":")) items.push({label:r.yang.suggest,det:`new typedef from ${r.from||"spec"} schema`,ico:"＋"});
+    stdTypes(v.name).forEach(i=>items.push(i));
+    return {items:items.filter(i=>!typed||i.label.toLowerCase().includes(typed)).map(i=>({...i,apply:()=>declare(r,i.label)})),anchor:v.a+1,title:`type for {${v.name}} → declares leaf in model`};
   }
-  if(toks.length===1){ // keyword / snippet
-    return {items:Object.entries(SNIP).filter(([k])=>k.startsWith(word)).map(([k,t])=>({label:k,det:t.trim(),ico:"⇥",apply:()=>{src.setRangeText(t,ls,pos,"end");refresh();}})),anchor:ls,title:"statement"};
+  if(inModel){ const t1=toks.length-1;
+    if(t1===0) return {items:["typedef","container","list","leaf"].filter(k=>k.startsWith(q)).map(k=>({label:k,det:{typedef:"name base {restrictions}",container:"name { … }",list:"name -key leaf { … }",leaf:"name type"}[k],ico:"·",apply:()=>ins(k+" ",pos-word.length,pos)})),anchor:pos-word.length,title:"model statement"};
+    if(toks[0]==="leaf"&&t1===2) return {items:stdTypes(toks[1]).filter(i=>!q||i.label.toLowerCase().includes(q)).map(i=>({...i,apply:()=>ins(i.label,pos-word.length,pos)})),anchor:pos-word.length,title:`type for leaf ${toks[1]}`};
+    if(toks[0]==="typedef"&&t1===2) return {items:[...BUILTIN,"enum",...STD.map(s=>s[0])].filter(b=>b.includes(q)).map(b=>({label:b,det:b==="enum"?"then {name name …}":"",ico:"·",apply:()=>ins(b+" ",pos-word.length,pos)})),anchor:pos-word.length,title:"base type"};
+    return {items:[],anchor:pos};
   }
-  const kw=toks[0]; const methodIdx=kw==="call"?2:1;
-  if(toks.length-1===methodIdx) return {items:["GET","PUT","POST","DELETE","PATCH"].filter(m=>m.startsWith(word.toUpperCase())).map(m=>({label:m,ico:"·",apply:()=>ins(m+" ",pos-word.length,pos)})),anchor:pos-word.length,title:"method"};
-  if(toks.length-1===methodIdx+1&&kw==="call"){ // path from target spec
-    const method=toks[methodIdx].toUpperCase(); const q=word.replace(VAR,"{$1}").toLowerCase();
-    const items=S.ops.filter(o=>o.path.toLowerCase().includes(q)||o.id.toLowerCase().includes(q)).sort((a,b)=>(a.method===method?0:1)-(b.method===method?0:1))
-      .map(o=>({label:`${o.method} ${o.path}`,det:`${o.id} · ${o.summary}`,ico:o.method===method?"→":"≠",apply:()=>{ const fields=o.fields.filter(f=>f.required).map(f=>` {${f.name}}`).join("");
-        const start=pos-word.length-toks[methodIdx].length-1; src.setRangeText(`${o.method} ${o.path}${fields}`,start,pos,"end"); refresh(); }}));
-    return {items,anchor:pos-word.length,title:`operations of ${S.title}`};
-  }
-  if(toks.length-1>methodIdx+1&&kw==="call"){ // body fields of the resolved op
-    const c=doc.calls.find(c=>c.line===lineAt(pos)); if(c&&c.op) return {items:c.op.fields.filter(f=>!c.fields.find(v=>v.name===f.name)).map(f=>({label:`{${f.name}}`,det:`${f.schema.type}${f.schema.enum?" ∈ {"+f.schema.enum.join(",")+"}":""}${f.required?" · required":""}`,ico:"·",apply:()=>ins(`{${f.name}}`,pos-word.length,pos)})),anchor:pos-word.length,title:"body fields"}; }
-  if(kw==="accept"&&toks.length-1>methodIdx){ // reuse vars from calls
-    return {items:[...doc.vars.values()].filter(v=>!doc.accept||!doc.accept.vars.concat(doc.accept.fields).find(x=>x.name===v.name)).map(v=>({label:`{${v.name}}`,det:typeLabel(v),ico:"=",apply:()=>ins(`{${v.name}}`,pos-word.length,pos)})),anchor:pos-word.length,title:"fields used by calls"};
-  }
+  if(toks.length===1) return {items:Object.entries(SNIP).filter(([k])=>k.startsWith(q)).map(([k,t])=>({label:k,det:t.split("\n")[0],ico:"⇥",apply:()=>{src.setRangeText(t,ls,pos,"end");refresh();}})),anchor:ls,title:"statement"};
+  const kw=toks[0]; const verbIdx=kw==="step"?2:kw==="accept"?1:-1;
+  if(verbIdx>0&&toks.length-1===verbIdx) return {items:VERBS.filter(V=>!q||V.v.startsWith(q)||V.syn.split(/,\s*/).some(s=>s.startsWith(q))).map(V=>({label:V.v,det:`${V.civ} · ${V.http.join("|")} · ${V.syn}`,ico:V.v.startsWith(q)?"·":"≈",apply:()=>ins(V.v+" ",pos-word.length,pos)})),anchor:pos-word.length,title:"verb · behavior id · HTTP · synonyms"};
+  if(verbIdx>0&&toks.length-1===verbIdx+1&&kw==="step"){ const V=verbOf(toks[verbIdx]); const want=V?V.http:[]; const qq=word.replace(VAR,"{$1}").toLowerCase();
+    const items=S.ops.filter(o=>o.path.toLowerCase().includes(qq)||o.id.toLowerCase().includes(qq)).sort((a,b)=>(want.includes(a.method)?0:1)-(want.includes(b.method)?0:1))
+      .map(o=>({label:`${o.path}`,det:`${o.method} ${o.id} · ${o.summary}${want.includes(o.method)?"":"  (needs "+VERBS.find(x=>x.http.includes(o.method)).v+")"}`,ico:want.includes(o.method)?"→":"≠",
+        apply:()=>{ const fields=o.fields.filter(f=>f.required).map(f=>` {${f.name}}`).join(""); const vb=want.includes(o.method)?toks[verbIdx]:VERBS.find(x=>x.http.includes(o.method)).v; src.setRangeText(`${vb} ${o.path}${fields}`,pos-word.length-toks[verbIdx].length-1,pos,"end"); refresh(); }}));
+    return {items,anchor:pos-word.length,title:`operations of ${S.title}`}; }
+  if(kw==="step"&&word.startsWith("-")) return {items:[["-effect","tighten | relax | observe"],["-inverse","{verb /path {fields}} — required for tighten (PR-04)"]].filter(f=>f[0].startsWith(word)).map(f=>({label:f[0],det:f[1],ico:"·",apply:()=>ins(f[0]+" ",pos-word.length,pos)})),anchor:pos-word.length,title:"step flag"};
+  if(kw==="step"&&toks[toks.length-2]==="-effect") return {items:["tighten","relax","observe"].filter(e=>e.startsWith(q)).map(e=>({label:e,det:{tighten:"runs unapproved; needs -inverse",relax:"waits for corroboration + approval",observe:"reads the enforcement point"}[e],ico:"·",apply:()=>ins(e,pos-word.length,pos)})),anchor:pos-word.length,title:"effect (PRD §3)"};
+  if(kw==="step"&&toks.length-1>verbIdx+1){ const c=doc.steps.find(c=>c.line===lineAt(pos)); if(c&&c.op){ const items=c.op.fields.filter(f=>!c.fields.find(v=>v.name===f.name)).map(f=>({label:`{${f.name}}`,det:`${f.schema.type}${f.schema.enum?" ∈ {"+f.schema.enum.join(",")+"}":""}${f.required?" · required":""}`,ico:"·",apply:()=>ins(`{${f.name}}`,pos-word.length,pos)}));
+    if(!c.effect||c.V.eff) items.push({label:"-effect",det:"tighten | relax | observe",ico:"·",apply:()=>ins("-effect ",pos-word.length,pos)}); if(!c.inverse) items.push({label:"-inverse",det:"{verb /path …}",ico:"·",apply:()=>ins(`-inverse {${c.V.v} ${c.path}}`,pos-word.length,pos)});
+    return {items:items.filter(i=>!q||i.label.toLowerCase().includes(q)),anchor:pos-word.length,title:"body fields · flags"}; } }
+  if(kw==="accept"&&toks.length-1>verbIdx+1) return {items:[...doc.vars.values()].filter(v=>!doc.accept||!doc.accept.vars.concat(doc.accept.fields).find(x=>x.name===v.name)).map(v=>({label:`{${v.name}}`,det:typeLabel(v),ico:"=",apply:()=>ins(`{${v.name}}`,pos-word.length,pos)})),anchor:pos-word.length,title:"fields used by steps"};
   return {items:[],anchor:pos};
 }
 function ins(t,a,b){ src.setRangeText(t,a,b,"end"); refresh(); }
 const menu=$("#menu");
-function openMenu(force){
-  const c=completions(); if(!c.items.length){ closeMenu(); return; }
-  S.menu={...c,sel:0}; drawMenu();
-}
+function openMenu(){ const c=completions(); if(!c.items.length){ closeMenu(); return; } S.menu={...c,sel:0}; drawMenu(); }
 function drawMenu(){
   const m=S.menu; const items=m.items.slice(0,9);
-  menu.innerHTML=items.map((it,i)=>`<div class="item ${i===m.sel?"sel":""}" data-i="${i}"><span class="ico">${it.ico||""}</span><span class="lbl">${esc(it.label)}</span><span class="det">${esc(it.det||"")}</span></div>`).join("")+`<div class="foot"><span>${esc(m.title||"")}</span><span style="margin-left:auto">⌃N⌃P ⇥ accept ⎋</span></div>`;
+  menu.innerHTML=items.map((it,i)=>`<div class="item ${i===m.sel?"sel":""}" data-i="${i}"><span class="ico">${it.ico||""}</span><span class="lbl">${esc(it.label)}</span><span class="det">${esc(it.det||"")}</span></div>`).join("")+`<div class="foot"><span>${esc(m.title||"")}</span><span style="margin-left:auto">${m.items.length>9?m.items.length+" · ":""}⌃N⌃P ⇥ accept ⎋</span></div>`;
   const row=lineAt(m.anchor), col=m.anchor-(src.value.lastIndexOf("\n",m.anchor-1)+1);
-  menu.style.left=Math.min(46+col*charW()-src.scrollLeft, src.clientWidth-340)+"px"; menu.style.top=(10+(row+1)*20.8-src.scrollTop)+"px"; menu.style.display="block";
+  menu.style.left=Math.min(46+col*charW()-src.scrollLeft,src.clientWidth-360)+"px"; menu.style.top=(10+(row+1)*20.8-src.scrollTop)+"px"; menu.style.display="block";
 }
 let _cw; function charW(){ if(_cw) return _cw; const s=document.createElement("span"); s.textContent="0000000000"; s.style.cssText="position:absolute;visibility:hidden;font:13px var(--mono);white-space:pre"; document.body.appendChild(s); _cw=s.getBoundingClientRect().width/10; s.remove(); return _cw; }
 function closeMenu(){ S.menu=null; menu.style.display="none"; }
@@ -445,38 +517,40 @@ menu.addEventListener("mousedown",e=>{ const it=e.target.closest(".item"); if(it
 /* ───────────── keys ───────────── */
 src.addEventListener("keydown",e=>{
   const m=S.menu;
-  if(e.ctrlKey&&e.code==="Space"){ e.preventDefault(); openMenu(true); return; }
+  if(e.ctrlKey&&e.code==="Space"){ e.preventDefault(); openMenu(); return; }
   if(e.ctrlKey&&e.key==="."){ e.preventDefault(); if(S.hintAction) S.hintAction(); return; }
   if(e.ctrlKey&&/^[1-4]$/.test(e.key)){ e.preventDefault(); cycleTab(+e.key); return; }
   if(e.ctrlKey&&e.key.toLowerCase()==="t"){ e.preventDefault(); showCatalog(); return; }
   if(m){
+    const n=Math.min(9,m.items.length);
     if(e.key==="Escape"){ e.preventDefault(); closeMenu(); return; }
-    if((e.ctrlKey&&e.key==="n")||e.key==="ArrowDown"){ e.preventDefault(); m.sel=(m.sel+1)%Math.min(9,m.items.length); drawMenu(); return; }
-    if((e.ctrlKey&&e.key==="p")||e.key==="ArrowUp"){ e.preventDefault(); m.sel=(m.sel+Math.min(9,m.items.length)-1)%Math.min(9,m.items.length); drawMenu(); return; }
+    if((e.ctrlKey&&e.key==="n")||e.key==="ArrowDown"){ e.preventDefault(); m.sel=(m.sel+1)%n; drawMenu(); return; }
+    if((e.ctrlKey&&e.key==="p")||e.key==="ArrowUp"){ e.preventDefault(); m.sel=(m.sel+n-1)%n; drawMenu(); return; }
     if(e.key==="Tab"||e.key==="Enter"){ e.preventDefault(); m.items[m.sel].apply(); closeMenu(); return; }
-  } else if(e.key==="Tab"){ // snippet expansion on a bare keyword
-    const pos=src.selectionStart, ls=src.value.lastIndexOf("\n",pos-1)+1, w=src.value.slice(ls,pos).trim();
-    if(SNIP[w]&&!/\s/.test(src.value.slice(ls,pos).trim())){ e.preventDefault(); src.setRangeText(SNIP[w],ls,pos,"end"); refresh(); return; }
-    e.preventDefault(); ins("  ",pos,pos); return;
-  }
+  } else if(e.key==="Tab"){
+    const pos=src.selectionStart, [ls]=lineBounds(pos), w=src.value.slice(ls,pos).trim();
+    e.preventDefault(); if(SNIP[w]&&!/\s/.test(w)){ src.setRangeText(SNIP[w],ls,pos,"end"); if(w==="model"){ src.setSelectionRange(ls+SNIP.model.indexOf("\n    \n")+5,ls+SNIP.model.indexOf("\n    \n")+5); } refresh(); return; }
+    ins("  ",pos,pos); return;
+  } else if(e.key==="Enter"){ // keep indentation
+    const pos=src.selectionStart, [ls]=lineBounds(pos), ind=(src.value.slice(ls,pos).match(/^\s*/)||[""])[0]; const open=/\{\s*$/.test(src.value.slice(ls,pos));
+    e.preventDefault(); ins("\n"+ind+(open?"  ":""),pos,pos); return; }
 });
-src.addEventListener("input",()=>{ refresh(); // auto-popup: typing a /path on a call line, or a : inside a var
-  const pos=src.selectionStart, ch=src.value[pos-1], ls=src.value.lastIndexOf("\n",pos-1)+1, before=src.value.slice(ls,pos);
-  if((ch==="/"&&/^\s*call\s+\S+\s+\S+\s+\/[^\s]*$/.test(before))||ch===":"&&varAtCaret()||ch==="{") openMenu(); else if(S.menu) openMenu(); });
+src.addEventListener("input",()=>{ refresh();
+  const pos=src.selectionStart, ch=src.value[pos-1], [ls]=lineBounds(pos), before=src.value.slice(ls,pos);
+  if((ch==="/"&&/^\s*step\s+\S+\s+\S+\s+\/[^\s]*$/.test(before))||(ch===":"&&varAtCaret())||ch==="{"||(ch==="-"&&/^\s*step\b.*\s-$/.test(before))||(ch===" "&&/^\s*(step\s+\S+|accept)\s$/.test(before))) openMenu(); else if(S.menu) openMenu(); });
 src.addEventListener("scroll",()=>{ hl.scrollTop=src.scrollTop; hl.scrollLeft=src.scrollLeft; if(S.menu) drawMenu(); });
 document.addEventListener("selectionchange",()=>{ if(document.activeElement===src&&doc){ const cur=lineAt(src.selectionStart); hl.querySelectorAll(".cur").forEach(x=>x.classList.remove("cur")); const spans=hl.querySelectorAll(":scope > span:not(.ln)"); if(spans[cur]) spans[cur].classList.add("cur"); renderHint(); } });
 src.addEventListener("blur",()=>setTimeout(()=>{ if(document.activeElement!==src) closeMenu(); },100));
 
-/* pane tabs */
 const PANES=[null,"api","ide","model","action"];
 function cycleTab(n){ const pane=$("#"+PANES[n]); const tabs=[...pane.querySelectorAll(".tab[data-tab]")]; if(!tabs.length) return; const i=tabs.findIndex(t=>t.classList.contains("on")); setTab(PANES[n],tabs[(i+1)%tabs.length].dataset.tab); }
 function setTab(pane,tab){ S.tabs[pane]=tab; refresh(); document.querySelectorAll(`#${pane} .tab[data-tab]`).forEach(t=>t.classList.toggle("on",t.dataset.tab===tab)); }
 document.querySelectorAll(".pane").forEach(p=>p.addEventListener("click",e=>{ const t=e.target.closest(".tab[data-tab]"); if(t){ setTab(p.id,t.dataset.tab); src.focus(); } }));
 
-/* ───────────── catalog picker ───────────── */
+/* ───────────── target picker (REFERENCE.SELECT; upload is TRANSFER.IMPORT) ───────────── */
 function showCatalog(){ $("#catalog").style.display="flex"; drawCatalog(); }
 function drawCatalog(){ $("#cat-list").innerHTML=CATALOG.map((c,i)=>`<div class="row ${i===S.catSel?"sel":""}" data-i="${i}"><span class="n">${c.spec.info.title}</span><span class="d">${Object.values(c.spec.paths).flatMap(p=>Object.keys(p)).length} operations · ${Object.keys(c.spec.paths).slice(0,2).join("  ")}${Object.keys(c.spec.paths).length>2?"  …":""}</span><span class="c">v${c.spec.info.version}</span></div>`).join("")
-  +`<div class="row ${S.catSel===CATALOG.length?"sel":""}" data-i="${CATALOG.length}"><span class="n">upload…</span><span class="d">OpenAPI 3 json from disk</span><span class="c">u</span></div>`; }
+  +`<div class="row ${S.catSel===CATALOG.length?"sel":""}" data-i="${CATALOG.length}"><span class="n">import…</span><span class="d">OpenAPI 3 json from disk</span><span class="c">u</span></div>`; }
 function pickCatalog(i){ if(i===CATALOG.length){ $("#file").click(); return; } S.text=src.value; loadSpec(CATALOG[i].spec); }
 $("#cat-list").addEventListener("click",e=>{ const r=e.target.closest(".row"); if(r) pickCatalog(+r.dataset.i); });
 $("#pick").addEventListener("click",showCatalog);
@@ -486,12 +560,30 @@ document.addEventListener("keydown",e=>{ if($("#catalog").style.display==="none"
   else if(e.key==="k"||e.key==="ArrowUp"){ S.catSel=(S.catSel+CATALOG.length)%(CATALOG.length+1); drawCatalog(); }
   else if(e.key==="Enter"){ pickCatalog(S.catSel); } else if(e.key==="u"){ $("#file").click(); } else if(e.key==="Escape"&&S.spec){ $("#catalog").style.display="none"; src.focus(); } else return; e.preventDefault(); });
 
-/* boot */
-S.tabs.model=null; src.value=""; doc=parse(""); refresh(); drawCatalog();
-/* ?demo=1 skips the picker and preloads the lamp spec with a worked example — handy for screenshots */
-if(new URLSearchParams(location.search).get("demo")){ loadSpec(CATALOG[0].spec);
-  src.value=`transducer two-lamps\n\n# incoming request this transducer accepts\naccept POST /two-lamps/{device}/{other} {state:lamp-state} {address}\n\n# calls against Demo lamp\ncall first  PUT /devices/{device:lamp-id}/state {state}\ncall second PUT /devices/{other}/state {state}\ncall third  GET /lamps/{other}\n`;
-  refresh(); src.focus(); const i=src.value.indexOf("{address}")+4; src.setSelectionRange(i,i); renderHint(); }
+/* boot. ?demo=1 skips the picker and loads a worked example with deliberate faults */
+src.value=""; doc=parse(""); refresh(); drawCatalog();
+const DEMO=`transducer two-lamps
+
+model {
+  typedef device-id string {pattern "[a-z0-9-]+"}
+  typedef lamp-state enum {on off}
+  container trigger {
+    leaf device device-id "the lamp to act on"
+    leaf other  device-id
+    leaf state  lamp-state
+  }
+}
+
+# listener: the incoming request (create = OBJECT.CREATE = POST)
+accept create /two-lamps/{device}/{other} {state} {address}
+
+# steps against Demo lamp; verbs are the interaction vocabulary, not HTTP
+step first  edit /devices/{device}/state {state} -effect tighten -inverse {edit /devices/{device}/state {prior.state}}
+step second edit /devices/{other}/state {state}  -effect tighten
+step verify open /devices/{device} -effect observe
+step bad    update /lamps/{other}
+`;
+if(new URLSearchParams(location.search).get("demo")){ loadSpec(CATALOG[0].spec); src.value=DEMO; refresh(); src.focus(); const i=src.value.indexOf("{address}")+4; src.setSelectionRange(i,i); renderHint(); }
 </script>
 </body>
 </html>
