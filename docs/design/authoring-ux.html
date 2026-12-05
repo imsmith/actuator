@@ -31,7 +31,7 @@ button.ghost:hover{color:var(--accent);border-color:var(--accent);box-shadow:var
 main{flex:1;display:grid;min-height:0;grid-template-columns:minmax(260px,1fr) minmax(380px,1.7fr) minmax(260px,1fr);grid-template-rows:minmax(0,1.8fr) minmax(0,1fr);gap:1px;background:var(--edge)}
 .pane{background:var(--panel);display:flex;flex-direction:column;min-height:0;min-width:0}
 #action{grid-column:1/-1}
-.pane>.tabs{display:flex;align-items:center;gap:2px;padding:4px 8px 0;border-bottom:1px solid var(--edge);font-size:11px;letter-spacing:.06em;text-transform:uppercase;color:var(--dim)}
+.pane>.tabs{display:flex;align-items:center;gap:2px;padding:4px 8px 0;white-space:nowrap;overflow:hidden;border-bottom:1px solid var(--edge);font-size:11px;letter-spacing:.06em;text-transform:uppercase;color:var(--dim)}
 .tabs .title{margin-right:8px;color:var(--ink);letter-spacing:.14em}
 .tabs .tab{padding:3px 9px;border:1px solid transparent;border-bottom:none;border-radius:3px 3px 0 0;cursor:pointer;transition:color 120ms}
 .tabs .tab:hover{color:var(--ink)}
@@ -45,7 +45,8 @@ pre{margin:0;white-space:pre;font:inherit;tab-size:2}
 .empty{color:var(--dim);padding:8px 0}
 .empty b{color:var(--ink);font-weight:500}
 
-#ide .body{padding:0;display:flex;flex-direction:column}
+#ide .body,#model .body{padding:0;display:flex;flex-direction:column}
+#model-outwrap{flex:1;min-height:0;overflow:auto;padding:10px 14px}
 .editor{position:relative;flex:1;min-height:0;overflow:auto}
 .editor pre,.editor textarea{position:absolute;inset:0;margin:0;padding:10px 14px 10px 46px;font:13px/1.6 var(--mono);white-space:pre;overflow:hidden;tab-size:2}
 .editor textarea{background:transparent;color:transparent;caret-color:var(--accent);border:0;outline:0;resize:none;width:100%;height:100%}
@@ -57,13 +58,13 @@ pre{margin:0;white-space:pre;font:inherit;tab-size:2}
 .hint .ok{color:var(--ok)}.hint .warn{color:var(--warn)}.hint .err{color:var(--err)}.hint .act{color:var(--accent)}.hint .civ{color:#c792ea}
 .hint .lint{margin-left:auto}
 
-#menu{position:absolute;z-index:10;display:none;min-width:340px;max-width:600px;background:var(--panel);border:1px solid var(--border);border-radius:4px;box-shadow:0 8px 24px rgba(0,0,0,.45),var(--glow);font-size:12px;overflow:hidden}
-#menu .item{display:grid;grid-template-columns:auto 1fr auto;gap:10px;padding:4px 10px;cursor:pointer;align-items:baseline}
-#menu .item .ico{color:var(--dim);width:16px;text-align:center}
-#menu .item .lbl{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-#menu .item .det{color:var(--dim);font-size:11px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:300px}
-#menu .item.sel{background:var(--accent-tint)}
-#menu .foot{border-top:1px solid var(--edge);padding:3px 10px;color:var(--dim);font-size:11px;display:flex;gap:10px}
+.menu{position:absolute;z-index:10;display:none;min-width:340px;max-width:600px;background:var(--panel);border:1px solid var(--border);border-radius:4px;box-shadow:0 8px 24px rgba(0,0,0,.45),var(--glow);font-size:12px;overflow:hidden}
+.menu .item{display:grid;grid-template-columns:auto 1fr auto;gap:10px;padding:4px 10px;cursor:pointer;align-items:baseline}
+.menu .item .ico{color:var(--dim);width:16px;text-align:center}
+.menu .item .lbl{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.menu .item .det{color:var(--dim);font-size:11px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:300px}
+.menu .item.sel{background:var(--accent-tint)}
+.menu .foot{border-top:1px solid var(--edge);padding:3px 10px;color:var(--dim);font-size:11px;display:flex;gap:10px}
 
 #catalog{position:absolute;inset:0;background:var(--panel);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;z-index:5}
 #catalog h2{margin:0;font:500 13px var(--mono);letter-spacing:.14em;color:var(--dim);text-transform:uppercase}
@@ -93,7 +94,7 @@ svg .eff{font-size:10px}
   <span class="brand">ACTUATOR · AUTHOR</span>
   <span class="target">target <b id="target-name">none</b> <button class="ghost" id="pick">select <kbd>⌃T</kbd></button></span>
   <span class="spacer"></span>
-  <span class="target"><kbd>⌃Space</kbd> complete <kbd>⌃N</kbd><kbd>⌃P</kbd> move <kbd>Tab</kbd> accept <kbd>⌃.</kbd> apply hint <kbd>⌃1-4</kbd> pane view · <kbd>⌃2</kbd> rule⇄yang</span>
+  <span class="target"><kbd>⌃Space</kbd> complete <kbd>⌃N</kbd><kbd>⌃P</kbd> move <kbd>Tab</kbd> accept <kbd>⌃.</kbd> apply hint <kbd>⌃1-4</kbd> pane view · <kbd>⌃2</kbd> rule <kbd>⌃3</kbd> model</span>
 </header>
 
 <main>
@@ -102,9 +103,9 @@ svg .eff{font-size:10px}
     <div class="body"><pre id="api-out"></pre></div>
   </section>
   <section class="pane" id="ide">
-    <div class="tabs"><span class="title">IDE</span><span class="tab on" data-tab="rule" id="tab-rule">transducer.rule</span><span class="tab" data-tab="yang" id="tab-yang">transducer.yang</span><span class="right" id="ide-status"></span></div>
+    <div class="tabs"><span class="title">IDE</span><span class="tab on" id="tab-rule">transducer.rule</span><span class="right" id="ide-status"></span></div>
     <div class="body">
-      <div class="editor"><pre id="hl"></pre><textarea id="src" spellcheck="true" autocapitalize="off" autocomplete="off" wrap="off"></textarea><div id="menu"></div></div>
+      <div class="editor"><pre id="hl"></pre><textarea id="src" spellcheck="true" autocapitalize="off" autocomplete="off" wrap="off"></textarea><div id="menu" class="menu"></div></div>
       <div class="hint" id="hint"></div>
       <div id="catalog">
         <h2>Select a target API</h2>
@@ -116,7 +117,11 @@ svg .eff{font-size:10px}
   </section>
   <section class="pane repl" id="model">
     <div class="tabs"><span class="title">DATA MODEL</span><span id="model-tabs" style="display:contents"></span></div>
-    <div class="body"><pre id="model-out"></pre></div>
+    <div class="body">
+      <div class="editor" id="yang-ed"><pre id="hl2"></pre><textarea id="src2" spellcheck="false" autocapitalize="off" autocomplete="off" wrap="off"></textarea><div id="menu2" class="menu"></div></div>
+      <div id="model-outwrap" style="display:none"><pre id="model-out"></pre></div>
+      <div class="hint" id="hint2"></div>
+    </div>
   </section>
   <section class="pane repl" id="action">
     <div class="tabs"><span class="title">ACTION MODEL</span><span class="tab on" data-tab="graph">graph</span><span class="tab" data-tab="text">text</span></div>
@@ -174,7 +179,7 @@ const YKW=["module","yang-version","namespace","prefix","import","typedef","cont
 const RKW=["rule","when","context","let","set","log","demand","emit","if","else","elseif","unless","until","while","for","each","every","foreach","do","return","done","nextevent","nextrule","flow","version","scope","signed_by","as","to","with","by","state","effect","stream","channel","service","self"];
 
 const $=s=>document.querySelector(s);
-const S={spec:null,title:"",slug:"",alias:"",mod:"",event:"",ops:[],buf:{rule:"",yang:""},cur:"rule",caret:{rule:0,yang:0},tabs:{api:"payload",model:"tree",action:"graph"},menu:null,catSel:0,hintAction:null};
+const S={spec:null,title:"",slug:"",alias:"",mod:"",event:"",ops:[],cur:"rule",tabs:{api:"payload",model:"yang",action:"graph"},menu:null,catSel:0,hintAction:null};
 
 /* ───────────── spec → operations → the generated MODULE for Anemos ───────────── */
 function loadSpec(spec){
@@ -191,12 +196,12 @@ function loadSpec(spec){
   }
   $("#target-name").textContent=`${S.title} · ${S.mod}:: ${S.ops.length} verbs`;
   $("#catalog").style.display="none";
-  if(!S.buf.rule.trim()&&!src.value.trim()) seed();
+  if(!ED.rule.src.value.trim()) seed();
   src.focus(); refresh();
 }
 function seed(){
-  const n=S.slug; S.buf.yang=`module ${n} {\n  yang-version 1.1;\n  namespace "urn:actuator:${n}";\n  prefix ${n};\n\n  container trigger {\n  }\n}\n`;
-  src.value=`rule ${n} {\n  context "actuator.${n}"\n\n  when CMD_${evName(n)} {\n    \n  }\n}\n`; S.cur="rule"; const i=src.value.indexOf("\n    \n")+5; src.setSelectionRange(i,i);
+  const n=S.slug; ED.yang.src.value=`module ${n} {\n  yang-version 1.1;\n  namespace "urn:actuator:${n}";\n  prefix ${n};\n\n  container trigger {\n  }\n}\n`;
+  ED.rule.src.value=`rule ${n} {\n  context "actuator.${n}"\n\n  when CMD_${evName(n)} {\n    \n  }\n}\n`; activate("rule"); const i=src.value.indexOf("\n    \n")+5; src.setSelectionRange(i,i);
 }
 const evName=n=>n.toUpperCase().replace(/[^A-Z0-9]+/g,"_");
 
@@ -332,8 +337,9 @@ function renderModel(doc,ym){
   if(missing.length) tree+=`\n\n  // declaring ${[...new Set(missing)].join(", ")} adds import ${[...new Set(missing.map(r=>PREFIX_MOD[r.split(":")[0]]))].join(", ")}`;
   const mods=[["tree",tree]];
   for(const p of new Set([...Object.keys(ym.imports),...[...used].map(u=>u.split(":")[0])])) if(PREFIX_MOD[p]) mods.push([PREFIX_MOD[p],`// re-used from RFC 6991 — not yours to edit\nmodule ${PREFIX_MOD[p]} {\n  prefix ${p};\n${[...used].filter(u=>u.startsWith(p+":")).map(r=>{const d=STD.find(s=>s[0]===r); return `  typedef ${r.split(":")[1]} { ... }   // ${d?d[1]:""}`;}).join("\n")||"  // nothing used yet"}\n}`]);
-  if(!mods.find(m=>m[0]===S.tabs.model)) S.tabs.model="tree";
-  $("#model-tabs").innerHTML=mods.map(m=>`<span class="tab ${m[0]===S.tabs.model?"on":""}" data-tab="${m[0]}">${m[0]==="tree"?"tree":m[0]+".yang"}</span>`).join("");
+  mods.unshift(["yang",null]); if(!mods.find(m=>m[0]===S.tabs.model)) S.tabs.model="yang";
+  $("#model-tabs").innerHTML=mods.map(m=>`<span class="tab ${m[0]===S.tabs.model?"on":""}" data-tab="${m[0]}">${m[0]==="yang"?(ym.name||doc.name||"untitled")+".yang":m[0]==="tree"?"tree":m[0].replace("ietf-","")}</span>`).join("");
+  if(S.tabs.model==="yang") return;
   const body=mods.find(m=>m[0]===S.tabs.model)[1];
   $("#model-out").innerHTML=S.tabs.model==="tree"?hlTree(body):hlYang(body);
 }
@@ -400,7 +406,9 @@ function renderAction(doc,ym){
 function hlCpn(s){ return esc(s).replace(/(#.*)$/gm,'<span class="c">$1</span>').replace(/^(cpn-spec|yang|place|transition)\b/gm,'<span class="k">$1</span>').replace(/^(\s+)(in|out)\b/gm,'$1<span class="k">$2</span>').replace(/-type ([\w:-]+)/g,'-type <span class="t">$1</span>').replace(/\b(tighten|relax|observe)\b/g,'<span class="n">$1</span>'); }
 
 /* ───────────── IDE: two buffers, highlight, hint bar ───────────── */
-const src=$("#src"), hl=$("#hl");
+const ED={rule:{lang:"rule",src:$("#src"),hl:$("#hl"),menu:$("#menu"),hint:$("#hint")},yang:{lang:"yang",src:$("#src2"),hl:$("#hl2"),menu:$("#menu2"),hint:$("#hint2")}};
+let src,hl,menu,hint; function activate(name){ S.cur=name; ({src,hl,menu,hint}=ED[name]); }
+activate("rule");
 function markBad(s,L){ for(const e of L.errs) if(e.word&&!/[?@$]/.test(e.word[0])) s=s.replace(new RegExp(`(^|[\\s>:\\[])(${e.word.replace(/[.*+?^$()|[\]\\]/g,"\\$&")})(?=[\\s<\\]]|$)`),`$1<span class="${e.sev==="err"?"e":"w"}">$2</span>`);
   if(L.errs.length&&!L.errs.some(e=>e.word)&&L.errs[0].sev!=="info") s=`<span class="${L.errs[0].sev==="err"?"e":"w"}">${s}</span>`; return s; }
 function hlRule(L){ const bad=w=>L.errs.find(e=>e.word===w&&e.sev!=="info"); const ci=commentIndex(L.raw);
@@ -414,17 +422,17 @@ function hlRule(L){ const bad=w=>L.errs.find(e=>e.word===w&&e.sev!=="info"); con
 function hlYangLine(L){ let s=hlYang(L.raw); return markBad(s,L); }
 let doc,ym,yLines;
 function refresh(){
-  S.buf[S.cur]=src.value; ym=yangModel(S.buf.yang); doc=parseRule(S.buf.rule,ym);
-  yLines=S.buf.yang.split("\n").map((raw,i)=>({i,raw,errs:ym.errs.filter(e=>e.line===i).map(e=>({sev:e.sev||"err",msg:e.msg,word:e.word,fix:e.fix}))}));
-  const lines=S.cur==="rule"?doc.lines:yLines; const cur=lineAt(src.selectionStart);
-  hl.innerHTML=lines.map((L,i)=>`<span class="ln">${i+1}</span><span class="${i===cur?"cur":""}">${(S.cur==="rule"?hlRule(L):hlYangLine(L))||" "}</span>`).join("\n")+"\n";
-  hl.scrollTop=src.scrollTop; hl.scrollLeft=src.scrollLeft;
-  const n=doc.name||ym.name||"untitled"; $("#tab-rule").textContent=`${n}.rule`; $("#tab-yang").textContent=`${ym.name||n}.yang`;
+  ym=yangModel(ED.yang.src.value); doc=parseRule(ED.rule.src.value,ym);
+  yLines=ED.yang.src.value.split("\n").map((raw,i)=>({i,raw,errs:ym.errs.filter(e=>e.line===i).map(e=>({sev:e.sev||"err",msg:e.msg,word:e.word,fix:e.fix}))}));
+  for(const ed of [ED.rule,ED.yang]){ const lines=ed.lang==="rule"?doc.lines:yLines; const cur=ed===ED[S.cur]?lineAt(ed.src.selectionStart):-1;
+    ed.hl.innerHTML=lines.map((L,i)=>`<span class="ln">${i+1}</span><span class="${i===cur?"cur":""}">${(ed.lang==="rule"?hlRule(L):hlYangLine(L))||" "}</span>`).join("\n")+"\n";
+    ed.hl.scrollTop=ed.src.scrollTop; ed.hl.scrollLeft=ed.src.scrollLeft; }
+  const n=doc.name||ym.name||"untitled"; $("#tab-rule").textContent=`${n}.rule`;
   renderModel(doc,ym); renderApi(doc,ym); renderAction(doc,ym); renderHint();
   const e=doc.lints.filter(l=>l.sev==="err").length+ym.errs.filter(l=>(l.sev||"err")==="err").length,w=doc.lints.filter(l=>l.sev==="warn").length+ym.errs.filter(l=>l.sev==="warn").length;
   $("#ide-status").innerHTML=e||w?`<span style="color:var(${e?"--err":"--warn"})">${e?e+" error":""}${e&&w?" · ":""}${w?w+" warn":""}</span>`:`<span style="color:var(--ok)">✓ consistent</span>`;
 }
-function switchBuf(name){ if(name===S.cur) return; S.buf[S.cur]=src.value; S.caret[S.cur]=src.selectionStart; S.cur=name; src.value=S.buf[name]; src.setSelectionRange(S.caret[name],S.caret[name]); closeMenu(); refresh(); }
+function switchBuf(name){ if(name==="yang"&&S.tabs.model!=="yang") setTab("model","yang"); ED[name].src.focus(); }
 function lineAt(pos){ return src.value.slice(0,pos).split("\n").length-1; }
 function lineBounds(pos){ const a=src.value.lastIndexOf("\n",pos-1)+1; let b=src.value.indexOf("\n",pos); if(b<0) b=src.value.length; return [a,b]; }
 function tokenAtCaret(){ const pos=src.selectionStart, [ls,le]=lineBounds(pos), line=src.value.slice(ls,le);
@@ -432,13 +440,14 @@ function tokenAtCaret(){ const pos=src.selectionStart, [ls,le]=lineBounds(pos), 
 function cmdAtCaret(){ const pos=src.selectionStart, [ls,le]=lineBounds(pos), line=src.value.slice(ls,le); const lineNo=lineAt(pos);
   for(const m of line.matchAll(CMD)){ const a=ls+m.index,b=a+m[0].length; if(pos>=a&&pos<=b) return doc.cmds.find(c=>c.line===lineNo&&c.verb===m[2]&&c.mod===m[1]); }
   const open=line.lastIndexOf("[",pos-ls-1); if(open>=0&&line.indexOf("]",open)<0||line.indexOf("]",open)>=pos-ls) { const m=line.slice(open).match(/^\[([A-Z][A-Z0-9_]*)::([\w-]*)/); if(m) return doc.cmds.find(c=>c.line===lineNo&&c.verb===m[2])||{mod:m[1],verb:m[2],args:[],partial:true,line:lineNo}; } return null; }
-function renderHint(){
-  const h=$("#hint"); S.hintAction=null; const cur=lineAt(src.selectionStart); let left="";
+function renderHint(){ const act=S.cur; S.hintAction=null; for(const n of ["rule","yang"]){ activate(n); hintFor(n===act); } activate(act); }
+function hintFor(active){
+  const h=hint; const setAct=f=>{ if(active) S.hintAction=f; }; const cur=lineAt(src.selectionStart); let left="";
   const lines=S.cur==="rule"?doc.lines:yLines; const L=lines[cur]; const allLints=[...doc.lints,...ym.errs];
   const lint=L&&L.errs.length?`<span class="lint ${L.errs[0].sev}">${esc(L.errs[0].msg)}</span>`:(allLints.length?`<span class="lint">${allLints.length} note${allLints.length>1?"s":""} in package</span>`:`<span class="lint ok">no notes</span>`);
   const tk=tokenAtCaret();
   if(S.cur==="yang"){
-    const fix=L&&L.errs.find(e=>e.fix==="import"); if(fix){ const p=fix.word.split(":")[0]; left=`<b>${fix.word}</b> · ${(STD.find(s=>s[0]===fix.word)||[,"RFC 6991 type"])[1]} · <span class="act">⌃. import ${PREFIX_MOD[p]}</span>`; S.hintAction=()=>addImport(p); }
+    const fix=L&&L.errs.find(e=>e.fix==="import"); if(fix){ const p=fix.word.split(":")[0]; left=`<b>${fix.word}</b> · ${(STD.find(s=>s[0]===fix.word)||[,"RFC 6991 type"])[1]} · <span class="act">⌃. import ${PREFIX_MOD[p]}</span>`; setAct(()=>addImport(p)); }
     else if(tk&&STD.find(s=>s[0]===tk.t)) left=`<b>${tk.t}</b> · ${STD.find(s=>s[0]===tk.t)[1]} · from ${PREFIX_MOD[tk.t.split(":")[0]]} (RFC 6991)`;
     else if(L&&/^\s*leaf\s+([\w-]+)/.test(L.raw)){ const n=L.raw.match(/^\s*leaf\s+([\w-]+)/)[1]; const v=doc.vars.get(n); left=`<b>leaf ${n}</b>${v?` · used by ?${n} in the rule${v.from?" · passed as "+esc(v.from):""}`:` · <span class="warn">no ?${n} in the rule uses it</span>`}`; }
     else if(L&&/^\s*typedef\s+([\w-]+)/.test(L.raw)){ const n=L.raw.match(/^\s*typedef\s+([\w-]+)/)[1]; const uses=[...ym.leaves.values()].filter(l=>l.type===n).map(l=>l.name); left=`<b>typedef ${n}</b> · ${uses.length?"used by leaf "+uses.join(", "):'<span class="warn">unused</span>'}`; }
@@ -451,23 +460,23 @@ function renderHint(){
     if(y.status==="declared") left=`<b>?${r.name}</b> ${where}${sc} · <span class="ok">leaf trigger/${r.name} : ${y.ref}</span>`;
     else { const sug=y.suggest; const alts=heuristics(r.name).filter(t=>t[0]!==sug).length;
       left=`<b>?${r.name}</b> ${where}${sc} · <span class="warn">not in trigger</span>${sug?` · <span class="act">⌃. → leaf ${r.name} { type ${sug}; }${sug.includes(":")||!y.suggestDecl?"":" + typedef"}</span>`:""}${alts?` · <span class="act">⌃Space for ${alts} more</span>`:""}`;
-      if(sug) S.hintAction=()=>declare(r,sug); }
+      if(sug) setAct(()=>declare(r,sug)); }
   } else if(tk&&/^[@$]/.test(tk.t)){ const d=(tk.t[0]==="@"?doc.lets:doc.sets).get(tk.t.slice(1)); left=`<b>${tk.t}</b> · ${tk.t[0]==="@"?"let · this handler only":"set · persists across firings — how a revert reaches the observed prior"}${d?` · bound line ${d.line+1}`:""}`; }
   else if(cmd&&cmd.op){ const c=cmd, o=c.op;
     left=`<b>${S.mod}::${c.verb}</b> · <span class="civ">${o.method} ${esc(o.path)} = ${o.civ.civ}</span> · effect <b>${c.effect}</b> · ${o.args.map((a,k)=>`${a.name} ← ${esc(c.args[k]||"?")}`).join(", ")||"no arguments"}`;
-    if(c.effect==="tighten"){ if(c.inverse) left+=` · inverse ${c.inverse.verb} ${esc(c.inverse.args.join(" "))}`; else { left+=` · <span class="act">⌃. add inverse to ${c.h.event}_REVERT</span>`; S.hintAction=()=>addInverse(c); } }
+    if(c.effect==="tighten"){ if(c.inverse) left+=` · inverse ${c.inverse.verb} ${esc(c.inverse.args.join(" "))}`; else { left+=` · <span class="act">⌃. add inverse to ${c.h.event}_REVERT</span>`; setAct(()=>addInverse(c)); } }
     if(c.effect==="tighten"&&!c.relaxed&&c.h===doc.handlers[0]) left+=` · <i>demand approval --requisite above makes it relax</i>`;
   } else if(cmd&&cmd.mod===S.mod) left=`<b>${S.mod}::</b> · ${S.ops.length} verbs generated from ${esc(S.title)} · <span class="act">⌃Space</span> lists them with their vocabulary behavior`;
   else if(L&&L.kind==="when") left=`<b>when ${esc(L.raw.match(/when\s+(\S+)/)[1])}</b> · listener POST /t/${doc.name||"…"} · its ?fields are leaves of ${ym.name||"…"}:trigger`;
   else if(L&&L.kind==="stmt") left=`handler · <span class="act">let</span> <span class="act">set</span> <span class="act">demand approval --requisite</span> <span class="act">[${S.mod||"MODULE"}::</span> · <span class="act">⌃Space</span> complete`;
   else if(L&&L.kind==="rule") left=`<b>rule ${doc.name}</b> · one rule per package · <span class="act">context</span> <span class="act">when CMD_…</span> <span class="act">when CMD_…_REVERT</span>`;
-  else left=`<span class="act">rule⇥</span> <span class="act">when⇥</span> <span class="act">revert⇥</span> snippets · <span class="act">⌃Space</span> complete · <span class="act">⌃2</span> switches to ${ym.name||doc.name||"the"}.yang`;
+  else left=`<span class="act">rule⇥</span> <span class="act">when⇥</span> <span class="act">revert⇥</span> snippets · <span class="act">⌃Space</span> complete · <span class="act">⌃3</span> edits ${ym.name||doc.name||"the"}.yang`;
   h.innerHTML=left+lint;
 }
 /* ⌃. actions: edit whichever buffer the fix belongs in */
-function editBuf(name,lines){ const text=lines.join("\n"); if(name===S.cur){ const pos=src.selectionStart; src.value=text; src.setSelectionRange(pos,pos); } else S.buf[name]=text; refresh(); }
+function editBuf(name,lines){ const ed=ED[name]; const pos=ed.src.selectionStart; ed.src.value=lines.join("\n"); ed.src.setSelectionRange(pos,pos); refresh(); }
 function declare(r,type){
-  const lines=S.buf.yang.split("\n"); const synth=r.yang.suggestDecl; const local=!type.includes(":")&&!BUILTIN.includes(type)&&!ym.typedefs.find(t=>t.name===type);
+  const lines=ED.yang.src.value.split("\n"); const synth=r.yang.suggestDecl; const local=!type.includes(":")&&!BUILTIN.includes(type)&&!ym.typedefs.find(t=>t.name===type);
   const td=local&&synth?[`  typedef ${type} {`,`    type ${synth.enums?"enumeration":synth.inline.replace(/\s*\{.*$/,"")}${synth.enums||/range/.test(synth.inline)?" {":";"}`,...(synth.enums?synth.enums.map(e=>`      enum "${e}";`):/range "([^"]+)"/.test(synth.inline)?[`      range "${synth.inline.match(/range "([^"]+)"/)[1]}";`]:[]),...(synth.enums||/range/.test(synth.inline)?["    }"]:[]),`    description "From ${S.title}: ${r.from}.";`,`  }`]:[];
   const leaf=`    leaf ${r.name} { type ${type}; }`;
   if(!ym.mod){ editBuf("yang",[`module ${doc.name||"untitled"} {`,`  yang-version 1.1;`,`  namespace "urn:actuator:${doc.name||"untitled"}";`,`  prefix ${doc.name||"untitled"};`,``,...td,`  container trigger {`,leaf,`  }`,`}`]); }
@@ -475,9 +484,9 @@ function declare(r,type){
   else { lines.splice(ym.trigger.endLine,0,leaf); if(td.length) lines.splice(ym.trigger.line,0,...td); editBuf("yang",lines); }
   if(type.includes(":")&&!ym.imports[type.split(":")[0]]) addImport(type.split(":")[0]);
 }
-function addImport(p){ if(!PREFIX_MOD[p]||!ym.mod) return; const lines=S.buf.yang.split("\n"); const after=ym.mod.sub.filter(s=>/^(yang-version|namespace|prefix|import)$/.test(s.kw)).map(s=>s.endLine).reduce((a,b)=>Math.max(a,b),ym.mod.line);
+function addImport(p){ if(!PREFIX_MOD[p]||!ym.mod) return; const lines=ED.yang.src.value.split("\n"); const after=ym.mod.sub.filter(s=>/^(yang-version|namespace|prefix|import)$/.test(s.kw)).map(s=>s.endLine).reduce((a,b)=>Math.max(a,b),ym.mod.line);
   lines.splice(after+1,0,`  import ${PREFIX_MOD[p]} { prefix ${p}; }`); editBuf("yang",lines); }
-function addInverse(c){ const lines=S.buf.rule.split("\n"); const trig=c.h; const rev=doc.handlers.find(x=>x.event===trig.event+"_REVERT"); const prior=[...doc.sets.keys()][0];
+function addInverse(c){ const lines=ED.rule.src.value.split("\n"); const trig=c.h; const rev=doc.handlers.find(x=>x.event===trig.event+"_REVERT"); const prior=[...doc.sets.keys()][0];
   const inv=`    [${S.mod}::${c.verb} ${c.op.args.map((a,k)=>a.kind==="path"?c.args[k]||"?"+a.name:prior?"$"+prior:"?prior_"+a.name).join(" ")}]`;
   if(rev) lines.splice(rev.endLine,0,inv); else lines.splice(trig.endLine+1,0,``,`  when ${trig.event}_REVERT {`,inv,`  }`); editBuf("rule",lines); }
 
@@ -522,7 +531,7 @@ function completions(){
   return {items:[],anchor:pos};
 }
 function ins(t,a,b){ src.setRangeText(t,a,b,"end"); refresh(); }
-const menu=$("#menu");
+
 function openMenu(){ const c=completions(); if(!c.items.length){ closeMenu(); return; } S.menu={...c,sel:0}; drawMenu(); }
 function drawMenu(){
   const m=S.menu; const items=m.items.slice(0,9);
@@ -532,14 +541,17 @@ function drawMenu(){
 }
 let _cw; function charW(){ if(_cw) return _cw; const s=document.createElement("span"); s.textContent="0000000000"; s.style.cssText="position:absolute;visibility:hidden;font:13px var(--mono);white-space:pre"; document.body.appendChild(s); _cw=s.getBoundingClientRect().width/10; s.remove(); return _cw; }
 function closeMenu(){ S.menu=null; menu.style.display="none"; }
-menu.addEventListener("mousedown",e=>{ const it=e.target.closest(".item"); if(it){ e.preventDefault(); S.menu.items[+it.dataset.i].apply(); closeMenu(); } });
+for(const ed of [ED.rule,ED.yang]) ed.menu.addEventListener("mousedown",e=>{ const it=e.target.closest(".item"); if(it){ e.preventDefault(); S.menu.items[+it.dataset.i].apply(); closeMenu(); } });
 
 /* ───────────── keys ───────────── */
+for(const ed of [ED.rule,ED.yang]){ const src=ed.src;
+src.addEventListener("focus",()=>{ if(S.cur!==ed.lang){ closeMenu(); activate(ed.lang); refresh(); } });
 src.addEventListener("keydown",e=>{
   const m=S.menu;
   if(e.ctrlKey&&e.code==="Space"){ e.preventDefault(); openMenu(); return; }
   if(e.ctrlKey&&e.key==="."){ e.preventDefault(); if(S.hintAction) S.hintAction(); return; }
-  if(e.ctrlKey&&/^[1-4]$/.test(e.key)){ e.preventDefault(); cycleTab(+e.key); return; }
+  if(e.ctrlKey&&e.key==="2"){ e.preventDefault(); switchBuf("rule"); return; }
+  if(e.ctrlKey&&/^[134]$/.test(e.key)){ e.preventDefault(); cycleTab(+e.key); return; }
   if(e.ctrlKey&&e.key.toLowerCase()==="t"){ e.preventDefault(); showCatalog(); return; }
   if(m){
     const n=Math.min(9,m.items.length);
@@ -562,13 +574,14 @@ src.addEventListener("input",()=>{ refresh();
   else if(S.cur==="yang"&&/^\s*type\s$/.test(before)) openMenu();
   else if(S.menu) openMenu(); });
 src.addEventListener("scroll",()=>{ hl.scrollTop=src.scrollTop; hl.scrollLeft=src.scrollLeft; if(S.menu) drawMenu(); });
-document.addEventListener("selectionchange",()=>{ if(document.activeElement===src&&doc){ const cur=lineAt(src.selectionStart); hl.querySelectorAll(".cur").forEach(x=>x.classList.remove("cur")); const spans=hl.querySelectorAll(":scope > span:not(.ln)"); if(spans[cur]) spans[cur].classList.add("cur"); renderHint(); } });
+document.addEventListener("selectionchange",()=>{ const ed=[ED.rule,ED.yang].find(x=>x.src===document.activeElement); if(ed&&doc){ if(S.cur!==ed.lang) activate(ed.lang); const cur=lineAt(src.selectionStart); hl.querySelectorAll(".cur").forEach(x=>x.classList.remove("cur")); const spans=hl.querySelectorAll(":scope > span:not(.ln)"); if(spans[cur]) spans[cur].classList.add("cur"); renderHint(); } });
 src.addEventListener("blur",()=>setTimeout(()=>{ if(document.activeElement!==src) closeMenu(); },100));
+}
 
 const PANES=[null,"api","ide","model","action"];
-function cycleTab(n){ const pane=$("#"+PANES[n]); const tabs=[...pane.querySelectorAll(".tab[data-tab]")]; if(!tabs.length) return; const i=tabs.findIndex(t=>t.classList.contains("on")); setTab(PANES[n],tabs[(i+1)%tabs.length].dataset.tab); }
-function setTab(pane,tab){ if(pane==="ide") switchBuf(tab); else { S.tabs[pane]=tab; refresh(); } document.querySelectorAll(`#${pane} .tab[data-tab]`).forEach(t=>t.classList.toggle("on",t.dataset.tab===tab)); }
-document.querySelectorAll(".pane").forEach(p=>p.addEventListener("click",e=>{ const t=e.target.closest(".tab[data-tab]"); if(t){ setTab(p.id,t.dataset.tab); src.focus(); } }));
+function cycleTab(n){ const pane=$("#"+PANES[n]); const tabs=[...pane.querySelectorAll(".tab[data-tab]")]; if(!tabs.length) return; const i=tabs.findIndex(t=>t.classList.contains("on")); const next=tabs[(i+1)%tabs.length].dataset.tab; setTab(PANES[n],next); if(n===3&&next==="yang") ED.yang.src.focus(); }
+function setTab(pane,tab){ S.tabs[pane]=tab; if(pane==="model"){ $("#yang-ed").style.display=tab==="yang"?"":"none"; $("#model-outwrap").style.display=tab==="yang"?"none":""; } refresh(); document.querySelectorAll(`#${pane} .tab[data-tab]`).forEach(t=>t.classList.toggle("on",t.dataset.tab===tab)); }
+document.querySelectorAll(".pane").forEach(p=>p.addEventListener("click",e=>{ const t=e.target.closest(".tab[data-tab]"); if(t){ setTab(p.id,t.dataset.tab); (p.id==="model"&&t.dataset.tab==="yang"?ED.yang.src:ED.rule.src).focus(); } }));
 
 /* ───────────── target picker (REFERENCE.SELECT; upload is TRANSFER.IMPORT) ───────────── */
 function showCatalog(){ $("#catalog").style.display="flex"; drawCatalog(); }
@@ -584,7 +597,7 @@ document.addEventListener("keydown",e=>{ if($("#catalog").style.display==="none"
   else if(e.key==="Enter"){ pickCatalog(S.catSel); } else if(e.key==="u"){ $("#file").click(); } else if(e.key==="Escape"&&S.spec){ $("#catalog").style.display="none"; src.focus(); } else return; e.preventDefault(); });
 
 /* boot. ?demo=1 skips the picker and loads a worked example with deliberate faults */
-src.value=""; refresh(); drawCatalog();
+refresh(); drawCatalog();
 const DEMO_RULE=`; two-lamps — an Actuator transducer. Grammar: Anemos (~/github/anemos, docs/manual/reference.md)
 rule two-lamps {
   context "actuator.two-lamps"
@@ -622,7 +635,7 @@ const DEMO_YANG=`module two-lamps {
   }
 }
 `;
-if(new URLSearchParams(location.search).get("demo")){ S.buf.yang=DEMO_YANG; src.value=DEMO_RULE; loadSpec(CATALOG[0].spec); src.focus(); const i=src.value.indexOf("?address")+4; src.setSelectionRange(i,i); renderHint(); }
+if(new URLSearchParams(location.search).get("demo")){ ED.yang.src.value=DEMO_YANG; ED.rule.src.value=DEMO_RULE; loadSpec(CATALOG[0].spec); src.focus(); const i=src.value.indexOf("?address")+4; src.setSelectionRange(i,i); renderHint(); }
 </script>
 </body>
 </html>
