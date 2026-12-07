@@ -816,24 +816,24 @@ function pipeline(){ vd=parseVocab(ED.vocab.src.value); const ok=vd.stmts.filter
   refresh(); }
 function codegen(stmts){ const n=S.pkg, EV="CMD_"+evName(n), M=S.mod; const leaves=new Map(), tds=new Map(); const r=[]; const rev=new Map(); const ps=policies(vd);
   const leaf=(name,sc,mand)=>{ if(leaves.has(name)) return; let type="string"; if(sc){ const y=schemaToYang(sc); if(y.ref) type=y.ref; else if(y.enums){ type=`${name}-value`; tds.set(type,y); } else type=y.inline.replace(/\s*\{.*$/,""); } leaves.set(name,{type,mand}); };
-  const pad=(a,b)=>a+" ".repeat(Math.max(1,44-a.length))+"; "+b;
-  r.push(`; ${n} — derived from the commonrule policies (stage 3). Grammar: Anemos. Edit the vocabulary or this text.`,`rule ${n} {`,`  context "actuator.${n}"`);
+  const pad=(a,b)=>b?a+" ".repeat(Math.max(1,44-a.length))+"; "+b:a;
+  r.push(`rule ${n} {`,`  context "actuator.${n}"`);
   ps.forEach(p=>{ const T=p.T, kv=p.kv, sc=T.resolved.sc; const lit=sc.type==="boolean"?kv.value:`"${kv.value}"`; leaf(T.thing.name,null,true); leaf(kv.field,sc,false);
-    r.push(``,pad(`  when ${EV}${T.mode==="DIFFERENCE"?" for "+(durOf(T.time)||"0s"):""} {`,`≝ ${p.ref} · ${p.sym} ${p.statement}`),`    if ?${kv.field} == ${lit} {`);
-    if(p.modality==="forbidden"){ r.push(pad(`      log "¬P ${p.ref}: ${p.statement}"`,"forbidden: the command is refused, nothing is tightened"),`      done`); r.push(`    }`,`  }`); return; }
-    if(p.modality==="permitted"||p.consent) r.push(pad(`      demand approval --requisite`,`${p.modality==="permitted"?"P: permitted, not required":"consent="+p.consent} → relax, waits for corroboration and approval (PR-07)`));
+    r.push(``,pad(`  when ${EV}${T.mode==="DIFFERENCE"?" for "+(durOf(T.time)||"0s"):""} {`,`${p.sym} ${p.ref}`),`    if ?${kv.field} == ${lit} {`);
+    if(p.modality==="forbidden"){ r.push(pad(`      log "¬P ${p.ref}: ${p.statement}"`),`      done`); r.push(`    }`,`  }`); return; }
+    if(p.modality==="permitted"||p.consent) r.push(pad(`      demand approval --requisite`));
     for(const a of p.acts){ const B=a.thing; leaf(B.name,null,true); const prior="prior_"+B.name; const guard=a.from!=null&&B.get;
-      if(B.get&&p.reversible){ r.push(pad(`      set ${prior} = [${M}::${B.get.id} ?${B.name}]`,"observe — the revert value")); rev.set(B.name,`[${M}::${B.put.id} ?${B.name} $${prior}]`); }
+      if(B.get&&p.reversible){ r.push(pad(`      set ${prior} = [${M}::${B.get.id} ?${B.name}]`)); rev.set(B.name,`[${M}::${B.put.id} ?${B.name} $${prior}]`); }
       else if(B.get&&guard) r.push(pad(`      let ${prior} = [${M}::${B.get.id} ?${B.name}]`,"observe"));
-      if(guard) r.push(pad(`      if ${p.reversible?"$":"@"}${prior} == "${a.from}" {`,`DIFFERENCE "${a.from}": act only when it differs`));
-      r.push(pad(`${guard?"        ":"      "}[${M}::${B.put.id} ?${B.name} "${a.to}"]`,`tighten · ${a.civ}`));
-      if(p.modality==="necessary") r.push(pad(`${guard?"        ":"      "}assert [${M}::${B.get?B.get.id:B.put.id} ?${B.name}] == "${a.to}"`,"◻: the state must hold afterwards"));
+      if(guard) r.push(pad(`      if ${p.reversible?"$":"@"}${prior} == "${a.from}" {`));
+      r.push(pad(`${guard?"        ":"      "}[${M}::${B.put.id} ?${B.name} "${a.to}"]`));
+      if(p.modality==="necessary") r.push(pad(`${guard?"        ":"      "}assert [${M}::${B.get?B.get.id:B.put.id} ?${B.name}] == "${a.to}"`));
       if(guard) r.push(`      }`); }
     r.push(`    }`,`  }`); });
-  if(rev.size){ r.push(``,pad(`  when ${EV}_REVERT {`,"◻ PR-04: the inverse of every tighten above")); for(const l of rev.values()) r.push(`    ${l}`); r.push(`  }`); }
+  if(rev.size){ r.push(``,pad(`  when ${EV}_REVERT {`)); for(const l of rev.values()) r.push(`    ${l}`); r.push(`  }`); }
   r.push(`}`,``);
   const y=[`module ${n} {`,`  yang-version 1.1;`,`  namespace "urn:actuator:${n}";`,`  prefix ${n};`]; const imps=new Set([...leaves.values()].map(l=>l.type.split(":")[0]).filter(p=>PREFIX_MOD[p])); for(const p of imps) y.push(`  import ${PREFIX_MOD[p]} { prefix ${p}; }`);
-  y.push(``,`  description "Derived from ${ps.map(p=>p.ref).join(", ")}; the token colour set of ${n}.";`);
+  y.push(``,`  description "Payload of the ${n} listener.";`,`  reference "${ps.map(p=>p.ref).join(" ")}";`);
   for(const [name,td] of tds) y.push(``,`  typedef ${name} {`,`    type enumeration { ${td.enums.map(e=>`enum "${e}";`).join(" ")} }`,`  }`);
   y.push(``,`  container trigger {`); for(const [name,l] of leaves) y.push(`    leaf ${name} { type ${l.type};${l.mand?" mandatory true;":""} }`); y.push(`  }`,`}`,``);
   return {rule:r.join("\n"),yang:y.join("\n")}; }
