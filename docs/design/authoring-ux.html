@@ -49,11 +49,10 @@ pre{margin:0;white-space:pre-wrap;overflow-wrap:anywhere;font:inherit;tab-size:2
 #model-outwrap,#api-outwrap{flex:1;min-height:0;overflow:auto;padding:10px 14px}
 .j{color:#89ddff}
 .editor{position:relative;flex:1;min-height:0;overflow:auto}
-.editor pre,.editor textarea{position:absolute;inset:0;margin:0;padding:10px 14px 10px 46px;font:13px/1.6 var(--mono);white-space:pre-wrap;overflow-wrap:anywhere;word-break:break-word;overflow-x:hidden;overflow-y:scroll;scrollbar-width:thin;tab-size:2}
-.editor textarea{background:transparent;color:transparent;caret-color:var(--accent);border:0;outline:0;resize:none;width:100%;height:100%}
-.editor pre{pointer-events:none;color:var(--ink)}
-.editor pre .ln{display:inline-block;width:26px;margin-left:-32px;margin-right:6px;text-align:right;color:var(--dim);opacity:.6;user-select:none}
-.editor pre .cur{background:var(--accent-tint)}
+.editor pre{position:absolute;inset:0;margin:0;padding:10px 14px 10px 46px;font:13px/1.6 var(--mono);white-space:pre-wrap;overflow-wrap:anywhere;word-break:break-word;overflow-x:hidden;overflow-y:auto;scrollbar-width:thin;tab-size:2;color:var(--ink);caret-color:var(--accent);outline:0}
+.l{padding-left:calc(var(--i,0)*1ch);text-indent:calc(var(--i,0)*-1ch)}
+.editor .ln{display:inline-block;width:26px;margin-left:-32px;margin-right:6px;text-align:right;color:var(--dim);opacity:.6;user-select:none;text-indent:0}
+.editor .cur{background:var(--accent-tint)}
 .hint{border-top:1px solid var(--edge);padding:5px 14px;font-size:12px;color:var(--dim);display:flex;gap:14px;align-items:center;min-height:30px;flex-wrap:wrap}
 .hint b{color:var(--ink);font-weight:500}
 .hint .ok{color:var(--ok)}.hint .warn{color:var(--warn)}.hint .err{color:var(--err)}.hint .act{color:var(--accent)}.hint .civ{color:#c792ea}
@@ -131,7 +130,7 @@ svg .eff{font-size:10px}
   <section class="pane repl" id="api">
     <div class="tabs"><span class="title">API</span><span class="tab on" data-tab="payload">inbound</span><span class="tab" data-tab="spec">inbound spec</span><span class="tab" data-tab="outbound">outbound</span></div>
     <div class="body">
-      <div class="editor" id="api-ed"><pre id="hl4"></pre><textarea id="src4" spellcheck="false" autocapitalize="off" autocomplete="off"></textarea><div id="menu4" class="menu"></div></div>
+      <div class="editor" id="api-ed"><pre id="hl4" contenteditable="plaintext-only" spellcheck="false"></pre><div id="menu4" class="menu"></div></div>
       <div id="api-outwrap"><pre id="api-out"></pre></div>
       <div class="hint" id="hint4"></div>
     </div>
@@ -144,7 +143,7 @@ svg .eff{font-size:10px}
         <form id="omni"><span class="mic" title="voice"></span><input id="desire" autocomplete="off" spellcheck="true" placeholder="say what should happen…"><kbd>⏎</kbd></form>
         <div class="editor" id="vocab-ed"><pre id="hl3"></pre><textarea id="src3"></textarea><div id="menu3" class="menu"></div></div><div class="hint" id="hint3"></div>
       </div>
-      <div class="editor" id="rule-ed"><pre id="hl"></pre><textarea id="src" spellcheck="true" autocapitalize="off" autocomplete="off"></textarea><div id="menu" class="menu"></div></div>
+      <div class="editor" id="rule-ed"><pre id="hl" contenteditable="plaintext-only" spellcheck="true"></pre><div id="menu" class="menu"></div></div>
       <div class="hint" id="hint"></div>
       <div id="catalog">
         <h2>Select a target API</h2>
@@ -423,6 +422,8 @@ function heuristics(name){ const n=name.toLowerCase(); return STD.filter(t=>t[2]
 
 /* ───────────── render: data model (RFC 8340 tree + the modules re-used) ───────────── */
 function esc(s){return String(s).replace(/[&<>]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;"}[c]));}
+/* block-respecting wrap for rendered text: each line is a block whose continuation lines indent to its own indentation */
+function bw(html){ return html.split("\n").map(l=>`<div class="l" style="--i:${(l.replace(/<[^>]+>/g,"").match(/^\s*/)||[""])[0].length}">${l||"<br>"}</div>`).join(""); }
 function renderModel(doc,ym){
   const name=ym.name||doc.name||"untitled"; const rows=[]; const used=new Set();
   const inferred=[...doc.vars.values()].filter(v=>!v.decl);
@@ -443,7 +444,7 @@ function renderModel(doc,ym){
   MODS.forEach((e,i)=>{ e.el.style.display=S.tabs.model==="yang:"+i?"":"none"; }); $("#model-outwrap").style.display=S.tabs.model.startsWith("yang:")?"none":"";
   if(S.tabs.model.startsWith("yang:")) return;
   const body=mods.find(m=>m[0]===S.tabs.model)[1];
-  $("#model-out").innerHTML=S.tabs.model==="tree"?hlTree(body):hlYang(body);
+  $("#model-out").innerHTML=bw(S.tabs.model==="tree"?hlTree(body):hlYang(body));
 }
 function hlTree(s){ return esc(s).replace(/^(module:|  typedefs:)/gm,'<span class="k">$1</span>').replace(/(\+--rw )([\w-]+\??)/g,'$1<span class="v">$2</span>').replace(/\b([a-z][\w-]*:[\w.-]+)/g,'<span class="t">$1</span>').replace(/(\/\/.*)$/gm,'<span class="c">$1</span>'); }
 function hlYang(s){ return esc(s).replace(/"([^"]*)"/g,'<span class="s">"$1"</span>')
@@ -467,7 +468,7 @@ function renderApi(doc,ym){
     out.innerHTML=steps.map(c=>{ const o=c.op; const arg=k=>{ const a=c.args[k]||"?"; return a[0]==="?"?`‹${a.slice(1)}›`:a[0]==="$"||a[0]==="@"?`‹${a.slice(1)}›`:a.replace(/"/g,""); };
       let req; if(o.method==="RPC"){ const body={input:Object.fromEntries(o.args.map((a,k)=>[a.name,arg(k)]))}; req=`<span class="k">POST</span> <span class="p">/restconf/operations/${esc(o.path)}</span>\n  ${esc(JSON.stringify(body))}`; }
       else { const path=o.path.replace(/\{(\w+)\}/g,(m,p)=>{ const k=o.args.findIndex(a=>a.name===p); return k>=0?arg(k):m; }); const body=Object.fromEntries(o.args.filter(a=>a.kind==="body").map(a=>[a.name,arg(o.args.indexOf(a))])); req=`<span class="k">${o.method}</span> <span class="p">${esc(path)}</span>${Object.keys(body).length?`\n  ${esc(JSON.stringify(body))}`:""}`; }
-      return `<span class="prompt">▶</span> ${req}\n  <span class="c">step ${esc(stepName(c,0,doc.cmds))} · ${esc(c.mod)}::${esc(c.verb)} · ${esc(o.civ.civ)} · ${c.effect||"?"}${c.inverse?" · inverse "+esc(c.inverse.verb):""} · ${esc(c.h.event)}</span>`; }).join("\n\n")+`\n\n<span class="meta">‹x› is bound from the token at run time · bindings.tcl in the action model carries the same rows</span>`; return; }
+      return `<span class="prompt">▶</span> ${req}\n  <span class="c">step ${esc(stepName(c,0,doc.cmds))} · ${esc(c.mod)}::${esc(c.verb)} · ${esc(o.civ.civ)} · ${c.effect||"?"}${c.inverse?" · inverse "+esc(c.inverse.verb):""} · ${esc(c.h.event)}</span>`; }).join("\n\n")+`\n\n<span class="meta">‹x› is bound from the token at run time · bindings.tcl in the action model carries the same rows</span>`; out.innerHTML=bw(out.innerHTML); return; }
   $("#api-ed").style.display=S.tabs.api==="spec"?"block":"none"; $("#api-outwrap").style.display=S.tabs.api==="spec"?"none":"block";
   if(S.tabs.api==="spec") return;
   if(S.tabs.api==="payload"){
@@ -477,7 +478,7 @@ function renderApi(doc,ym){
       `<span class="prompt">◀</span> <span class="n">202</span> Accepted  <span class="c">{"label": "p-…", "entry_place": "inbox"}</span>`,``,
       `<span class="meta">payload → ?fields</span>`,...fields.map(f=>`  <span class="v">?${f.name}</span> → <span class="t">${typeLabel(f)}</span>${f.from?`  <span class="c">${esc(f.from)}</span>`:""}`),
       doc.handlers.some(h=>h.event!==trig.event)?`<span class="meta">also</span>`:"",...doc.handlers.filter(h=>h.event!==trig.event).map(h=>`  <span class="k">POST</span> <span class="p">/t/${esc(name)}/${h.event.endsWith("_REVERT")?"revert":h.event.toLowerCase()}</span>  <span class="c">${h.event}</span>`)];
-    out.innerHTML=lines.join("\n");
+    out.innerHTML=bw(lines.join("\n"));
   }
 }
 /* the inbound spec: OpenAPI 3 for the listener. Body schema is the trigger container; x-yang names each leaf's type */
@@ -536,7 +537,7 @@ function renderNet(doc,ym,trig,multi,first){
     const t=first?[`# action-model.cpn.tcl`,`cpn-spec 1.0`,`yang import ${name}`]:[]; if(multi) t.push(``,`# ${title}${trig.dwell?" — the host holds the token "+trig.dwell+" before inbox"+sfx+" is marked":""}`); t.push(``,...places.map(p=>`place ${p} -type ${name}:trigger`),``);
     gs.forEach(g=>g.branches.forEach(b=>b.steps.forEach((c,k)=>{ const guard=k===0?guardOf(c):""; t.push(`transition ${names.get(c)} {\n  in  {${k?b.places[k-1]:g.in} r}${guard?`\n  guard {local {${guard}}}`:""}\n  out {${b.places[k]} $r}\n}`); })));
     t.push(``,`# bindings.tcl — step alias verb effect inverse timeout_ms {arg ?field …}`,...steps.map(c=>`${names.get(c)} ${c.op.alias||S.alias} ${c.verb} ${c.effect} ${c.inverse?c.inverse.verb:"-"} 10000 {${argmap(c)}}`));
-    return `<pre>${hlCpn(t.join("\n"))}</pre>`;
+    return `<pre>${bw(hlCpn(t.join("\n")))}</pre>`;
   }
   const SW=190, RH=126, rows=Math.max(...gs.map(g=>g.branches.length)); gs.forEach(g=>{ g.w=SW*Math.max(...g.branches.map(b=>b.steps.length)); });
   const W=Math.max(560,gs.reduce((a,g)=>a+g.w,0)+140), H=60+rows*RH+20, y0=78;
@@ -563,11 +564,30 @@ function renderNet(doc,ym,trig,multi,first){
 function hlCpn(s){ return esc(s).replace(/(#.*)$/gm,'<span class="c">$1</span>').replace(/^(cpn-spec|yang|place|transition)\b/gm,'<span class="k">$1</span>').replace(/^(\s+)(in|out)\b/gm,'$1<span class="k">$2</span>').replace(/-type ([\w:-]+)/g,'-type <span class="t">$1</span>').replace(/\b(tighten|relax|observe)\b/g,'<span class="n">$1</span>').replace(/^(\s+)(guard)\b/gm,'$1<span class="k">$2</span>'); }
 
 /* ───────────── IDE: the rule buffer plus one buffer per YANG module ───────────── */
-const ED={rule:{name:"rule",lang:"rule",src:$("#src"),hl:$("#hl"),menu:$("#menu"),hint:$("#hint"),lines:[]},api:{name:"api",lang:"api",src:$("#src4"),hl:$("#hl4"),menu:$("#menu4"),hint:$("#hint4"),lines:[],errs:[]},vocab:{name:"vocab",lang:"vocab",src:$("#src3"),hl:$("#hl3"),menu:$("#menu3"),hint:$("#hint3"),lines:[]}};
+/* ce(): a contenteditable <pre> whose children are one <div class="l"> per line (hanging indent = the line's indentation), wearing a textarea's API: value, selectionStart/End, setRangeText, setSelectionRange, focus, scrollTop… The highlight is the editable text itself. */
+function ce(el){ if(!el.isContentEditable) el.setAttribute("contenteditable","true");
+  const isLn=n=>n.nodeType===1&&n.classList.contains("ln");
+  const textOf=n=>{ let t=""; for(const c of n.childNodes){ if(c.nodeType===3) t+=c.nodeValue; else if(c.nodeName==="BR"||isLn(c)) continue; else t+=textOf(c); } return t; };
+  const read=root=>{ const lines=[]; let buf=null; for(const c of root.childNodes){ if(c.nodeType===1&&c.nodeName==="DIV"){ if(buf!==null){ lines.push(buf); buf=null; } lines.push(textOf(c)); } else if(c.nodeName==="BR"){ lines.push(buf||""); buf=null; } else buf=(buf||"")+(c.nodeType===3?c.nodeValue:textOf(c)); } if(buf!==null) lines.push(buf); return lines.join("\n"); };
+  const f={el,_v:"",
+    get value(){ return f._v; }, set value(v){ f._v=v; f.render(null); },
+    render(html){ const sel=f.focused()?[f.selectionStart,f.selectionEnd]:null; el.innerHTML=html!=null?html:f._v.split("\n").map(l=>`<div class="l" style="--i:${(l.match(/^\s*/)||[""])[0].length}">${esc(l)||"<br>"}</div>`).join(""); if(sel) f.setSelectionRange(sel[0],sel[1]); },
+    focused(){ return document.activeElement===el; },
+    offsetOf(node,off){ const r=document.createRange(); r.setStart(el,0); try{ r.setEnd(node,off); }catch(e){ return 0; } return read(r.cloneContents()).length; },
+    get selectionStart(){ const s=getSelection(); if(!s.rangeCount||!el.contains(s.anchorNode)) return f._v.length; const r=s.getRangeAt(0); return f.offsetOf(r.startContainer,r.startOffset); },
+    get selectionEnd(){ const s=getSelection(); if(!s.rangeCount||!el.contains(s.anchorNode)) return f._v.length; const r=s.getRangeAt(0); return f.offsetOf(r.endContainer,r.endOffset); },
+    pos(off){ const lines=[...el.children].filter(c=>c.nodeName==="DIV"); let start=0; for(const d of lines){ const t=textOf(d); if(off<=start+t.length){ let k=off-start; const w=document.createTreeWalker(d,NodeFilter.SHOW_TEXT,{acceptNode:n=>{ for(let p=n.parentNode;p&&p!==d;p=p.parentNode) if(isLn(p)) return NodeFilter.FILTER_REJECT; return NodeFilter.FILTER_ACCEPT; }}); let n; while(n=w.nextNode()){ if(k<=n.nodeValue.length) return [n,k]; k-=n.nodeValue.length; } return [d,d.childNodes.length]; } start+=t.length+1; } const last=lines[lines.length-1]; return last?[last,last.childNodes.length]:[el,0]; },
+    setSelectionRange(a,b){ const r=document.createRange(); const [n1,o1]=f.pos(a), [n2,o2]=f.pos(b==null?a:b); try{ r.setStart(n1,o1); r.setEnd(n2,o2); }catch(e){ return; } const s=getSelection(); s.removeAllRanges(); s.addRange(r); },
+    setRangeText(t,a,b,mode){ f._v=f._v.slice(0,a)+t+f._v.slice(b); f.render(null); const p=mode==="end"?a+t.length:a; f.setSelectionRange(mode==="select"?a:p,mode==="select"?a+t.length:p); },
+    focus(){ el.focus(); }, get scrollTop(){ return el.scrollTop; }, set scrollTop(v){ el.scrollTop=v; }, get scrollLeft(){ return el.scrollLeft; }, set scrollLeft(v){ el.scrollLeft=v; }, get clientWidth(){ return el.clientWidth; },
+    addEventListener(ev,h){ if(ev==="input") el.addEventListener("input",e=>{ f._v=read(el); h(e); }); else el.addEventListener(ev,h); } };
+  el.addEventListener("paste",e=>{ e.preventDefault(); const t=(e.clipboardData||window.clipboardData).getData("text/plain"); const a=f.selectionStart,b=f.selectionEnd; f.setRangeText(t,a,b,"end"); el.dispatchEvent(new Event("input")); });
+  return f; }
+const ED={rule:{name:"rule",lang:"rule",src:ce($("#hl")),hl:$("#hl"),menu:$("#menu"),hint:$("#hint"),lines:[]},api:{name:"api",lang:"api",src:ce($("#hl4")),hl:$("#hl4"),menu:$("#menu4"),hint:$("#hint4"),lines:[],errs:[]},vocab:{name:"vocab",lang:"vocab",src:$("#src3"),hl:$("#hl3"),menu:$("#menu3"),hint:$("#hint3"),lines:[]}};
 const MODS=[];
 function addModule(text,focus){ const i=MODS.length; const el=document.createElement("div"); el.className="editor"; el.style.display="none";
-  el.innerHTML=`<pre></pre><textarea spellcheck="false" autocapitalize="off" autocomplete="off"></textarea><div class="menu"></div>`; $("#model-eds").appendChild(el);
-  const ed={name:"yang:"+i,lang:"yang",idx:i,el,src:el.querySelector("textarea"),hl:el.querySelector("pre"),menu:el.querySelector(".menu"),hint:$("#hint2"),lines:[],m:yangModel("")}; ed.src.value=text||""; MODS.push(ed); wire(ed);
+  el.innerHTML=`<pre contenteditable="plaintext-only" spellcheck="false"></pre><div class="menu"></div>`; $("#model-eds").appendChild(el);
+  const ed={name:"yang:"+i,lang:"yang",idx:i,el,src:ce(el.querySelector("pre")),hl:el.querySelector("pre"),menu:el.querySelector(".menu"),hint:$("#hint2"),lines:[],m:yangModel("")}; ed.src.value=text||""; MODS.push(ed); wire(ed);
   if(focus){ setTab("model",ed.name); ed.src.focus(); } return ed; }
 const edOf=name=>ED[name]||MODS[+name.split(":")[1]]||MODS[0];
 const allEds=()=>[ED.rule,ED.vocab,ED.api,...MODS];
@@ -596,8 +616,8 @@ function refresh(){
   for(const ed of MODS) ed.lines=ed.src.value.split("\n").map((raw,i)=>({i,raw,errs:ed.m.errs.filter(e=>e.line===i).map(e=>({sev:e.sev||"err",msg:e.msg,word:e.word,fix:e.fix,provider:e.provider,prefix:e.prefix}))}));
   yLines=edOf(S.cur).lines;
   for(const ed of allEds()){ const cur=ed.name===S.cur?lineAt(ed.src.selectionStart):-1;
-    ed.hl.innerHTML=ed.lines.map((L,i)=>`<span class="ln">${i+1}</span><span class="${i===cur?"cur":""}">${(ed.lang==="rule"?hlRule(L):ed.lang==="vocab"?hlVocabLine(L):ed.lang==="api"?hlJsonLine(L):hlYangLine(L))||" "}</span>`).join("\n")+"\n";
-    ed.hl.scrollTop=ed.src.scrollTop; ed.hl.scrollLeft=ed.src.scrollLeft; }
+    const html=ed.lines.map((L,i)=>`<div class="l${i===cur?" cur":""}" style="--i:${(L.raw.match(/^\s*/)||[""])[0].length}"><span class="ln" contenteditable="false">${i+1}</span>${(ed.lang==="rule"?hlRule(L):ed.lang==="vocab"?hlVocabLine(L):ed.lang==="api"?hlJsonLine(L):hlYangLine(L))||"<br>"}</div>`).join("");
+    if(ed.lang==="vocab") ed.hl.innerHTML=html; else ed.src.render(html); }
   const n=doc.name||ym.name||"untitled"; $("#tab-rule").textContent=`${n}.rule`;
   renderModel(doc,ym); renderApi(doc,ym); renderAction(doc,ym); renderHint();
   const e=doc.lints.filter(l=>l.sev==="err").length+ym.errs.filter(l=>(l.sev||"err")==="err").length,w=doc.lints.filter(l=>l.sev==="warn").length+ym.errs.filter(l=>l.sev==="warn").length;
@@ -862,8 +882,8 @@ function openMenu(){ const c=completions(); if(!c.items.length){ closeMenu(); re
 function drawMenu(){
   const m=S.menu; const items=m.items.slice(0,9);
   menu.innerHTML=items.map((it,i)=>`<div class="item ${i===m.sel?"sel":""}" data-i="${i}"><span class="ico">${it.ico||""}</span><span class="lbl">${esc(it.label)}</span><span class="det">${esc(it.det||"")}</span></div>`).join("")+`<div class="foot"><span>${esc(m.title||"")}</span><span style="margin-left:auto">${m.items.length>9?m.items.length+" · ":""}⌃N⌃P ⇥ accept ⎋</span></div>`;
-  const row=lineAt(m.anchor), col=m.anchor-(src.value.lastIndexOf("\n",m.anchor-1)+1);
-  menu.style.left=Math.min(46+col*charW()-src.scrollLeft,src.clientWidth-360)+"px"; menu.style.top=(10+(row+1)*20.8-src.scrollTop)+"px"; menu.style.display="block";
+  const [n,o]=src.pos(m.anchor); const r=document.createRange(); try{ r.setStart(n,o); r.setEnd(n,o); }catch(e){} const rc=r.getBoundingClientRect(), pc=src.el.getBoundingClientRect(); const x=rc.width||rc.left?rc.left-pc.left:46, y=rc.bottom?rc.bottom-pc.top:20;
+  menu.style.left=Math.min(x,src.clientWidth-360)+"px"; menu.style.top=(y+2)+"px"; menu.style.display="block";
 }
 let _cw; function charW(){ if(_cw) return _cw; const s=document.createElement("span"); s.textContent="0000000000"; s.style.cssText="position:absolute;visibility:hidden;font:13px var(--mono);white-space:pre"; document.body.appendChild(s); _cw=s.getBoundingClientRect().width/10; s.remove(); return _cw; }
 function closeMenu(){ S.menu=null; menu.style.display="none"; }
@@ -899,8 +919,8 @@ src.addEventListener("input",()=>{ refresh();
   else if(isYang()&&/^\s*type\s$/.test(before)) openMenu();
   else if(S.cur==="vocab"&&(/\b(THING|CHANGE|DIFFERENCE|TIME)\s$/.test(before)||/\b(THING|CHANGE|DIFFERENCE|TIME)\s"[^"]*$/.test(before))) openMenu();
   else if(S.menu) openMenu(); });
-src.addEventListener("scroll",()=>{ ed.hl.scrollTop=src.scrollTop; ed.hl.scrollLeft=src.scrollLeft; if(S.menu) drawMenu(); });
-src.addEventListener("blur",()=>setTimeout(()=>{ if(document.activeElement!==src) closeMenu(); },100));
+src.addEventListener("scroll",()=>{ if(S.menu) drawMenu(); });
+src.addEventListener("blur",()=>setTimeout(()=>{ if(document.activeElement!==ed.hl) closeMenu(); },100));
 }
 wire(ED.rule); wire(ED.api);
 ED.api.src.addEventListener("input",()=>applyInboundSpec());
@@ -908,7 +928,7 @@ ED.api.src.addEventListener("input",()=>applyInboundSpec());
 S.turns=[];
 function say(text){ const t=text.trim(); if(!t) return; for(const sent of t.split(/(?<=[.;!?])\s+(?=\S)/)){ S.turns.push(sent); ED.vocab.src.value=(ED.vocab.src.value?ED.vocab.src.value+"\n":"")+desireToVocab(sent); } pipeline(); $("#transcript").scrollTop=1e9; }
 $("#omni").addEventListener("submit",e=>{ e.preventDefault(); say($("#desire").value); $("#desire").value=""; });
-document.addEventListener("selectionchange",()=>{ const ed=allEds().find(x=>x.src===document.activeElement); if(ed&&doc){ if(S.cur!==ed.name) activate(ed.name); const cur=lineAt(src.selectionStart); hl.querySelectorAll(".cur").forEach(x=>x.classList.remove("cur")); const spans=hl.querySelectorAll(":scope > span:not(.ln)"); if(spans[cur]) spans[cur].classList.add("cur"); renderHint(); } });
+document.addEventListener("selectionchange",()=>{ const ed=allEds().find(x=>x.hl===document.activeElement); if(ed&&doc){ if(S.cur!==ed.name) activate(ed.name); const cur=lineAt(src.selectionStart); hl.querySelectorAll(".cur").forEach(x=>x.classList.remove("cur")); const divs=hl.querySelectorAll(":scope > div"); if(divs[cur]) divs[cur].classList.add("cur"); renderHint(); } });
 
 const PANES=[null,"api","ide","model","action"];
 function cycleTab(n){ const pane=$("#"+PANES[n]); const tabs=[...pane.querySelectorAll(".tab[data-tab]")].filter(t=>t.dataset.tab!=="+"); if(!tabs.length) return; const i=tabs.findIndex(t=>t.classList.contains("on")); const next=tabs[(i+1)%tabs.length].dataset.tab; setTab(PANES[n],next); if(next==="rule"||next.startsWith("yang:")) edOf(next).src.focus(); }
