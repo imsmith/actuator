@@ -79,7 +79,7 @@ pre{margin:0;white-space:pre-wrap;overflow-wrap:anywhere;font:inherit;tab-size:2
 #catalog .row .c{color:var(--dim);font-size:11px;font-style:normal}
 #catalog .keys{color:var(--dim);font-size:11px;display:flex;gap:14px}
 #file{display:none}
-svg .guard{fill:#c792ea;font-size:10px}
+svg .guard{fill:#c792ea;font-size:11px}
 svg .net{fill:var(--dim);font-size:11px;letter-spacing:.08em}
 .civ{color:#c792ea}
 #model-menu{left:auto;right:10px;top:28px}
@@ -109,15 +109,15 @@ svg .net{fill:var(--dim);font-size:11px;letter-spacing:.08em}
 #vocab-ed,#hint3{display:none}
 .vk{color:#c792ea;font-weight:600}
 
-svg text{font:11px var(--mono);fill:var(--ink)}
+svg text{font:12px var(--mono);fill:var(--ink)}
 svg .place{fill:var(--bg);stroke:var(--accent);stroke-width:1.2}
 svg .trans{fill:var(--panel);stroke:var(--ink);stroke-width:1.2}
 svg .trans.tighten{stroke:var(--warn)}svg .trans.relax{stroke:var(--accent)}svg .trans.observe{stroke:var(--dim);stroke-dasharray:3 2}
 svg .arc{stroke:var(--dim);stroke-width:1.2;fill:none;marker-end:url(#arr)}
 svg .inv{stroke:var(--warn);stroke-width:1;fill:none;stroke-dasharray:3 3}
-svg .lab{fill:var(--dim);font-size:10px}
-svg .op{fill:var(--accent);font-size:10px}
-svg .eff{font-size:10px}
+svg .lab{fill:var(--dim);font-size:11px}
+svg .op{fill:var(--accent);font-size:11px}
+svg .eff{font-size:11px}
 </style>
 </head>
 <body>
@@ -543,23 +543,24 @@ function renderNet(doc,ym,trig,multi,first){
     t.push(``,`# bindings.tcl — step alias verb effect inverse timeout_ms {arg ?field …}`,...steps.map(c=>`${names.get(c)} ${c.op.alias||S.alias} ${c.verb} ${c.effect} ${c.inverse?c.inverse.verb:"-"} 10000 {${argmap(c)}}`));
     return `<pre>${bw(hlCpn(t.join("\n")))}</pre>`;
   }
-  const SW=190, RH=126, rows=Math.max(...gs.map(g=>g.branches.length)); gs.forEach(g=>{ g.w=SW*Math.max(...g.branches.map(b=>b.steps.length)); });
-  const W=Math.max(560,gs.reduce((a,g)=>a+g.w,0)+140), H=60+rows*RH+20, y0=78;
+  const SW=320, RH=200, TW=140, TH=44, R=20, rows=Math.max(...gs.map(g=>g.branches.length)); gs.forEach(g=>{ g.w=SW*Math.max(...g.branches.map(b=>b.steps.length)); });
+  const W=Math.max(640,gs.reduce((a,g)=>a+g.w,0)+200), H=100+rows*RH+30, y0=110;
   let svg=`<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}"><defs><marker id="arr" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0,0 L8,4 L0,8 z" fill="var(--dim)"/></marker></defs>`;
-  const place=(p,x,y)=>`<circle class="place" cx="${x}" cy="${y}" r="16"/><text x="${x}" y="${y+36}" text-anchor="middle">${p}</text><text class="lab" x="${x}" y="${y+50}" text-anchor="middle">${name}:trigger</text>`;
-  const arc=(x1,y1,x2,y2)=>`<line class="arc" x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}"/>`;
-  if(multi) svg+=`<text class="net" x="12" y="18">${esc(title)}${trig.dwell?"  · dwell: the report must hold "+trig.dwell+" before the token enters":""}</text>`;
-  let x=60; svg+=place("inbox"+sfx,x,y0);
+  const place=(p,x,y)=>`<circle class="place" cx="${x}" cy="${y}" r="${R}"/><text x="${x}" y="${y+R+22}" text-anchor="middle">${p}</text><text class="lab" x="${x}" y="${y+R+38}" text-anchor="middle">${name}:trigger</text>`;
+  const arc=(x1,y1,x2,y2)=>y1===y2?`<line class="arc" x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}"/>`:`<path class="arc" d="M${x1},${y1} V${y2} H${x2}"/>`;
+  const arcUp=(x1,y1,x2,y2)=>`<path class="arc" d="M${x1},${y1} H${x2} V${y2}"/>`;
+  if(multi) svg+=`<text class="net" x="16" y="24">${esc(title)}${trig.dwell?"  · dwell: the report must hold "+trig.dwell+" before the token enters":""}</text>`;
+  let x=90; svg+=place("inbox"+sfx,x,y0);
   gs.forEach(g=>{ const xin=x, xout=x+g.w; svg+=place(g.out,xout,y0);
     g.branches.forEach((b,r)=>{ const y=y0+r*RH; const step=g.w/b.steps.length;
       b.steps.forEach((c,k)=>{ const cx=xin+k*step+step/2; const col=c.effect==="tighten"?"var(--warn)":c.effect==="relax"?"var(--accent)":"var(--dim)";
-        const px=k?xin+k*step:xin, py=k?y:y0; svg+=arc(px+(k||r===0?16:12),py+(k||r===0?0:10),cx-38,y);
-        svg+=`<rect class="trans ${c.effect||""}" x="${cx-38}" y="${y-18}" width="76" height="36" rx="2"/><text x="${cx}" y="${y+4}" text-anchor="middle">${names.get(c)}</text>`;
-        if(k===0&&b.label) svg+=`<text class="guard" x="${cx-38}" y="${y-28}">[${esc(b.label)}]</text>`; else svg+=`<text class="lab" x="${cx}" y="${y-42}" text-anchor="middle">${c.op.civ.civ} · ${c.op.method}</text>`;
-        svg+=`<text class="op" x="${cx}" y="${y-(k===0&&b.label?42:28)}" text-anchor="middle">${c.mod}::${c.verb} ${esc(c.args.join(" "))}</text>`;
-        svg+=`<text class="eff" x="${cx}" y="${y+64}" text-anchor="middle" fill="${col}">${c.effect}${c.inverse?" ⟲ "+esc(c.inverse.verb+" "+c.inverse.args.join(" ")):c.effect==="tighten"?" ⚠ no inverse":""}</text>`;
-        if(c.inverse) svg+=`<path class="inv" d="M${cx+30},${y+18} C ${cx+30},${y+44} ${cx-30},${y+44} ${cx-30},${y+18}" marker-end="url(#arr)"/>`;
-        const last=k===b.steps.length-1; if(last) svg+=arc(cx+38,y,xout-(r?12:16),y0+(r?10:0)); else { svg+=arc(cx+38,y,xin+(k+1)*step-16,y); svg+=place(b.places[k],xin+(k+1)*step,y); } }); });
+        const px=k?xin+k*step:xin, py=k?y:y0; svg+=(k||r===0)?arc(px+R,py,cx-TW/2,y):arc(px,py+R,cx-TW/2,y);
+        svg+=`<rect class="trans ${c.effect||""}" x="${cx-TW/2}" y="${y-TH/2}" width="${TW}" height="${TH}" rx="3"/><text x="${cx}" y="${y+4}" text-anchor="middle">${names.get(c)}</text>`;
+        svg+=`<text class="op" x="${cx}" y="${y-TH/2-14}" text-anchor="middle">${c.mod}::${c.verb} ${esc(c.args.join(" "))}</text>`;
+        if(k===0&&b.label) svg+=`<text class="guard" x="${cx}" y="${y-TH/2-32}" text-anchor="middle">[${esc(b.label)}]</text><text class="lab" x="${cx}" y="${y-TH/2-50}" text-anchor="middle">${c.op.civ.civ} · ${c.op.method}</text>`; else svg+=`<text class="lab" x="${cx}" y="${y-TH/2-32}" text-anchor="middle">${c.op.civ.civ} · ${c.op.method}</text>`;
+        svg+=`<text class="eff" x="${cx}" y="${y+TH/2+58}" text-anchor="middle" fill="${col}">${c.effect}${c.inverse?" ⟲ "+esc(c.inverse.verb+" "+c.inverse.args.join(" ")):c.effect==="tighten"?" ⚠ no inverse":""}</text>`;
+        if(c.inverse) svg+=`<path class="inv" d="M${cx+TW/2-20},${y+TH/2} C ${cx+TW/2-20},${y+TH/2+36} ${cx-TW/2+20},${y+TH/2+36} ${cx-TW/2+20},${y+TH/2}" marker-end="url(#arr)"/>`;
+        const last=k===b.steps.length-1; if(last) svg+=(r?arcUp(cx+TW/2,y,xout,y0+R):arc(cx+TW/2,y,xout-R,y0)); else { svg+=arc(cx+TW/2,y,xin+(k+1)*step-R,y); svg+=place(b.places[k],xin+(k+1)*step,y); } }); });
     x=xout; });
   svg+=`</svg>`;
   const nb=gs.filter(g=>g.branches.length>1).length;
