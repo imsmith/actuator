@@ -77,45 +77,29 @@ pre{margin:0;white-space:pre;font:inherit;tab-size:2}
 #catalog .row .c{color:var(--dim);font-size:11px;font-style:normal}
 #catalog .keys{color:var(--dim);font-size:11px;display:flex;gap:14px}
 #file{display:none}
-.outline{flex:1;min-height:0;overflow:auto;padding:10px 14px;font-size:12px}
-.ocard{border:1px solid var(--edge);border-radius:4px;margin:0 0 10px;padding:6px 10px 8px;background:var(--bg)}
-.ocard.head{display:flex;gap:10px;align-items:baseline;flex-wrap:wrap;background:none}
-.ohead{display:flex;gap:10px;align-items:baseline;padding:2px 0 6px;border-bottom:1px solid var(--edge);margin-bottom:4px}
-.ohead .ev{color:var(--dim);font-size:10px;letter-spacing:.1em;text-transform:uppercase}
-.orow{display:flex;gap:7px;align-items:center;padding:3px 0 3px calc(var(--ind,0)*22px);flex-wrap:nowrap;min-height:26px;white-space:nowrap}
-.orow.add{color:var(--dim)}
-.orow .x{margin-left:auto;color:var(--dim);cursor:pointer;border:0;background:none;font:inherit}
-.orow .x:hover{color:var(--err)}
-.badge{font-size:10px;padding:0 6px;border-radius:3px;border:1px solid var(--border);color:var(--dim);letter-spacing:.06em}
-.badge.tighten{color:var(--warn);border-color:var(--warn)}.badge.relax{color:var(--accent);border-color:var(--accent)}.badge.observe{color:var(--dim)}
-.badge.err{color:var(--err);border-color:var(--err)}.badge.ok{color:var(--ok);border-color:var(--ok)}
-.outline select,.outline input{font:inherit;font-size:12px;background:var(--panel);color:var(--ink);border:1px solid var(--border);border-radius:3px;padding:1px 4px;max-width:260px}
-.outline select:focus,.outline input:focus{outline:0;border-color:var(--accent);box-shadow:var(--glow)}
-.outline select.verb{color:#f78c6c;width:130px}.outline select.arg{color:#ffcb6b;width:118px}.outline .kw{color:#c792ea}.outline .dim{color:var(--dim)}
-.outline input.val{width:90px}
-.outline table{border-collapse:collapse;margin-top:4px}.outline td{padding:2px 10px 2px 0;color:var(--dim)}.outline td:first-child{color:#ffcb6b}
-.outline button.ghost{padding:1px 7px;font-size:11px}
 svg .guard{fill:#c792ea;font-size:10px}
 svg .net{fill:var(--dim);font-size:11px;letter-spacing:.08em}
-#syl select{font:inherit;font-size:12px;background:var(--panel);color:#c792ea;border:1px solid var(--border);border-radius:3px;padding:0 3px;font-weight:600}
-#syl a{color:var(--accent);text-decoration:none;cursor:pointer}#syl a:hover{text-decoration:underline}
-#syl .fld{color:var(--dim)}#syl .sym{color:#c792ea;font-weight:600}
-#syl .lab{width:96px}
 .civ{color:#c792ea}
 #model-menu{left:auto;right:10px;top:28px}
-#pipe{display:none;flex:1;min-height:0;overflow:auto;padding:8px 14px 10px;flex-direction:column;gap:8px}
-.stage{display:flex;flex-direction:column;border:1px solid var(--edge);border-radius:4px;background:var(--bg);min-height:0}
-.stage .stlabel{display:flex;gap:10px;align-items:baseline;padding:4px 10px;border-bottom:1px solid var(--edge);font-size:10px;letter-spacing:.14em;text-transform:uppercase;color:var(--dim)}
-.stage .stlabel b{color:var(--accent);font-weight:500;letter-spacing:.14em}
-.stage .stlabel .n{text-transform:none;letter-spacing:0;font-size:11px}
-.stage .stlabel .right{margin-left:auto;text-transform:none;letter-spacing:0}
-#desire{font:13px/1.5 var(--mono);background:transparent;color:var(--ink);border:0;outline:0;resize:none;padding:8px 10px;min-height:58px;field-sizing:content;flex:0 0 auto}
-.stage{flex:0 0 auto}
+#pipe{display:none;flex:1;min-height:0;flex-direction:column}
+#transcript{flex:1;min-height:0;overflow:auto;padding:12px 16px;font-size:12px;line-height:1.55}
+.turn{margin:0 0 14px}
+.turn .you{color:var(--ink);font-size:13px;padding:6px 10px;border-left:2px solid var(--accent);margin-bottom:6px;white-space:pre-wrap}
+.turn .heard{display:flex;gap:8px;align-items:baseline;color:var(--dim);margin:0 0 4px 12px}
+.turn .heard input{flex:1;font:inherit;font-size:12px;background:transparent;color:var(--ink);border:0;border-bottom:1px solid transparent;outline:0;padding:0}
+.turn .heard input:focus{border-bottom-color:var(--accent)}
+.turn .note{margin:0 0 4px 12px}
+.turn .pol{margin:4px 0 0 12px;padding:6px 10px;border:1px solid var(--edge);border-radius:4px;background:var(--bg);white-space:pre-wrap}
+.turn .pol .maj{color:var(--ink)}.turn .pol .lab{display:inline-block;width:96px;color:var(--dim)}.turn .pol .mod{color:#c792ea;font-weight:600}.turn .pol .q{color:#c3e88d}.turn .pol .u{color:var(--dim)}
+.turn .pol select{font:inherit;font-size:12px;background:var(--panel);color:#c792ea;border:1px solid var(--border);border-radius:3px;padding:0 3px;font-weight:600}
+.turn .pol a{color:var(--accent);text-decoration:none;cursor:pointer}.turn .pol a:hover{text-decoration:underline}
+.turn .pol .fld{color:var(--dim)}.turn .pol .sym{color:#c792ea;font-weight:600}
+.lab2{color:var(--dim);font-size:10px;letter-spacing:.12em;text-transform:uppercase;width:62px;flex:0 0 auto}
+#omni{display:flex;align-items:center;gap:10px;padding:8px 14px;border-top:1px solid var(--edge);background:var(--panel)}
+#omni .mic{width:10px;height:10px;border-radius:50%;background:var(--accent);box-shadow:var(--glow);flex:0 0 auto}
+#desire{flex:1;font:14px/1.4 var(--mono);background:transparent;color:var(--ink);border:0;outline:0;padding:4px 0}
 #desire::placeholder{color:var(--dim);opacity:.7}
-.stage .editor{min-height:70px;flex:0 0 auto;height:calc(var(--rows,3)*20.8px + 20px)}
-.stage .hint{min-height:26px;padding:3px 10px;font-size:11px}
-#syl{padding:8px 10px;font-size:12px;line-height:1.5;white-space:pre-wrap}
-#syl .maj{color:var(--ink)}#syl .lab{display:inline-block;width:92px;color:var(--dim)}#syl .mod{color:#c792ea;font-weight:600}#syl .q{color:#c3e88d}#syl .u{color:var(--dim)}#syl .blk{margin-bottom:9px}
+#vocab-ed,#hint3{display:none}
 .vk{color:#c792ea;font-weight:600}
 
 svg text{font:11px var(--mono);fill:var(--ink)}
@@ -134,7 +118,7 @@ svg .eff{font-size:10px}
   <span class="brand">ACTUATOR · AUTHOR</span>
   <span class="target">target <b id="target-name">none</b> <button class="ghost" id="pick">select <kbd>⌃T</kbd></button></span>
   <span class="spacer"></span>
-  <span class="target"><kbd>⌃Space</kbd> complete <kbd>⌃N</kbd><kbd>⌃P</kbd> move <kbd>Tab</kbd> accept <kbd>⌃.</kbd> apply hint <kbd>⌃1-4</kbd> pane view · <kbd>⌃2</kbd> desire/outline/rule <kbd>⌃3</kbd> modules</span>
+  <span class="target"><kbd>⌃Space</kbd> complete <kbd>⌃N</kbd><kbd>⌃P</kbd> move <kbd>Tab</kbd> accept <kbd>⌃.</kbd> apply hint <kbd>⌃1-4</kbd> pane view · <kbd>⌃2</kbd> desire/rule <kbd>⌃3</kbd> modules</span>
 </header>
 
 <main>
@@ -143,14 +127,13 @@ svg .eff{font-size:10px}
     <div class="body"><pre id="api-out"></pre></div>
   </section>
   <section class="pane" id="ide">
-    <div class="tabs"><span class="title">IDE</span><span class="tab on" data-tab="desire">desire</span><span class="tab" data-tab="outline">outline</span><span class="tab" data-tab="rule" id="tab-rule">transducer.rule</span><span class="right" id="ide-status"></span></div>
+    <div class="tabs"><span class="title">IDE</span><span class="tab on" data-tab="desire">desire</span><span class="tab" data-tab="rule" id="tab-rule">transducer.rule</span><span class="right" id="ide-status"></span></div>
     <div class="body">
       <div id="pipe">
-        <div class="stage"><div class="stlabel"><b>1 · desire</b><span class="n">what should happen, in your words · one sentence per rule</span></div><textarea id="desire" spellcheck="true" placeholder="when the presence sensor detects someone is there, turn on the lights. after 10 minutes of no one there, turn off the lights"></textarea></div>
-        <div class="stage"><div class="stlabel"><b>2 · vocabulary</b><span class="n">WHEN THING CHANGE DIFFERENCE TIME · resolved against the target</span><span class="right"><button class="ghost" id="regen">↻ from desire</button></span></div><div class="editor" id="vocab-ed"><pre id="hl3"></pre><textarea id="src3" spellcheck="false" autocapitalize="off" autocomplete="off" wrap="off"></textarea><div id="menu3" class="menu"></div></div><div class="hint" id="hint3"></div></div>
-        <div class="stage"><div class="stlabel"><b>3 · syllogism</b><span class="n">commonrule policies (~/github/commonrule) · O = it is required that</span></div><pre id="syl"></pre></div>
+        <div id="transcript"></div>
+        <form id="omni"><span class="mic" title="voice"></span><input id="desire" autocomplete="off" spellcheck="true" placeholder="say what should happen…"><kbd>⏎</kbd></form>
+        <div class="editor" id="vocab-ed"><pre id="hl3"></pre><textarea id="src3"></textarea><div id="menu3" class="menu"></div></div><div class="hint" id="hint3"></div>
       </div>
-      <div class="outline" id="outline" style="display:none"></div>
       <div class="editor" id="rule-ed"><pre id="hl"></pre><textarea id="src" spellcheck="true" autocapitalize="off" autocomplete="off" wrap="off"></textarea><div id="menu" class="menu"></div></div>
       <div class="hint" id="hint"></div>
       <div id="catalog">
@@ -571,7 +554,7 @@ function hlRule(L){ const bad=w=>L.errs.find(e=>e.word===w&&e.sev!=="info"); con
 function hlYangLine(L){ let s=hlYang(L.raw); return markBad(s,L); }
 let doc,ym,vd;
 function refresh(){
-  vd=parseVocab(ED.vocab.src.value); ED.vocab.lines=vd.lines; $("#vocab-ed").style.setProperty("--rows",Math.max(3,vd.lines.length)); renderSyl(vd);
+  vd=parseVocab(ED.vocab.src.value); ED.vocab.lines=vd.lines; renderSyl(vd);
   ym=yangAll((ED.rule.src.value.match(/^rule\s+([\w.-]+)/m)||[])[1]); NS=namespaces(ym); doc=parseRule(ED.rule.src.value,ym);
   ED.rule.lines=doc.lines;
   for(const ed of MODS) ed.lines=ed.src.value.split("\n").map((raw,i)=>({i,raw,errs:ed.m.errs.filter(e=>e.line===i).map(e=>({sev:e.sev||"err",msg:e.msg,word:e.word,fix:e.fix,provider:e.provider,prefix:e.prefix}))}));
@@ -580,7 +563,7 @@ function refresh(){
     ed.hl.innerHTML=ed.lines.map((L,i)=>`<span class="ln">${i+1}</span><span class="${i===cur?"cur":""}">${(ed.lang==="rule"?hlRule(L):ed.lang==="vocab"?hlVocabLine(L):hlYangLine(L))||" "}</span>`).join("\n")+"\n";
     ed.hl.scrollTop=ed.src.scrollTop; ed.hl.scrollLeft=ed.src.scrollLeft; }
   const n=doc.name||ym.name||"untitled"; $("#tab-rule").textContent=`${n}.rule`;
-  renderModel(doc,ym); renderApi(doc,ym); renderAction(doc,ym); renderOutline(doc,ym); renderHint();
+  renderModel(doc,ym); renderApi(doc,ym); renderAction(doc,ym); renderHint();
   const e=doc.lints.filter(l=>l.sev==="err").length+ym.errs.filter(l=>(l.sev||"err")==="err").length,w=doc.lints.filter(l=>l.sev==="warn").length+ym.errs.filter(l=>l.sev==="warn").length;
   $("#ide-status").innerHTML=e||w?`<span style="color:var(${e?"--err":"--warn"})">${e?e+" error":""}${e&&w?" · ":""}${w?w+" warn":""}</span>`:`<span style="color:var(--ok)">✓ consistent</span>`;
 }
@@ -593,8 +576,7 @@ function cmdAtCaret(){ const pos=src.selectionStart, [ls,le]=lineBounds(pos), li
   for(const m of line.matchAll(CMD)){ const a=ls+m.index,b=a+m[0].length; if(pos>=a&&pos<=b) return doc.cmds.find(c=>c.line===lineNo&&c.verb===m[2]&&c.mod===m[1]); }
   const open=line.lastIndexOf("[",pos-ls-1); if(open>=0&&line.indexOf("]",open)<0||line.indexOf("]",open)>=pos-ls) { const m=line.slice(open).match(/^\[([A-Z][A-Z0-9_]*)::([\w-]*)/); if(m) return doc.cmds.find(c=>c.line===lineNo&&c.verb===m[2])||{mod:m[1],verb:m[2],args:[],partial:true,line:lineNo}; } return null; }
 function renderHint(){ const act=S.cur; S.hintAction=null; for(const ed of [ED.rule,ED.vocab,edOf(act)]){ activate(ed.name); hintFor(ed.name===act); } activate(act);
-  if(S.tabs.ide==="desire") ED.rule.hint.innerHTML="";
-  else if(S.tabs.ide==="outline") ED.rule.hint.innerHTML=`<b>outline</b> · every control rewrites ${esc(doc.name||"the")}.rule — <span class="act">⌃2</span> shows the text · ${S.ops.length?S.ops.length+" verbs of "+esc(S.mod)+":: to choose from":"select a target (⌃T)"}`+(ED.rule.hint.querySelector(".lint")||{outerHTML:""}).outerHTML; }
+  if(S.tabs.ide==="desire") ED.rule.hint.innerHTML=""; }
 function hintFor(active){
   const h=hint; const setAct=f=>{ if(active) S.hintAction=f; }; const cur=lineAt(src.selectionStart); let left="";
   const lines=S.cur==="rule"?doc.lines:yLines; const L=lines[cur]; const allLints=[...doc.lints,...ym.errs]; const cm=isYang()?edOf(S.cur).m:null;
@@ -646,74 +628,6 @@ function addImport(p,modName,ed){ ed=ed||trigEd(); const m=ed.m; if(!modName||!m
 function addInverse(c){ const lines=ED.rule.src.value.split("\n"); const trig=c.h; const rev=doc.handlers.find(x=>x.event===trig.event+"_REVERT"); const prior=[...doc.sets.keys()][0];
   const inv=`    [${S.mod}::${c.verb} ${c.op.args.map((a,k)=>a.kind==="path"?c.args[k]||"?"+a.name:prior?"$"+prior:"?prior_"+a.name).join(" ")}]`;
   if(rev) lines.splice(rev.endLine,0,inv); else lines.splice(trig.endLine+1,0,``,`  when ${trig.event}_REVERT {`,inv,`  }`); editBuf("rule",lines); }
-
-/* ───────────── outline: the no-code view. Every control rewrites a line of the rule; the parse feeds it back ───────────── */
-function renderOutline(doc,ym){
-  const o=$("#outline"); if(S.tabs.ide!=="outline") return;
-  if(!S.spec){ o.innerHTML=""; return; }
-  const fields=payloadFields(doc,ym); const esc1=v=>esc(v).replace(/"/g,"&quot;");
-  const sel=(cls,opts,val,data,first)=>`<select class="${cls}" ${data}>${first?`<option value="">${esc(first)}</option>`:""}${opts.map(x=>Array.isArray(x)?`<option value="${esc1(x[0])}" ${x[0]===val?"selected":""}>${esc(x[1])}</option>`:x).join("")}</select>`;
-  const verbOpts=(cur)=>{ const by={}; S.ops.forEach(op=>{ (by[op.civ.civ]=by[op.civ.civ]||[]).push(op); }); return Object.entries(by).map(([civ,ops])=>`<optgroup label="${esc1(civ)} · ${ops[0].method==="GET"?"observe":"tighten"}">${ops.map(op=>`<option value="${esc1(op.id)}" ${op.id===cur?"selected":""}>${esc(op.id)} — ${esc(op.summary||op.path)}</option>`).join("")}</optgroup>`); };
-  const argOpts=(a,val)=>{ const opts=[...fields.map(f=>["?"+f.name,`?${f.name} · ${typeLabel(f)}`]),...[...doc.lets.keys()].map(n=>["@"+n,"@"+n+" · let"]),...[...doc.sets.keys()].map(n=>["$"+n,"$"+n+" · set"]),...((a.schema||{}).enum||[]).map(e=>[`"${e}"`,`"${e}" · literal`])];
-    if(val&&!opts.find(x=>x[0]===val)) opts.unshift([val,val+" · unresolved"]); if(!fields.find(f=>f.name===a.name)) opts.push(["+field","＋ new payload field ?"+a.name]); return opts; };
-  const fieldOpts=fields.map(f=>["?"+f.name,"?"+f.name]);
-  const row=(ind,inner,x)=>`<div class="orow" style="--ind:${ind}">${inner}${x!=null?`<button class="x" title="remove" data-act="del" data-line="${x}">×</button>`:""}</div>`;
-  const addRow=(ind,line,h,inBlock)=>`<div class="orow add" style="--ind:${ind}">${sel("",[],"",`data-act="add" data-line="${line}" data-ind="${ind}"`,"＋ step…")}`.replace("</select>",`<optgroup label="target verbs">${verbOpts("").join("").replace(/<\/?optgroup[^>]*>/g,"")}</optgroup><optgroup label="control"><option value="if">if ?field is … { }</option>${h.event.endsWith("_REVERT")||h.demand?"":'<option value="gate">gate: wait for approval → relax (PR-07)</option>'}<option value="observe">observe into a remembered value (set)</option></optgroup></select>`)+(inBlock&&inBlock.kind!=="else"?` <button class="ghost" data-act="else" data-line="${line}">＋ else</button>`:"")+`</div>`;
-  let html=`<div class="ocard head"><b>rule ${esc(doc.name||"…")}</b><span class="dim">listener POST /t/${esc(doc.name||"…")} · target ${esc(S.title)} as <span class="kw">${esc(S.mod)}::</span></span></div>`;
-  for(const h of doc.handlers){ const rev=h.event.endsWith("_REVERT"); let ind=0;
-    html+=`<div class="ocard"><div class="ohead"><span class="ev">${rev?"on revert":"on command"}</span><b>${esc(h.event)}</b>${rev?`<span class="dim">PR-04: undoes every tighten of ${esc(h.event.replace(/_REVERT$/,""))}</span>`:""}</div>`;
-    for(const st of h.stmts){ const L=doc.lines[st.line]; const cmd=h.cmds.find(c=>c.line===st.line);
-      if(st.kind==="}"){ ind=Math.max(0,ind-1); if(st.closes) html+=addRow(ind+1,st.line,h,st.closes); continue; }
-      if(st.kind==="if"||st.kind==="elseif"||st.kind==="else"){ if(st.kind!=="if"){ ind=Math.max(0,ind-1); html+=addRow(ind+1,st.line,h,{kind:"x"}); }
-        const m=(st.expr||"").match(/^\?(\w+)\s*(==|!=|<=|>=|<|>|in|contains|matches_regex)\s*(.+)$/); const f=m&&fields.find(x=>x.name===m[1]); const td=f&&ym.td(f.yang.ref||f.type); const vals=td&&td.enums?td.enums.map(e=>`"${e}"`):(f&&f.schema&&f.schema.enum?f.schema.enum.map(e=>`"${e}"`):null);
-        html+=row(ind,`<span class="kw">${st.kind==="else"?"else":st.kind==="elseif"?"else if":"if"}</span>`+(st.kind==="else"?"":m?sel("arg",fieldOpts,"?"+m[1],`data-act="if" data-line="${st.line}" data-k="f"`)+sel("",[["==","is"],["!=","is not"],["<","<"],[">",">"],["<=","≤"],[">=","≥"],["in","in"],["contains","contains"],["matches_regex","matches"]],m[2],`data-act="if" data-line="${st.line}" data-k="op"`)+(vals?sel("arg",vals.map(v=>[v,v]),m[3],`data-act="if" data-line="${st.line}" data-k="v"`):`<input class="val" value="${esc1(m[3])}" data-act="if" data-line="${st.line}" data-k="v">`):`<span class="dim">${esc(st.expr||"")}</span> <span class="badge">free-form</span>`),st.kind==="if"?st.line:null); ind++; continue; }
-      if(st.kind==="demand"){ html+=row(ind,`<span class="badge relax">gate</span> wait for <b>${esc(st.cap)}</b> ${esc(st.flag||"")} <span class="dim">· steps below relax (PR-07)</span>`,st.line); continue; }
-      if(cmd){ const op=cmd.op; const bad=L.errs.find(e=>e.sev==="err");
-        let inner=`<span class="badge ${cmd.effect||"err"}">${cmd.effect||"?"}</span>`;
-        inner+=sel("",[["","→ drop"],["let","let"],["set","set"]],cmd.st.kind==="let"||cmd.st.kind==="set"?cmd.st.kind:"",`data-act="bind" data-line="${cmd.line}"`)+(cmd.bind?`<input class="val" value="${esc1(cmd.bind)}" data-act="bindname" data-line="${cmd.line}" title="${cmd.st.kind==="set"?"persists across firings — how the revert finds the prior":"this handler only"}">`:"");
-        inner+=sel("verb",[],cmd.verb,`data-act="verb" data-line="${cmd.line}" title="${op?esc1(op.civ.civ+" · "+op.method+" "+op.path+" · "+op.summary):"not a verb of "+esc1(S.mod)}"`).replace("</select>",(op?"":`<option selected>${esc(cmd.verb)} ✗</option>`)+verbOpts(cmd.verb).join("").replace(/ — [^<]*</g,"<")+"</select>");
-        if(op) op.args.forEach((a,k)=>{ const cur=argOpts(a,cmd.args[k]).find(x=>x[0]===cmd.args[k]); inner+=`<span class="dim">${esc(a.name)}</span>`+sel("arg",argOpts(a,cmd.args[k]).map(x=>[x[0],x[0]==="+field"?x[1]:x[0]]),cmd.args[k]||"",`data-act="arg" data-line="${cmd.line}" data-k="${k}" title="${cur?esc1(cur[1]):""}"`,cmd.args[k]?null:"…"); });
-        if(op) inner+=`<span class="badge" title="${esc1(op.method+" "+op.path)}">${esc(op.civ.civ)}</span>`;
-        if(cmd.effect==="tighten") inner+=cmd.inverse?`<span class="badge ok">⟲ ${esc(cmd.inverse.verb)}</span>`:`<button class="ghost" data-act="inverse" data-line="${cmd.line}">＋ inverse (PR-04)</button>`;
-        if(bad&&op) inner+=`<span class="badge err" title="${esc1(bad.msg)}">!</span>`;
-        html+=row(ind,inner,st.line); continue; }
-      if(L&&L.raw.trim()) html+=row(ind,`<span class="dim">${esc(L.raw.trim())}</span> <span class="badge">free-form</span>`,st.line); }
-    html+=addRow(0,h.endLine,h,null)+`</div>`; }
-  const trig=doc.handlers.find(x=>!x.event.endsWith("_REVERT")); const need=trig&&trig.cmds.filter(c=>c.effect==="tighten"&&!c.inverse);
-  if(trig&&need.length) html+=`<div class="ocard head"><button class="ghost" data-act="inverses">＋ revert handler with ${need.length} inverse${need.length>1?"s":""} (PR-04)</button></div>`;
-  if(!trig&&doc.name) html+=`<div class="ocard head"><button class="ghost" data-act="when">＋ on command CMD_${evName(doc.name)}</button></div>`;
-  if(fields.length) html+=`<div class="ocard"><div class="ohead"><span class="ev">payload</span><b>${esc(ym.name||doc.name||"")}:trigger</b><span class="dim">leaves of container trigger in ${esc((ym.ed&&ym.ed.m.name)||"…")}.yang${ym.all.length>1?" · also "+ym.all.filter(m=>m!==ym.byName[ym.name]).map(m=>m.name+".yang").join(", "):""}</span></div><table>${fields.map(f=>`<tr><td>?${esc(f.name)}</td><td>${esc(typeLabel(f))}</td><td>${f.decl?"declared":`<button class="ghost" data-act="declare" data-name="${esc1(f.name)}">declare as ${esc(f.yang.suggest||"string")}</button>`}</td><td>${f.from?esc(f.from):""}</td></tr>`).join("")}</table></div>`;
-  o.innerHTML=html;
-}
-function ruleLines(){ return ED.rule.src.value.split("\n"); }
-function indOf(i){ return ((ruleLines()[i]||"").match(/^\s*/)||[""])[0]; }
-function cmdAt(line){ return doc.cmds.find(c=>c.line===line); }
-function rewriteCmd(c,{verb=c.verb,args=c.args,bind=c.st.kind==="let"||c.st.kind==="set"?c.st.kind:"",name=c.bind}={}){
-  const op=S.ops.find(o=>o.id===verb); let a=args.slice(); if(op){ a=op.args.map((x,k)=>a[k]||"?"+x.name); }
-  const lines=ruleLines(); const L=lines[c.line]; const ci=commentIndex(L); const cmt=L.slice(ci).trim();
-  lines[c.line]=indOf(c.line)+(bind?`${bind} ${name||(bind==="set"?"prior":verb)} = `:"")+`[${S.mod}::${verb}${a.length?" "+a.join(" "):""}]`+(cmt?"  "+cmt:""); editBuf("rule",lines); }
-$("#outline").addEventListener("change",e=>{ const t=e.target; const act=t.dataset.act; const line=+t.dataset.line; const v=t.value; if(!act) return;
-  if(act==="verb"){ const c=cmdAt(line); if(c) rewriteCmd(c,{verb:v}); }
-  else if(act==="arg"){ const c=cmdAt(line); if(!c) return; const k=+t.dataset.k; const args=c.args.slice(); const aname=c.op.args[k].name;
-    args[k]=v==="+field"?"?"+aname:v; rewriteCmd(c,{args}); if(v==="+field"){ const r=doc.vars.get(aname); if(r&&!r.decl&&r.yang.suggest) declare(r,r.yang.suggest); } }
-  else if(act==="bind"){ const c=cmdAt(line); if(c) rewriteCmd(c,{bind:v,name:c.bind||(v==="set"?"prior":c.verb)}); }
-  else if(act==="bindname"){ const c=cmdAt(line); if(c&&/^\w+$/.test(v)) rewriteCmd(c,{name:v}); }
-  else if(act==="if"){ const lines=ruleLines(); const L=lines[line]; const ci=commentIndex(L); const m=L.slice(0,ci).match(/^(\s*\}?\s*(?:if|else if|elseif)\s+)\?(\w+)\s*(\S+)\s*(.+?)(\s*\{\s*)$/); if(!m) return; const k=t.dataset.k; const f=k==="f"?v.replace(/^\?/,""):m[2], op=k==="op"?v:m[3], val=k==="v"?v:m[4]; lines[line]=`${m[1]}?${f} ${op} ${val}${m[5]}`+L.slice(ci); editBuf("rule",lines); }
-  else if(act==="add"){ const ind=indOf(line)+(line===(doc.handlers.find(h=>h.endLine===line)||{}).endLine?"  ":"  "); const lines=ruleLines(); const first=(payloadFields(doc,ym)[0]||{}).name;
-    const op=S.ops.find(o=>o.id===v); let ins=[];
-    if(op) ins=[`${ind}[${S.mod}::${op.id}${op.args.map(a=>" ?"+a.name).join("")}]`];
-    else if(v==="if") ins=[`${ind}if ?${first||"field"} == "…" {`,`${ind}}`];
-    else if(v==="gate") ins=[`${ind}demand approval --requisite`];
-    else if(v==="observe"){ const g=S.ops.find(o=>o.method==="GET")||S.ops[0]; ins=[`${ind}set prior = [${S.mod}::${g.id}${g.args.map(a=>" ?"+a.name).join("")}]`]; }
-    if(!ins.length) return; lines.splice(line,0,...ins); editBuf("rule",lines); t.value=""; } });
-$("#outline").addEventListener("click",e=>{ const t=e.target.closest("[data-act]"); if(!t||t.tagName==="SELECT"||t.tagName==="INPUT") return; const act=t.dataset.act; const line=+t.dataset.line; const lines=ruleLines();
-  if(act==="del"){ const h=doc.handlers.find(h=>h.stmts.some(s=>s.line===line)); const st=h&&h.stmts.find(s=>s.line===line);
-    if(st&&st.block&&st.kind==="if"){ let end=st.block; while(end.end!=null&&lines[end.end].trim()!=="}"){ end=h.blocks.find(b=>b.line===end.end)||end; if(end.line===end.end) break; } const to=end.end!=null?end.end:line; lines.splice(line,to-line+1); } else lines.splice(line,1); editBuf("rule",lines); }
-  else if(act==="else"){ if(lines[line].trim()!=="}") return; lines[line]=indOf(line)+"} else {"; lines.splice(line+1,0,indOf(line)+"}"); editBuf("rule",lines); }
-  else if(act==="inverse"){ const c=cmdAt(line); if(c) addInverse(c); }
-  else if(act==="inverses"){ const trig=doc.handlers.find(x=>!x.event.endsWith("_REVERT")); for(const c of trig.cmds.filter(c=>c.effect==="tighten"&&!c.inverse)) addInverse(cmdAt(c.line)||c); }
-  else if(act==="when"){ lines.splice(doc.lines.length-1,0,``,`  when CMD_${evName(doc.name)} {`,`  }`); editBuf("rule",lines); }
-  else if(act==="declare"){ const r=doc.vars.get(t.dataset.name); if(r) declare(r,r.yang.suggest||"string"); } });
 
 /* ───────────── stage 2: the constrained vocabulary. WHEN THING "x" (CHANGE "k=v" | DIFFERENCE "k=v" TIME "n unit") THING "y" [DIFFERENCE "from"] CHANGE "to" … ───────────── */
 const VK=["WHEN","THING","CHANGE","DIFFERENCE","TIME"];
@@ -785,7 +699,8 @@ function vocabCompletions(pos,word,before){ const q=word.replace(/^"/,"").toLowe
 
 /* ───────────── stage 1 → 2: a reading of the desire. Deterministic and narrow: when|after <thing> <state>, <verb> <thing>. The vocabulary line is editable when it misreads ───────────── */
 const NUM={one:1,two:2,three:3,four:4,five:5,six:6,seven:7,eight:8,nine:9,ten:10,fifteen:15,twenty:20,thirty:30,sixty:60};
-function desireToVocab(text){ const out=[]; let lastT=null; const sents=text.split(/(?<=[.;!?])\s+|\n+/).map(x=>x.trim()).filter(Boolean);
+let lastT=null;   // the thing the last utterance was about — "no one there" refers back to it
+function desireToVocab(text){ const out=[]; const sents=text.split(/(?<=[.;!?])\s+|\n+/).map(x=>x.trim()).filter(Boolean);
   for(const s0 of sents){ const s=s0.replace(/[.!?]$/,""); const ws=(x)=>x.toLowerCase();
     let m, trig=null, act=null;
     if(m=s.match(/^(?:after|once|when)\s+(\d+|[a-z]+)\s*(seconds?|secs?|minutes?|mins?|hours?|hrs?)\s+(?:of\s+)?(.+?)[,;]?\s+(?:then\s+)?(turn|switch|set|put)\s+(.+)$/i)) trig={clause:m[3],time:`${NUM[ws(m[1])]||m[1]} ${m[2]}`,mode:"DIFFERENCE"},act=m[4]+" "+m[5];
@@ -811,10 +726,13 @@ function policies(vd){ const n=S.slug; let i=0; return vd.stmts.filter(st=>st.tr
     const narrative=st.raw.slice(commentIndex(st.raw)).replace(/^;\s*/,"")||st.src;
     const reversible=acts.every(a=>a.facets.reversibility!=="irreversible"); const consent=acts.map(a=>a.facets.consent).find(c=>c&&c!=="none")||null;
     return {i,st,T,kv,acts,held,modality,sym:MODALITY[modality],statement,ref:`urn:actuator:${n}#${i}`,uuid:uuidOf(statement),scope:`actuator.${n}`,narrative,justified:[...acts.map(a=>`civ:${a.civ}`),...acts.map(a=>`spec:${a.thing.put.method} ${a.thing.put.path}`),`civ-facets:${Object.entries(acts[0].facets).filter(([k])=>k!=="modality").map(([k,v])=>k+"="+v).join(",")}`],reversible,consent}; }); }
-function renderSyl(vd){ const o=$("#syl"); const ps=policies(vd); const n=S.slug;
-  if(!ps.length){ o.innerHTML=`<span class="u">${vd.stmts.length?"the vocabulary above does not resolve yet — see its notes":"nothing to require yet"}</span>`; return; }
+function renderSyl(vd){ const o=$("#transcript"); const ps=policies(vd); const n=S.slug;
+  if(!S.turns.length){ o.innerHTML=`<div class="empty">${S.spec?`say what <b>${esc(S.title)}</b> should do. things it knows: ${things().map(t=>t.name).join(", ")||"none"}`:"select a target first (⌃T)"}</div>`; return; }
   const go=(t,label)=>`<a data-go="${t}">${label}</a>`; const EV="CMD_"+evName(n);
-  o.innerHTML=ps.map(p=>{ const T=p.T; const sel=`<select data-pol="${p.i}" title="modality (commonrule modality-type)">${Object.entries(MODALITY).filter(([k])=>["obligatory","permitted","forbidden","necessary"].includes(k)).map(([k,v])=>`<option value="${k}" ${k===p.modality?"selected":""}>${v} ${k}</option>`).join("")}</select>`;
+  o.innerHTML=S.turns.map((sent,i)=>{ const L=vd.lines[i]||{raw:"",errs:[]}; const code=L.raw.slice(0,commentIndex(L.raw)).trim(); const p=ps.find(x=>x.st.line===i);
+    return `<div class="turn"><div class="you">${esc(sent)}</div><div class="heard"><span class="lab2">heard</span><input data-line="${i}" value="${esc(code).replace(/"/g,"&quot;")}" title="the reading in the vocabulary — correct it here"></div>${L.errs.filter(e=>e.sev!=="info").map(e=>`<div class="note ${e.sev}"><span class="lab2"></span><span class="${e.sev}">${esc(e.msg)}</span></div>`).join("")}${p?polHtml(p):""}</div>`; }).join("");
+}
+function polHtml(p){ const n=S.slug; const go=(t,label)=>`<a data-go="${t}">${label}</a>`; const EV="CMD_"+evName(n); return [p].map(p=>{ const T=p.T; const sel=`<select data-pol="${p.i}" title="modality (commonrule modality-type)">${Object.entries(MODALITY).filter(([k])=>["obligatory","permitted","forbidden","necessary"].includes(k)).map(([k,v])=>`<option value="${k}" ${k===p.modality?"selected":""}>${v} ${k}</option>`).join("")}</select>`;
     let h=`<div class="blk">${sel} <span class="q">"${esc(p.statement)}"</span> <span class="fld">≝</span> <span class="u">${esc(p.ref)}</span> <span class="fld">∴</span> <span class="u">${p.uuid}</span>\n`;
     h+=`<span class="lab">narrative</span><span class="q">"${esc(p.narrative)}"</span>\n<span class="lab">scope</span>${esc(p.scope)}   <span class="fld">justified-by</span> [${p.justified.map(esc).join(", ")}]\n`;
     h+=`<span class="lab">major</span><span class="maj">${MODAL_TEXT[p.modality]} when ${esc(T.thing.name)} reports ${esc(p.kv.field+"="+p.kv.value)}${p.held?" and that has held "+esc(T.time):""}, ${p.acts.map(a=>esc(a.thing.name)+" is "+esc(a.to)).join(" and ")}</span>\n`;
@@ -823,10 +741,10 @@ function renderSyl(vd){ const o=$("#syl"); const ps=policies(vd); const n=S.slug
       h+=`<span class="lab">∴</span>${concl} <span class="u">· <span class="civ">${esc(a.civ)}</span>${C?" "+esc(C.name):""}${a.from!=null?` · only while it is "${esc(a.from)}"`:""}${p.consent?" · consent="+esc(p.consent)+" → approval gate":""}</span>\n`; }
     if(p.modality!=="forbidden") h+=`<span class="sym">${p.reversible?"◻":"¬⋄"}</span> <span class="q">"${p.acts.map(a=>esc(a.thing.name)).join(", ")} ${p.reversible?"returns to the observed prior on revert":"cannot be returned to a prior state"}"</span> <span class="u">PR-04 · ${p.reversible?go("ide:rule","when "+EV+"_REVERT"):"<span class=\"err\">no inverse possible — the catalog marks "+esc(p.acts[0].civ)+" irreversible</span>"}</span>\n`;
     h+=`<span class="lab">derives</span><span class="u">${go("model:yang:0",esc(n)+".yang trigger/{"+[T.thing.name,p.kv.field,...p.acts.map(a=>a.thing.name)].map(esc).join(",")+"}")} · ${go("ide:rule",esc(n)+".rule")} · ${go("action:graph","action model "+p.acts.map(a=>esc(a.thing.put.id)).join(", "))} · ${go("api:spec","inbound spec")} · ${go("api:outbound","outbound "+p.acts.map(a=>esc(a.thing.put.method+" "+a.thing.put.path)).join(", "))}</span></div>`;
-    return h; }).join("");
+    return h.replace('<div class="blk">','<div class="pol">'); }).join("");
 }
-$("#syl").addEventListener("change",e=>{ const t=e.target; if(!t.dataset.pol) return; const ps=policies(vd); const p=ps.find(x=>x.i===+t.dataset.pol); if(!p) return; const lines=ED.vocab.src.value.split("\n"); const L=lines[p.st.line]; const ci=commentIndex(L); let code=L.slice(0,ci).replace(/\s*\[modality=\w+\]/,"").replace(/\s+$/,""); if(t.value!=="obligatory") code+=` [modality=${t.value}]`; lines[p.st.line]=code+(ci<L.length?"   "+L.slice(ci).trim():""); ED.vocab.src.value=lines.join("\n"); S.vocabPinned=true; pipeline(); });
-$("#syl").addEventListener("click",e=>{ const a=e.target.closest("a[data-go]"); if(!a) return; const [pane,...rest]=a.dataset.go.split(":"); const tab=rest.join(":"); setTab(pane,tab); if(tab==="rule"||tab.startsWith("yang:")) edOf(tab).src.focus(); });
+$("#transcript").addEventListener("change",e=>{ const t=e.target; if(t.dataset.line!=null){ const lines=ED.vocab.src.value.split("\n"); const L=lines[+t.dataset.line]||""; const ci=commentIndex(L); lines[+t.dataset.line]=t.value.trim()+(ci<L.length?"   "+L.slice(ci).trim():""); ED.vocab.src.value=lines.join("\n"); S.vocabPinned=true; pipeline(); return; } if(!t.dataset.pol) return; const ps=policies(vd); const p=ps.find(x=>x.i===+t.dataset.pol); if(!p) return; const lines=ED.vocab.src.value.split("\n"); const L=lines[p.st.line]; const ci=commentIndex(L); let code=L.slice(0,ci).replace(/\s*\[modality=\w+\]/,"").replace(/\s+$/,""); if(t.value!=="obligatory") code+=` [modality=${t.value}]`; lines[p.st.line]=code+(ci<L.length?"   "+L.slice(ci).trim():""); ED.vocab.src.value=lines.join("\n"); S.vocabPinned=true; pipeline(); });
+$("#transcript").addEventListener("click",e=>{ const a=e.target.closest("a[data-go]"); if(!a) return; const [pane,...rest]=a.dataset.go.split(":"); const tab=rest.join(":"); setTab(pane,tab); if(tab==="rule"||tab.startsWith("yang:")) edOf(tab).src.focus(); });
 
 /* ───────────── stage 4: code. The rule and the trigger module are generated; hand edits there survive until the vocabulary changes again ───────────── */
 function pipeline(){ vd=parseVocab(ED.vocab.src.value); const ok=vd.stmts.filter(st=>st.trig&&st.trig.thing&&st.trig.resolved&&st.actions.some(a=>a.thing&&a.thing.put));
@@ -945,16 +863,17 @@ src.addEventListener("input",()=>{ refresh();
 src.addEventListener("scroll",()=>{ ed.hl.scrollTop=src.scrollTop; ed.hl.scrollLeft=src.scrollLeft; if(S.menu) drawMenu(); });
 src.addEventListener("blur",()=>setTimeout(()=>{ if(document.activeElement!==src) closeMenu(); },100));
 }
-wire(ED.rule); wire(ED.vocab);
-ED.vocab.src.addEventListener("input",()=>{ S.vocabPinned=true; pipeline(); });
-$("#desire").addEventListener("input",()=>{ if(!S.vocabPinned){ ED.vocab.src.value=desireToVocab($("#desire").value); pipeline(); } else refresh(); });
-$("#regen").addEventListener("click",()=>{ S.vocabPinned=false; ED.vocab.src.value=desireToVocab($("#desire").value); pipeline(); });
+wire(ED.rule);
+/* the omnibox: each utterance is a turn; the reading of it is one vocabulary line, which the person can correct in place */
+S.turns=[];
+function say(text){ const t=text.trim(); if(!t) return; for(const sent of t.split(/(?<=[.;!?])\s+(?=\S)/)){ S.turns.push(sent); ED.vocab.src.value=(ED.vocab.src.value?ED.vocab.src.value+"\n":"")+desireToVocab(sent); } pipeline(); $("#transcript").scrollTop=1e9; }
+$("#omni").addEventListener("submit",e=>{ e.preventDefault(); say($("#desire").value); $("#desire").value=""; });
 document.addEventListener("selectionchange",()=>{ const ed=allEds().find(x=>x.src===document.activeElement); if(ed&&doc){ if(S.cur!==ed.name) activate(ed.name); const cur=lineAt(src.selectionStart); hl.querySelectorAll(".cur").forEach(x=>x.classList.remove("cur")); const spans=hl.querySelectorAll(":scope > span:not(.ln)"); if(spans[cur]) spans[cur].classList.add("cur"); renderHint(); } });
 
 const PANES=[null,"api","ide","model","action"];
 function cycleTab(n){ const pane=$("#"+PANES[n]); const tabs=[...pane.querySelectorAll(".tab[data-tab]")].filter(t=>t.dataset.tab!=="+"); if(!tabs.length) return; const i=tabs.findIndex(t=>t.classList.contains("on")); const next=tabs[(i+1)%tabs.length].dataset.tab; setTab(PANES[n],next); if(next==="rule"||next.startsWith("yang:")) edOf(next).src.focus(); }
 function setTab(pane,tab){ if(tab==="+"){ showModMenu(); return; }
-  S.tabs[pane]=tab; if(pane==="ide"){ $("#pipe").style.display=tab==="desire"?"flex":"none"; $("#outline").style.display=tab==="outline"?"block":"none"; $("#rule-ed").style.display=tab==="rule"?"block":"none"; ED.rule.hint.style.display=tab==="desire"?"none":""; } refresh(); document.querySelectorAll(`#${pane} .tab[data-tab]`).forEach(t=>t.classList.toggle("on",t.dataset.tab===tab)); }
+  S.tabs[pane]=tab; if(pane==="ide"){ $("#pipe").style.display=tab==="desire"?"flex":"none"; $("#rule-ed").style.display=tab==="rule"?"block":"none"; if(tab==="desire") $("#desire").focus(); ED.rule.hint.style.display=tab==="desire"?"none":""; } refresh(); document.querySelectorAll(`#${pane} .tab[data-tab]`).forEach(t=>t.classList.toggle("on",t.dataset.tab===tab)); }
 document.querySelectorAll(".pane").forEach(p=>p.addEventListener("click",e=>{ const t=e.target.closest(".tab[data-tab]"); if(t){ setTab(p.id,t.dataset.tab); const tab=t.dataset.tab; if(tab==="rule"||tab.startsWith("yang:")) edOf(tab).src.focus(); } }));
 
 /* ＋ in the data model: a new module, or one from the library — its name becomes an Anemos namespace */
@@ -1069,8 +988,8 @@ const DEMO_TYPES=`module lamp-types {
 }
 `;
 const Q=new URLSearchParams(location.search);
-if(Q.get("demo")==="home"){ loadSpec(CATALOG[0].spec); $("#desire").value="when the presence sensor detects someone is there, turn on the lights. after 10 minutes of no one there, turn off the lights. never turn the lights off when someone is there."; addModule(YLIB[0][1]); ED.vocab.src.value=desireToVocab($("#desire").value); pipeline(); if(Q.get("tab")) setTab("ide",Q.get("tab")); if(Q.get("action")) setTab("action",Q.get("action")); if(Q.get("model")) setTab("model",Q.get("model")); ED.vocab.src.focus(); ED.vocab.src.setSelectionRange(0,0); ED.vocab.src.scrollLeft=0; renderHint(); }
-else if(Q.get("demo")){ addModule(DEMO_YANG); addModule(DEMO_TYPES); ED.rule.src.value=DEMO_RULE; loadSpec(CATALOG[1].spec); setTab("ide","outline"); if(Q.get("tab")) setTab("ide",Q.get("tab")); if(Q.get("model")) setTab("model",Q.get("model")); if(Q.get("action")) setTab("action",Q.get("action"));
+if(Q.get("demo")==="home"){ loadSpec(CATALOG[0].spec); addModule(YLIB[0][1]); say("when the presence sensor detects someone is there, turn on the lights. after 10 minutes of no one there, turn off the lights. never turn the lights off when someone is there."); if(Q.get("tab")) setTab("ide",Q.get("tab")); if(Q.get("action")) setTab("action",Q.get("action")); if(Q.get("model")) setTab("model",Q.get("model")); $("#desire").focus(); renderHint(); }
+else if(Q.get("demo")){ addModule(DEMO_YANG); addModule(DEMO_TYPES); ED.rule.src.value=DEMO_RULE; loadSpec(CATALOG[1].spec); if(Q.get("tab")) setTab("ide",Q.get("tab")); if(Q.get("model")) setTab("model",Q.get("model")); if(Q.get("action")) setTab("action",Q.get("action"));
   if(S.tabs.ide==="rule"){ src.focus(); const i=src.value.indexOf("?address")+4; src.setSelectionRange(i,i); renderHint(); } }
 </script>
 </body>
