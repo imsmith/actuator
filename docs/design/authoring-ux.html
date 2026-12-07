@@ -38,7 +38,7 @@ main{flex:1;display:grid;min-height:0;grid-template-columns:minmax(260px,1fr) mi
 .tabs .tab.on{color:var(--accent);border-color:var(--edge);background:var(--bg);text-shadow:var(--glow)}
 .tabs .right{margin-left:auto;text-transform:none;letter-spacing:0}
 .pane>.body{flex:1;min-height:0;overflow:auto;padding:10px 14px;position:relative}
-pre{margin:0;white-space:pre;font:inherit;tab-size:2}
+pre{margin:0;white-space:pre-wrap;overflow-wrap:anywhere;font:inherit;tab-size:2}
 .repl .prompt{color:var(--accent);user-select:none}
 .repl .meta{color:var(--dim);font-size:11px;margin:8px 0 2px}
 .k{color:#c792ea}.s{color:#c3e88d}.n{color:#f78c6c}.t{color:var(--accent)}.c{color:var(--dim);font-style:italic}.p{color:#82aaff}.v{color:#ffcb6b}.f{color:#89ddff}.e{text-decoration:underline wavy var(--err);text-decoration-skip-ink:none}.w{text-decoration:underline wavy var(--warn);text-decoration-skip-ink:none}
@@ -49,7 +49,7 @@ pre{margin:0;white-space:pre;font:inherit;tab-size:2}
 #model-outwrap,#api-outwrap{flex:1;min-height:0;overflow:auto;padding:10px 14px}
 .j{color:#89ddff}
 .editor{position:relative;flex:1;min-height:0;overflow:auto}
-.editor pre,.editor textarea{position:absolute;inset:0;margin:0;padding:10px 14px 10px 46px;font:13px/1.6 var(--mono);white-space:pre;overflow:hidden;tab-size:2}
+.editor pre,.editor textarea{position:absolute;inset:0;margin:0;padding:10px 14px 10px 46px;font:13px/1.6 var(--mono);white-space:pre-wrap;overflow-wrap:anywhere;word-break:break-word;overflow-x:hidden;overflow-y:scroll;scrollbar-width:thin;tab-size:2}
 .editor textarea{background:transparent;color:transparent;caret-color:var(--accent);border:0;outline:0;resize:none;width:100%;height:100%}
 .editor pre{pointer-events:none;color:var(--ink)}
 .editor pre .ln{display:inline-block;width:26px;margin-left:-32px;margin-right:6px;text-align:right;color:var(--dim);opacity:.6;user-select:none}
@@ -131,7 +131,7 @@ svg .eff{font-size:10px}
   <section class="pane repl" id="api">
     <div class="tabs"><span class="title">API</span><span class="tab on" data-tab="payload">inbound</span><span class="tab" data-tab="spec">inbound spec</span><span class="tab" data-tab="outbound">outbound</span></div>
     <div class="body">
-      <div class="editor" id="api-ed"><pre id="hl4"></pre><textarea id="src4" spellcheck="false" autocapitalize="off" autocomplete="off" wrap="off"></textarea><div id="menu4" class="menu"></div></div>
+      <div class="editor" id="api-ed"><pre id="hl4"></pre><textarea id="src4" spellcheck="false" autocapitalize="off" autocomplete="off"></textarea><div id="menu4" class="menu"></div></div>
       <div id="api-outwrap"><pre id="api-out"></pre></div>
       <div class="hint" id="hint4"></div>
     </div>
@@ -144,7 +144,7 @@ svg .eff{font-size:10px}
         <form id="omni"><span class="mic" title="voice"></span><input id="desire" autocomplete="off" spellcheck="true" placeholder="say what should happen…"><kbd>⏎</kbd></form>
         <div class="editor" id="vocab-ed"><pre id="hl3"></pre><textarea id="src3"></textarea><div id="menu3" class="menu"></div></div><div class="hint" id="hint3"></div>
       </div>
-      <div class="editor" id="rule-ed"><pre id="hl"></pre><textarea id="src" spellcheck="true" autocapitalize="off" autocomplete="off" wrap="off"></textarea><div id="menu" class="menu"></div></div>
+      <div class="editor" id="rule-ed"><pre id="hl"></pre><textarea id="src" spellcheck="true" autocapitalize="off" autocomplete="off"></textarea><div id="menu" class="menu"></div></div>
       <div class="hint" id="hint"></div>
       <div id="catalog">
         <h2>Select a target API</h2>
@@ -566,7 +566,7 @@ function hlCpn(s){ return esc(s).replace(/(#.*)$/gm,'<span class="c">$1</span>')
 const ED={rule:{name:"rule",lang:"rule",src:$("#src"),hl:$("#hl"),menu:$("#menu"),hint:$("#hint"),lines:[]},api:{name:"api",lang:"api",src:$("#src4"),hl:$("#hl4"),menu:$("#menu4"),hint:$("#hint4"),lines:[],errs:[]},vocab:{name:"vocab",lang:"vocab",src:$("#src3"),hl:$("#hl3"),menu:$("#menu3"),hint:$("#hint3"),lines:[]}};
 const MODS=[];
 function addModule(text,focus){ const i=MODS.length; const el=document.createElement("div"); el.className="editor"; el.style.display="none";
-  el.innerHTML=`<pre></pre><textarea spellcheck="false" autocapitalize="off" autocomplete="off" wrap="off"></textarea><div class="menu"></div>`; $("#model-eds").appendChild(el);
+  el.innerHTML=`<pre></pre><textarea spellcheck="false" autocapitalize="off" autocomplete="off"></textarea><div class="menu"></div>`; $("#model-eds").appendChild(el);
   const ed={name:"yang:"+i,lang:"yang",idx:i,el,src:el.querySelector("textarea"),hl:el.querySelector("pre"),menu:el.querySelector(".menu"),hint:$("#hint2"),lines:[],m:yangModel("")}; ed.src.value=text||""; MODS.push(ed); wire(ed);
   if(focus){ setTab("model",ed.name); ed.src.focus(); } return ed; }
 const edOf=name=>ED[name]||MODS[+name.split(":")[1]]||MODS[0];
