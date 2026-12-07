@@ -50,8 +50,10 @@ pre{margin:0;white-space:pre-wrap;overflow-wrap:anywhere;font:inherit;tab-size:2
 .j{color:#89ddff}
 .editor{position:relative;flex:1;min-height:0;overflow:auto}
 .editor pre{position:absolute;inset:0;margin:0;padding:10px 14px 10px 46px;font:13px/1.6 var(--mono);white-space:pre-wrap;overflow-wrap:anywhere;word-break:break-word;overflow-x:hidden;overflow-y:auto;scrollbar-width:thin;tab-size:2;color:var(--ink);caret-color:var(--accent);outline:0}
-.l{padding-left:calc(var(--i,0)*1ch);text-indent:calc(var(--i,0)*-1ch)}
-.editor .ln{display:inline-block;width:26px;margin-left:-32px;margin-right:6px;text-align:right;color:var(--dim);opacity:.6;user-select:none;text-indent:0}
+.l{display:flex;flex-wrap:wrap;align-items:baseline;padding-left:calc(var(--i,0)*1ch);position:relative}
+.l>.code{flex:0 0 auto;max-width:100%;min-width:0;text-indent:calc(var(--i,0)*-1ch);white-space:pre-wrap}
+.l>.c{flex:1 1 14ch;min-width:14ch;text-indent:0;white-space:pre-wrap}
+.editor .ln{position:absolute;left:-32px;top:0;width:26px;text-align:right;color:var(--dim);opacity:.6;user-select:none;text-indent:0}
 .editor .cur{background:var(--accent-tint)}
 .hint{border-top:1px solid var(--edge);padding:5px 14px;font-size:12px;color:var(--dim);display:flex;gap:14px;align-items:center;min-height:30px;flex-wrap:wrap}
 .hint b{color:var(--ink);font-weight:500}
@@ -423,7 +425,9 @@ function heuristics(name){ const n=name.toLowerCase(); return STD.filter(t=>t[2]
 /* ───────────── render: data model (RFC 8340 tree + the modules re-used) ───────────── */
 function esc(s){return String(s).replace(/[&<>]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;"}[c]));}
 /* block-respecting wrap for rendered text: each line is a block whose continuation lines indent to its own indentation */
-function bw(html){ return html.split("\n").map(l=>`<div class="l" style="--i:${(l.replace(/<[^>]+>/g,"").match(/^\s*/)||[""])[0].length}">${l||"<br>"}</div>`).join(""); }
+/* a trailing comment becomes its own column: it wraps under where it begins, the code wraps under its indent */
+function cols(html){ const i=html.indexOf('<span class="c">'); if(i>0&&html.slice(0,i).replace(/<[^>]+>/g,"").trim()) return `<span class="code">${html.slice(0,i)}</span>${html.slice(i)}`; return `<span class="code">${html||"<br>"}</span>`; }
+function bw(html){ return html.split("\n").map(l=>`<div class="l" style="--i:${(l.replace(/<[^>]+>/g,"").match(/^\s*/)||[""])[0].length}">${cols(l)}</div>`).join(""); }
 function renderModel(doc,ym){
   const name=ym.name||doc.name||"untitled"; const rows=[]; const used=new Set();
   const inferred=[...doc.vars.values()].filter(v=>!v.decl);
@@ -571,7 +575,7 @@ function ce(el){ if(!el.isContentEditable) el.setAttribute("contenteditable","tr
   const read=root=>{ const lines=[]; let buf=null; for(const c of root.childNodes){ if(c.nodeType===1&&c.nodeName==="DIV"){ if(buf!==null){ lines.push(buf); buf=null; } lines.push(textOf(c)); } else if(c.nodeName==="BR"){ lines.push(buf||""); buf=null; } else buf=(buf||"")+(c.nodeType===3?c.nodeValue:textOf(c)); } if(buf!==null) lines.push(buf); return lines.join("\n"); };
   const f={el,_v:"",
     get value(){ return f._v; }, set value(v){ f._v=v; f.render(null); },
-    render(html){ const sel=f.focused()?[f.selectionStart,f.selectionEnd]:null; el.innerHTML=html!=null?html:f._v.split("\n").map(l=>`<div class="l" style="--i:${(l.match(/^\s*/)||[""])[0].length}">${esc(l)||"<br>"}</div>`).join(""); if(sel) f.setSelectionRange(sel[0],sel[1]); },
+    render(html){ const sel=f.focused()?[f.selectionStart,f.selectionEnd]:null; el.innerHTML=html!=null?html:f._v.split("\n").map(l=>`<div class="l" style="--i:${(l.match(/^\s*/)||[""])[0].length}"><span class="code">${esc(l)||"<br>"}</span></div>`).join(""); if(sel) f.setSelectionRange(sel[0],sel[1]); },
     focused(){ return document.activeElement===el; },
     offsetOf(node,off){ const r=document.createRange(); r.setStart(el,0); try{ r.setEnd(node,off); }catch(e){ return 0; } return read(r.cloneContents()).length; },
     get selectionStart(){ const s=getSelection(); if(!s.rangeCount||!el.contains(s.anchorNode)) return f._v.length; const r=s.getRangeAt(0); return f.offsetOf(r.startContainer,r.startOffset); },
@@ -616,7 +620,7 @@ function refresh(){
   for(const ed of MODS) ed.lines=ed.src.value.split("\n").map((raw,i)=>({i,raw,errs:ed.m.errs.filter(e=>e.line===i).map(e=>({sev:e.sev||"err",msg:e.msg,word:e.word,fix:e.fix,provider:e.provider,prefix:e.prefix}))}));
   yLines=edOf(S.cur).lines;
   for(const ed of allEds()){ const cur=ed.name===S.cur?lineAt(ed.src.selectionStart):-1;
-    const html=ed.lines.map((L,i)=>`<div class="l${i===cur?" cur":""}" style="--i:${(L.raw.match(/^\s*/)||[""])[0].length}"><span class="ln" contenteditable="false">${i+1}</span>${(ed.lang==="rule"?hlRule(L):ed.lang==="vocab"?hlVocabLine(L):ed.lang==="api"?hlJsonLine(L):hlYangLine(L))||"<br>"}</div>`).join("");
+    const html=ed.lines.map((L,i)=>`<div class="l${i===cur?" cur":""}" style="--i:${(L.raw.match(/^\s*/)||[""])[0].length}"><span class="ln" contenteditable="false">${i+1}</span>${cols(ed.lang==="rule"?hlRule(L):ed.lang==="vocab"?hlVocabLine(L):ed.lang==="api"?hlJsonLine(L):hlYangLine(L))}</div>`).join("");
     if(ed.lang==="vocab") ed.hl.innerHTML=html; else ed.src.render(html); }
   const n=doc.name||ym.name||"untitled"; $("#tab-rule").textContent=`${n}.rule`;
   renderModel(doc,ym); renderApi(doc,ym); renderAction(doc,ym); renderHint();
