@@ -115,6 +115,7 @@ svg .net{fill:var(--dim);font-size:11px;letter-spacing:.08em}
 #desire::placeholder{color:var(--dim);opacity:.7}
 #vocab-ed,#hint3{display:none}
 .vk{color:#c792ea;font-weight:600}
+.tg{color:#89ddff}.sl{color:#ffcb6b}.rn{color:#82aaff}
 
 svg text{font:12px var(--mono);fill:var(--ink)}
 svg .place{fill:var(--bg);stroke:var(--accent);stroke-width:1.2}
@@ -147,13 +148,17 @@ svg .eff{font-size:11px}
     </div>
   </section>
   <section class="pane" id="ide">
-    <div class="tabs"><span class="title">IDE</span><span class="tab on" data-tab="desire">desire</span><span class="tab" data-tab="rule" id="tab-rule">transducer.rule</span><span class="right" id="ide-status"></span></div>
+    <div class="tabs"><span class="title">IDE</span><span class="tab on" data-tab="desire">desire</span><span class="tab" data-tab="rule" id="tab-rule">transducer.rule</span><span class="tab" data-tab="reading" title="1→2 how an utterance is tightened">reading</span><span class="tab" data-tab="grammar" title="2 the vocabulary, as EBNF">grammar</span><span class="tab" data-tab="policy" title="2→3 statement → commonrule policy">policy</span><span class="tab" data-tab="codet" title="3→4 policy → Anemos">code</span><span class="right" id="ide-status"></span></div>
     <div class="body">
       <div id="pipe">
         <div id="transcript"></div>
         <form id="omni"><span class="mic" title="voice"></span><input id="desire" autocomplete="off" spellcheck="true" placeholder="say what should happen…"><kbd>⏎</kbd></form>
         <div class="editor" id="vocab-ed"><pre id="hl3"></pre><textarea id="src3"></textarea><div id="menu3" class="menu"></div></div><div class="hint" id="hint3"></div>
       </div>
+      <div class="editor" id="rd-ed" style="display:none"><pre id="hl6" contenteditable="plaintext-only" spellcheck="false"></pre><div id="menu6" class="menu"></div></div>
+      <div class="editor" id="gr-ed" style="display:none"><pre id="hl7" contenteditable="plaintext-only" spellcheck="false"></pre><div id="menu7" class="menu"></div></div>
+      <div class="editor" id="po-ed" style="display:none"><pre id="hl8" contenteditable="plaintext-only" spellcheck="false"></pre><div id="menu8" class="menu"></div></div>
+      <div class="editor" id="co-ed" style="display:none"><pre id="hl9" contenteditable="plaintext-only" spellcheck="false"></pre><div id="menu9" class="menu"></div></div>
       <div class="editor" id="rule-ed"><pre id="hl" contenteditable="plaintext-only" spellcheck="true"></pre><div id="menu" class="menu"></div></div>
       <div class="hint" id="hint"></div>
       <form class="repl-in" data-pane="ide" style="display:none"><span class="prompt">▶</span><input placeholder="[MOD::verb ?arg] · when EVENT [for 5min] · demand approval --requisite · revert"></form>
@@ -322,11 +327,11 @@ function yangModel(text){
   return m;
 }
 /* a YANG module's name is the namespace its events and commands get in Anemos: avx-common → AVX_ / [AVX::, openconfig-bfd → BFD_ / [BFD:: */
-function nsOf(name){ if(!name) return "MOD"; const org=["ietf","iana","openconfig","oc","ieee","org","urn"], gen=["common","types","type","model","models","base","yang"]; const t=name.toLowerCase().split(/[-_.:]/).filter(Boolean); const t1=t.filter(x=>!org.includes(x)); const t2=t1.filter(x=>!gen.includes(x)); return (t2.length?t2:t1.length?t1:t).join("_").toUpperCase(); }
+function nsOf(name,prefix){ if(prefix) return prefix.toUpperCase().replace(/[^A-Z0-9]/g,"_"); if(!name) return "MOD"; const org=["ietf","iana","openconfig","oc","ieee","org","urn"], gen=["common","types","type","model","models","base","yang"]; const t=name.toLowerCase().split(/[-_.:]/).filter(Boolean); const t1=t.filter(x=>!org.includes(x)); const t2=t1.filter(x=>!gen.includes(x)); return (t2.length?t2:t1.length?t1:t).join("_").toUpperCase(); }
 let NS={};
 function namespaces(ym){ const ns={};
   if(S.mod) ns[S.mod]={kind:"spec",title:S.title,from:`${S.slug}-api.yang ← OpenAPI ${S.title}`,verbs:S.ops,events:[]};
-  for(const m of (ym?ym.all:[])){ if(!m.rpcs.length&&!m.notifs.length) continue; const n=nsOf(m.name); const e=ns[n]=ns[n]||{kind:"yang",title:m.name,from:`${m.name}.yang`,verbs:[],events:[],mod:m};
+  for(const m of (ym?ym.all:[])){ if(!m.rpcs.length&&!m.notifs.length) continue; let n=nsOf(m.name,m.prefix); let k=2; while(ns[n]&&ns[n].mod!==m) n=nsOf(m.name,m.prefix)+"_"+(k++); const e=ns[n]=ns[n]||{kind:"yang",title:m.name,from:`${m.name}.yang${m.prefix?" · prefix "+m.prefix:" · no prefix, derived from the name"}${n.includes("_"+(k-1))?" · bent: collision":""}`,verbs:[],events:[],mod:m};
     for(const r of m.rpcs) e.verbs.push({id:r.name,method:"RPC",path:`${m.name}:${r.name}`,summary:r.desc||"",civ:{v:"run",civ:"CONTROL.EXECUTE",eff:null,syn:"run, invoke, apply"},args:r.input.map(l=>({name:l.name,schema:yangToSchema(l.type,m),kind:"body",required:l.mandatory})),alias:m.name,yang:m,rpc:r});
     for(const x of m.notifs) e.events.push({id:`${n}_${evName(x.name)}`,name:x.name,leaves:x.leaves,mod:m}); }
   return ns; }
@@ -610,14 +615,17 @@ function ce(el){ if(!el.isContentEditable) el.setAttribute("contenteditable","tr
     addEventListener(ev,h){ if(ev==="input") el.addEventListener("input",e=>{ f._v=read(el); h(e); }); else el.addEventListener(ev,h); } };
   el.addEventListener("paste",e=>{ e.preventDefault(); const t=(e.clipboardData||window.clipboardData).getData("text/plain"); const a=f.selectionStart,b=f.selectionEnd; f.setRangeText(t,a,b,"end"); el.dispatchEvent(new Event("input")); });
   return f; }
-const ED={rule:{name:"rule",lang:"rule",src:ce($("#hl")),hl:$("#hl"),menu:$("#menu"),hint:$("#hint"),lines:[]},api:{name:"api",lang:"api",src:ce($("#hl4")),hl:$("#hl4"),menu:$("#menu4"),hint:$("#hint4"),lines:[],errs:[]},cpn:{name:"cpn",lang:"cpn",src:ce($("#hl5")),hl:$("#hl5"),menu:$("#menu5"),hint:$("#hint5"),lines:[],errs:[]},vocab:{name:"vocab",lang:"vocab",src:$("#src3"),hl:$("#hl3"),menu:$("#menu3"),hint:$("#hint3"),lines:[]}};
+const ED={rule:{name:"rule",lang:"rule",src:ce($("#hl")),hl:$("#hl"),menu:$("#menu"),hint:$("#hint"),lines:[]},api:{name:"api",lang:"api",src:ce($("#hl4")),hl:$("#hl4"),menu:$("#menu4"),hint:$("#hint4"),lines:[],errs:[]},cpn:{name:"cpn",lang:"cpn",src:ce($("#hl5")),hl:$("#hl5"),menu:$("#menu5"),hint:$("#hint5"),lines:[],errs:[]},
+  reading:{name:"reading",lang:"reading",src:ce($("#hl6")),hl:$("#hl6"),menu:$("#menu6"),hint:$("#hint"),lines:[],errs:[]},grammar:{name:"grammar",lang:"ebnf",src:ce($("#hl7")),hl:$("#hl7"),menu:$("#menu7"),hint:$("#hint"),lines:[],errs:[]},
+  policy:{name:"policy",lang:"tmpl",src:ce($("#hl8")),hl:$("#hl8"),menu:$("#menu8"),hint:$("#hint"),lines:[],errs:[]},codet:{name:"codet",lang:"tmpl",src:ce($("#hl9")),hl:$("#hl9"),menu:$("#menu9"),hint:$("#hint"),lines:[],errs:[]},vocab:{name:"vocab",lang:"vocab",src:$("#src3"),hl:$("#hl3"),menu:$("#menu3"),hint:$("#hint3"),lines:[]}};
 const MODS=[];
 function addModule(text,focus){ const i=MODS.length; const el=document.createElement("div"); el.className="editor"; el.style.display="none";
   el.innerHTML=`<pre contenteditable="plaintext-only" spellcheck="false"></pre><div class="menu"></div>`; $("#model-eds").appendChild(el);
   const ed={name:"yang:"+i,lang:"yang",idx:i,el,src:ce(el.querySelector("pre")),hl:el.querySelector("pre"),menu:el.querySelector(".menu"),hint:$("#hint2"),lines:[],m:yangModel("")}; ed.src.value=text||""; MODS.push(ed); wire(ed);
   if(focus){ setTab("model",ed.name); ed.src.focus(); } return ed; }
 const edOf=name=>ED[name]||MODS[+name.split(":")[1]]||MODS[0];
-const allEds=()=>[ED.rule,ED.vocab,ED.api,ED.cpn,...MODS];
+const XF=["reading","grammar","policy","codet"];
+const allEds=()=>[ED.rule,ED.vocab,ED.api,ED.cpn,...XF.map(k=>ED[k]),...MODS];
 let src,hl,menu,hint,yLines; function activate(name){ const ed=edOf(name)||ED.rule; S.cur=ed.name; ({src,hl,menu,hint}=ed); yLines=ed.lines; }
 const isYang=()=>S.cur.startsWith("yang:");
 activate("rule");
@@ -641,10 +649,11 @@ function refresh(){
   if(S.cur!=="api"){ ED.api.src.value=JSON.stringify(inboundSpec(doc,ym),null,2); ED.api.errs=[]; }
   ED.api.lines=ED.api.src.value.split("\n").map((raw,i)=>({i,raw,errs:ED.api.errs.filter(e=>e.line===i)}));
   ED.cpn.lines=ED.cpn.src.value.split("\n").map((raw,i)=>({i,raw,errs:ED.cpn.errs.filter(e=>e.line===i)}));
+  for(const k of XF) ED[k].lines=ED[k].src.value.split("\n").map((raw,i)=>({i,raw,errs:ED[k].errs.filter(e=>e.line===i)}));
   for(const ed of MODS) ed.lines=ed.src.value.split("\n").map((raw,i)=>({i,raw,errs:ed.m.errs.filter(e=>e.line===i).map(e=>({sev:e.sev||"err",msg:e.msg,word:e.word,fix:e.fix,provider:e.provider,prefix:e.prefix}))}));
   yLines=edOf(S.cur).lines;
   for(const ed of allEds()){ const cur=ed.name===S.cur?lineAt(ed.src.selectionStart):-1;
-    const html=ed.lines.map((L,i)=>`<div class="l${i===cur?" cur":""}" style="--i:${(L.raw.match(/^\s*/)||[""])[0].length}"><span class="ln" contenteditable="false">${i+1}</span>${cols(ed.lang==="rule"?hlRule(L):ed.lang==="vocab"?hlVocabLine(L):ed.lang==="api"?hlJsonLine(L):ed.lang==="cpn"?markBad(hlCpn(L.raw),L):hlYangLine(L))}</div>`).join("");
+    const html=ed.lines.map((L,i)=>`<div class="l${i===cur?" cur":""}" style="--i:${(L.raw.match(/^\s*/)||[""])[0].length}"><span class="ln" contenteditable="false">${i+1}</span>${cols(ed.lang==="rule"?hlRule(L):ed.lang==="vocab"?hlVocabLine(L):ed.lang==="api"?hlJsonLine(L):ed.lang==="cpn"?markBad(hlCpn(L.raw),L):ed.lang==="reading"?markBad(hlReading(L.raw),L):ed.lang==="ebnf"?markBad(hlEbnf(L.raw),L):ed.lang==="tmpl"?markBad(hlTmpl(L.raw),L):hlYangLine(L))}</div>`).join("");
     if(ed.lang==="vocab") ed.hl.innerHTML=html; else ed.src.render(html); }
   const n=doc.name||ym.name||"untitled"; $("#tab-rule").textContent=`${n}.rule`;
   renderModel(doc,ym); renderApi(doc,ym); renderAction(doc,ym); renderHint();
@@ -655,7 +664,8 @@ function refresh(){
 const BUS={log:[],say(origin,changed){ this.log.push({origin,changed}); $("#bus").innerHTML=this.log.slice(-3).map(m=>`<b>${esc(m.origin)}</b> → ${esc(m.changed.join(", ")||"nothing")}`).join("  ·  "); }};
 function edited(origin,act){ const snap=()=>({rule:ED.rule.src.value,vocab:ED.vocab.src.value,api:ED.api.src.value,cpn:ED.cpn.src.value,yang:MODS.map(e=>e.src.value).join("\u0000")}); const before=snap();
   if(act) act();
-  if(origin==="vocab") pipeline();
+  if(origin==="reading"){ ED.vocab.src.value=S.turns.filter(t=>!t.startsWith("— ")).map(t=>desireToVocab(t)).join("\n"); pipeline(); }
+  else if(XF.includes(origin)||origin==="vocab") pipeline();
   else if(origin==="cpn"){ S.cpnSpeaking=true; cpnToRule(); }
   else if(origin==="api") applyInboundSpec();
   refresh(); S.cpnSpeaking=false; if(origin==="cpn"&&!ED.cpn.errs.length) refresh();
@@ -678,6 +688,8 @@ function hintFor(active){
   const lint=L&&L.errs.length?`<span class="lint ${L.errs[0].sev}">${esc(L.errs[0].msg)}</span>`:(allLints.length?`<span class="lint">${allLints.length} note${allLints.length>1?"s":""} in package</span>`:`<span class="lint ok">no notes</span>`);
   const tk=tokenAtCaret();
   if(S.cur==="vocab"){ h.innerHTML=vocabHint(L)+lint; return; }
+  if(XF.includes(S.cur)){ const ed=edOf(S.cur); const e=(L&&L.errs[0])||ed.errs[0]; const what={reading:"how an utterance is tightened: <i>pattern => template</i>, first match wins · slots {x} {x.thing} {x.kv} {x.dur} {x.civ} {x.to} {x.from} {modality}",grammar:"the vocabulary as EBNF (ISO 14977, as commonrule.ebnf) · terminals \"WORD\" · classes string civ facets word · node names the policy stage reads: trigger thing kv time action civ from to facets",policy:"statement → commonrule policy · {{field}} {{#list}}…{{/list}} {{^not}}…{{/not}} · fields: sym modality modalText statement ref uuid scope narrative pkg MOD trig.{thing,field,value,kv,held,time,dur} acts[{thing,field,to,from,civ,put,get,method,path}] reversible forbidden permitted necessary obligatory gate",codet:"policy → Anemos · same template language · top: pkg EV MOD policies[…] revs[…]"}[S.cur];
+    h.innerHTML=(e?`<span class="${e.sev||"err"}">${esc(e.msg)}</span>`:`<b>${S.cur}</b> · ${what}`)+`<span class="lint">${ed.errs.length?ed.errs.length+" note"+(ed.errs.length>1?"s":""):"in use"}</span>`; return; }
   if(S.cur==="cpn"){ const e=ED.cpn.errs[0]; h.innerHTML=(e?`<span class="${e.sev}">${esc(e.msg)}</span>`:`<b>action-model.cpn.tcl + bindings.tcl</b> · ExCpn text · a transition you add here becomes a command in the rule, a guard becomes an if`)+`<span class="lint">${ED.cpn.errs.length?ED.cpn.errs.length+" notes":"action model ↔ rule in sync"}</span>`; return; }
   if(S.cur==="api"){ const e=ED.api.errs[0]; h.innerHTML=(e?`<span class="${e.sev}">${esc(e.msg)}</span>`:`<b>specs/${esc(S.pkg||"…")}.json</b> · the listener Actuator serves · edit the path to rename the package, add a property to declare a trigger leaf`)+`<span class="lint">${ED.api.errs.length?ED.api.errs.length+" note"+(ED.api.errs.length>1?"s":""):"inbound ↔ "+esc(S.pkg||"")+".yang in sync"}</span>`; return; }
   if(isYang()){
@@ -685,7 +697,7 @@ function hintFor(active){
     else if(tk&&STD.find(s=>s[0]===tk.t)) left=`<b>${tk.t}</b> · ${STD.find(s=>s[0]===tk.t)[1]} · from ${PREFIX_MOD[tk.t.split(":")[0]]} (RFC 6991)`;
     else if(L&&/^\s*leaf\s+([\w-]+)/.test(L.raw)){ const n=L.raw.match(/^\s*leaf\s+([\w-]+)/)[1]; const v=doc.vars.get(n); left=`<b>leaf ${n}</b>${v?` · used by ?${n} in the rule${v.from?" · passed as "+esc(v.from):""}`:` · <span class="warn">no ?${n} in the rule uses it</span>`}`; }
     else if(L&&/^\s*typedef\s+([\w-]+)/.test(L.raw)){ const n=L.raw.match(/^\s*typedef\s+([\w-]+)/)[1]; const uses=[...ym.leaves.values()].filter(l=>{ const r=ym.td(l.type); return r&&r.name===n&&r.mod===cm; }).map(l=>l.name); left=`<b>typedef ${n}</b> · ${uses.length?"used by leaf "+uses.join(", "):'<span class="warn">unused</span>'}`; }
-    else left=`<b>${cm.name||"module"}.yang</b> → <span class="civ">${nsOf(cm.name)}_</span> events, <span class="civ">[${nsOf(cm.name)}::</span> commands${cm.rpcs.length?" · rpc "+cm.rpcs.map(r=>r.name).join(", "):""}${cm.notifs.length?" · notification "+cm.notifs.map(n=>n.name).join(", "):""}${cm===ym.byName[ym.name]?" · trigger module":""}  · <span class="act">leaf⇥</span> <span class="act">typedef⇥</span> · <span class="act">⌃Space</span> after <i>type</i> offers RFC 6991 and sibling typedefs · <span class="act">＋</span> tab adds a module`;
+    else left=`<b>${cm.name||"module"}.yang</b> → <span class="civ">${nsOf(cm.name,cm.prefix)}_</span> events, <span class="civ">[${nsOf(cm.name,cm.prefix)}::</span> commands${cm.prefix?" (its prefix)":" (derived: no prefix)"}${cm.rpcs.length?" · rpc "+cm.rpcs.map(r=>r.name).join(", "):""}${cm.notifs.length?" · notification "+cm.notifs.map(n=>n.name).join(", "):""}${cm===ym.byName[ym.name]?" · trigger module":""}  · <span class="act">leaf⇥</span> <span class="act">typedef⇥</span> · <span class="act">⌃Space</span> after <i>type</i> offers RFC 6991 and sibling typedefs · <span class="act">＋</span> tab adds a module`;
     h.innerHTML=left+lint; return;
   }
   const cmd=cmdAtCaret();
@@ -728,6 +740,56 @@ function addInverse(c){ const lines=ED.rule.src.value.split("\n"); const trig=c.
 
 /* ───────────── stage 2: the constrained vocabulary. WHEN THING "x" (CHANGE "k=v" | DIFFERENCE "k=v" TIME "n unit") THING "y" [DIFFERENCE "from"] CHANGE "to" … ───────────── */
 const VK=["WHEN","THING","CHANGE","DIFFERENCE","TIME"];
+function vkeys(){ try{ const G=ebnf(ED.grammar.src.value); const out=new Set(); const walk=e=>{ if(!e) return; if(e.lit) out.add(e.lit.toUpperCase()); for(const k of ["seq","alt"]) if(e[k]) e[k].forEach(walk); for(const k of ["opt","rep"]) if(e[k]) walk(e[k]); }; Object.values(G.rules).forEach(walk); return out.size?[...out]:VK; }catch(e){ return VK; } }
+/* ───────────── the transformations are buffers. A small mustache: {{key}} {{#section}}…{{/section}} {{^inverted}}…{{/inverted}} {{.}} ───────────── */
+function tmpl(src,ctx){ src=src.replace(/^[ \t]*(\{\{[#^\/][^}]*\}\})[ \t]*\n/gm,"$1"); return trender(src,[ctx]); }
+function tlook(stack,key){ if(key===".") return stack[stack.length-1]; for(let s=stack.length-1;s>=0;s--){ let v=stack[s], ok=true; for(const p of key.split(".")){ if(v!=null&&typeof v==="object"&&p in v) v=v[p]; else { ok=false; break; } } if(ok) return v; } return undefined; }
+function trender(src,stack){ let out="",last=0; const re=/\{\{([#^\/]?)\s*([^{}]*?)\s*\}\}/g; let m;
+  while(m=re.exec(src)){ out+=src.slice(last,m.index); const kind=m[1], key=m[2]; last=re.lastIndex;
+    if(kind==="#"||kind==="^"){ let depth=1, closeStart=-1, mm; const re2=/\{\{([#^\/]?)\s*([^{}]*?)\s*\}\}/g; re2.lastIndex=last;
+      while(mm=re2.exec(src)){ if(mm[1]==="#"||mm[1]==="^") depth++; else if(mm[1]==="/"){ depth--; if(!depth){ closeStart=mm.index; break; } } }
+      if(closeStart<0){ out+=`⟪unclosed {{${kind}${key}}}⟫`; break; }
+      const inner=src.slice(last,closeStart); const v=tlook(stack,key); const truthy=Array.isArray(v)?v.length>0:!!v;
+      if(kind==="#"){ if(Array.isArray(v)) for(const it of v) out+=trender(inner,[...stack,it]); else if(truthy) out+=trender(inner,typeof v==="object"?[...stack,v]:stack); }
+      else if(!truthy) out+=trender(inner,stack);
+      re.lastIndex=re2.lastIndex; last=re.lastIndex; }
+    else if(kind!=="/"){ const v=tlook(stack,key); out+=v==null?"":String(v); } }
+  return out+src.slice(last); }
+function hlTmpl(l){ return esc(l).replace(/\{\{[^{}]*\}\}/g,'<span class="tg">$&</span>'); }
+
+/* EBNF (ISO 14977 style) → rules; a backtracking matcher over the vocabulary tokens */
+function ebnf(text){ const src=text.replace(/\(\*[\s\S]*?\*\)/g,m=>m.replace(/[^\n]/g," ")); const toks=[]; const re=/"([^"]*)"|'([^']*)'|([A-Za-z_][\w-]*)|([=,|;\[\]{}()])|(\S)/g; let m;
+  while(m=re.exec(src)){ const line=src.slice(0,m.index).split("\n").length-1; if(m[1]!=null||m[2]!=null) toks.push({t:"lit",v:m[1]!=null?m[1]:m[2],line}); else if(m[3]) toks.push({t:"id",v:m[3],line}); else if(m[4]) toks.push({t:m[4],line}); else toks.push({t:"?",v:m[5],line}); }
+  let p=0; const errs=[]; const rules={}; const defined=[];
+  const alt=()=>{ const xs=[seq()]; while(toks[p]&&toks[p].t==="|"){ p++; xs.push(seq()); } return xs.length===1?xs[0]:{alt:xs}; };
+  const seq=()=>{ const xs=[factor()]; while(toks[p]&&toks[p].t===","){ p++; xs.push(factor()); } return xs.length===1?xs[0]:{seq:xs}; };
+  const factor=()=>{ const t=toks[p]; if(!t||t.t===";"){ errs.push({line:(toks[p-1]||{line:0}).line,msg:"expected a terminal, a rule name, [ { or ("}); return {lit:"∅"}; }
+    if(t.t==="lit"){ p++; return {lit:t.v}; } if(t.t==="id"){ p++; return {ref:t.v}; }
+    if(t.t==="["||t.t==="{"||t.t==="("){ p++; const e=alt(); const close={"[":"]","{":"}","(":")"}[t.t]; if(toks[p]&&toks[p].t===close) p++; else errs.push({line:t.line,msg:`missing ${close}`}); return t.t==="["?{opt:e}:t.t==="{"?{rep:e}:e; }
+    errs.push({line:t.line,msg:`unexpected ${t.v||t.t}`}); p++; return {lit:"∅"}; };
+  while(p<toks.length){ const t=toks[p]; if(t.t!=="id"){ errs.push({line:t.line,msg:`expected a rule name, got ${t.v||t.t}`}); p++; continue; } p++; if(!toks[p]||toks[p].t!=="="){ errs.push({line:t.line,msg:`${t.v} = … ;`}); continue; } p++; rules[t.v]=alt(); defined.push(t.v); if(toks[p]&&toks[p].t===";") p++; else errs.push({line:t.line,msg:`${t.v}: missing ;`}); }
+  const refs=new Set(); const walk=e=>{ if(!e) return; if(e.ref) refs.add(e.ref); for(const k of ["seq","alt"]) if(e[k]) e[k].forEach(walk); for(const k of ["opt","rep"]) if(e[k]) walk(e[k]); }; Object.values(rules).forEach(walk);
+  for(const r of refs) if(!rules[r]&&!GCLASS[r]) errs.push({line:0,msg:`${r}: no such rule (classes: ${Object.keys(GCLASS).join(" ")})`});
+  for(const need of ["statement","trigger","thing","action"]) if(!rules[need]) errs.push({line:0,msg:`the policy stage needs a rule named ${need}`});
+  return {rules,errs,start:defined[0]||"statement"}; }
+const GCLASS={string:"s",civ:"civ",facets:"facets",word:"k"};
+function gmatch(G,e,toks,i,far){
+  if(e.lit){ const t=toks[i]; if(t&&t.k===e.lit.toUpperCase()) return [{i:i+1,nodes:[]}]; far.note(i,e.lit); return []; }
+  if(e.ref){ const cls=GCLASS[e.ref]; if(cls){ const t=toks[i]; if(t&&t[cls]!=null) return [{i:i+1,nodes:[{name:e.ref,v:t[cls]}]}]; far.note(i,e.ref); return []; }
+    const r=G.rules[e.ref]; if(!r) return []; return gmatch(G,r,toks,i,far).map(x=>({i:x.i,nodes:[{name:e.ref,children:x.nodes}]})); }
+  if(e.seq){ let cur=[{i,nodes:[]}]; for(const f of e.seq){ const nxt=[]; for(const c of cur) for(const x of gmatch(G,f,toks,c.i,far)) nxt.push({i:x.i,nodes:[...c.nodes,...x.nodes]}); cur=nxt; if(!cur.length) break; } return cur; }
+  if(e.alt) return e.alt.flatMap(a=>gmatch(G,a,toks,i,far));
+  if(e.opt) return [{i,nodes:[]},...gmatch(G,e.opt,toks,i,far)];
+  if(e.rep){ const out=[{i,nodes:[]}]; let fr=[{i,nodes:[]}]; for(let n=0;n<40&&fr.length;n++){ const nxt=[]; for(const c of fr) for(const x of gmatch(G,e.rep,toks,c.i,far)) if(x.i>c.i) nxt.push({i:x.i,nodes:[...c.nodes,...x.nodes]}); fr=nxt; out.push(...nxt); } return out; }
+  return []; }
+function gparse(G,toks){ const far={i:-1,exp:new Set(),note(i,w){ if(i>this.i){ this.i=i; this.exp=new Set([w]); } else if(i===this.i) this.exp.add(w); }}; const start=G.rules[G.start]; if(!start) return {err:"no start rule"};
+  const all=gmatch(G,{ref:G.start},toks,0,far).filter(x=>x.i===toks.length); if(all.length) return {nodes:all[0].nodes[0].children};
+  const at=toks[far.i]; const seen=at?(at.k||(at.s!=null?'"'+at.s+'"':at.civ||"[facets]")):"end of line"; return {err:`expected ${[...far.exp].join(" or ")}, got ${seen}`,word:at?(at.k||at.civ||at.s):null}; }
+const gfind=(n,name)=>{ for(const c of n.children||[]){ if(c.name===name) return c; const d=gfind(c,name); if(d) return d; } return null; };
+const gall=(n,name,out=[])=>{ for(const c of n.children||[]){ if(c.name===name) out.push(c); else gall(c,name,out); } return out; };
+const gstr=(n,name)=>{ const f=n&&gfind(n,name); if(!f) return null; if(f.v!=null) return f.v; const sN=gfind(f,"string"); return sN?sN.v:null; };
+function hlEbnf(l){ return esc(l).replace(/\(\*.*?\*\)/g,'<span class="c">$&</span>').replace(/"([^"]*)"/g,'<span class="s">"$1"</span>').replace(/^(\s*)([A-Za-z_][\w-]*)(\s*=)/,'$1<span class="rn">$2</span>$3').replace(/\b(string|civ|facets|word)\b/g,'<span class="t">$1</span>'); }
+function hlReading(l){ if(/^\s*;/.test(l)) return `<span class="c">${esc(l)}</span>`; return esc(l).replace(/=>/,'<span class="k">=&gt;</span>').replace(/\{[\w.]+\}/g,'<span class="sl">$&</span>').replace(new RegExp(`\\b(${vkeys().join("|")})\\b`,"g"),'<span class="vk">$1</span>').replace(/\b([A-Z]+(?:\.[A-Z]+)+)\b/g,'<span class="civ">$1</span>'); }
 const isCiv=t=>/^[A-Z]+(\.[A-Z]+)+$/.test(t);
 const SYN={lamp:"light",lamps:"light",bulb:"light",bulbs:"light",detector:"sensor",occupancy:"sensor"};
 function things(){ const by={}; for(const op of S.ops){ const seg=op.path.split("/").filter(Boolean)[0]; if(!seg||seg.startsWith("{")) continue; const name=seg.replace(/s$/,"");
@@ -744,17 +806,14 @@ function parseVocab(text){
   for(const L of lines){ const code=L.raw.slice(0,commentIndex(L.raw)); if(!code.trim()) continue; const toks=[]; const re=/"([^"]*)"|"([^"]*)$|(\S+)/g; let m;
     while(m=re.exec(code)){ if(m[1]!=null) toks.push({s:m[1]}); else if(m[2]!=null){ toks.push({s:m[2],open:true}); note(L.i,"err",`unterminated " after ${m[2].split(" ")[0]}`,m[2].split(" ")[0]); } else if(m[3][0]==="["){ const f=code.slice(m.index).match(/^\[([^\]]*)\]/); if(f){ toks.push({facets:Object.fromEntries(f[1].split(/[\s,]+/).filter(Boolean).map(x=>x.split("=")))}); re.lastIndex=m.index+f[0].length; } else note(L.i,"err","unclosed [facets]","["); }
       else if(isCiv(m[3])){ if(!civ(m[3])){ const alt=civFor(m[3].split(".").pop()); note(L.i,"err",`${m[3]}: not in the behavior catalog${alt?" — did you mean "+alt.id:""}`,m[3]); } toks.push({civ:m[3]}); }
-      else { const k=m[3].toUpperCase(); if(!VK.includes(k)) { const c=civFor(m[3]); note(L.i,"err",`${m[3]}: not in the vocabulary (${VK.join(" ")} or a catalog behavior${c?" — "+c.id+" for '"+m[3]+"'":""}) — quote names and values`,m[3]); } toks.push({k}); } }
-    if(!toks.length||toks[0].k!=="WHEN"){ note(L.i,"err","a statement starts with WHEN","WHEN"); continue; }
-    const st={line:L.i,src:code.trim(),raw:L.raw,trig:null,actions:[],errs:L.errs}; let p=1; const str=()=>toks[p]&&toks[p].s!=null?toks[p++].s:null;
-    let pendingCiv=null, pendingFacets=null;
-    while(p<toks.length){ const t=toks[p++]; if(t.civ){ pendingCiv=t.civ; continue; } if(t.facets){ if(st.actions.length) Object.assign(st.actions[st.actions.length-1].facets,t.facets); else pendingFacets=t.facets; continue; }
-      if(t.k!=="THING"){ note(L.i,"err",`${t.k||'"'+t.s+'"'}: expected THING here`,t.k||t.s); continue; }
-      const nm=str(); if(nm==null){ note(L.i,"err",'THING needs a quoted name','THING'); continue; } const th={name:nm,thing:findThing(nm),mode:null,kv:null,time:null,from:null,to:null,civ:st.trig?(pendingCiv||"OBJECT.EDIT"):null,civGiven:!!pendingCiv,facets:Object.assign({},st.trig&&civ(pendingCiv||"OBJECT.EDIT")?civ(pendingCiv||"OBJECT.EDIT").facets:{},pendingFacets||{})}; pendingCiv=null; pendingFacets=null;
-      while(p<toks.length&&toks[p].k&&toks[p].k!=="THING"){ const kw=toks[p++].k; const v=str();
-        if(v==null){ note(L.i,"err",`${kw} needs a quoted value`,kw); continue; }
-        if(kw==="TIME") th.time=v; else if(!st.trig){ th.mode=kw; th.kv=v; } else { if(kw==="DIFFERENCE") th.from=v; else th.to=v; } }
-      if(!st.trig){ st.trig=th; if(!th.mode) note(L.i,"err",`THING "${nm}": the trigger needs CHANGE "k=v" or DIFFERENCE "k=v" TIME "…"`,nm); } else st.actions.push(th); }
+      else { const k=m[3].toUpperCase(); if(!vkeys().includes(k)) { const c=civFor(m[3]); note(L.i,"err",`${m[3]}: not in the vocabulary (${vkeys().join(" ")} or a catalog behavior${c?" — "+c.id+" for '"+m[3]+"'":""}) — quote names and values`,m[3]); } toks.push({k}); } }
+    const G=ebnf(ED.grammar.src.value); ED.grammar.errs=G.errs.map(e=>({...e,sev:"err"})); if(G.errs.length){ note(L.i,"err",`grammar: ${G.errs[0].msg}`); continue; }
+    const g=gparse(G,toks); if(g.err){ note(L.i,"err",g.err,g.word); continue; }
+    const root={children:g.nodes}; const st={line:L.i,src:code.trim(),raw:L.raw,trig:null,actions:[],errs:L.errs};
+    const tn=gfind(root,"trigger"); if(tn){ const held=gfind(tn,"held"), ch=gfind(tn,"change"); const name=gstr(tn,"thing"); st.trig={name,thing:findThing(name),mode:held?"DIFFERENCE":ch?"CHANGE":null,kv:gstr(held||ch||tn,"kv"),time:gstr(tn,"time"),from:null,to:null}; }
+    const fac=gfind(root,"facets"); const facets=fac?fac.v:{};
+    for(const a of gall(root,"action")){ const name=gstr(a,"thing"); const c=(gfind(a,"civ")||{}).v||"OBJECT.EDIT"; st.actions.push({name,thing:findThing(name),civ:c,civGiven:!!gfind(a,"civ"),from:gstr(a,"from"),to:gstr(a,"to"),facets:Object.assign({},civ(c)?civ(c).facets:{},facets),mode:null,kv:null,time:null}); }
+    if(!st.trig) note(L.i,"err","no trigger in this statement","WHEN");
     // resolution against the target
     const T=st.trig; if(T){ if(!T.thing) note(L.i,"err",`THING "${T.name}": nothing in ${S.title||"the target"} is called that — ${things().map(t=>t.name).join(", ")||"select a target (⌃T)"}`,T.name);
       else { const kv=kvOf(T.kv); if(T.mode&&!kv) note(L.i,"err",`${T.mode} "${T.kv}": write it as "field=value"`,T.kv);
@@ -775,7 +834,7 @@ function parseVocab(text){
     stmts.push(st); }
   return {lines,stmts,errs:lines.flatMap(L=>L.errs.map(e=>({...e,line:L.i})))};
 }
-function hlVocabLine(L){ const ci=commentIndex(L.raw); let s=esc(L.raw.slice(0,ci)).replace(/"([^"]*)"/g,'<span class="s">"$1"</span>').replace(new RegExp(`\\b(${VK.join("|")})\\b`,"g"),'<span class="vk">$1</span>').replace(/\b([A-Z]+(?:\.[A-Z]+)+)\b/g,'<span class="civ">$1</span>').replace(/\[([^\]]*)\]/g,'<span class="c">[$1]</span>');
+function hlVocabLine(L){ const ci=commentIndex(L.raw); let s=esc(L.raw.slice(0,ci)).replace(/"([^"]*)"/g,'<span class="s">"$1"</span>').replace(new RegExp(`\\b(${vkeys().join("|")})\\b`,"g"),'<span class="vk">$1</span>').replace(/\b([A-Z]+(?:\.[A-Z]+)+)\b/g,'<span class="civ">$1</span>').replace(/\[([^\]]*)\]/g,'<span class="c">[$1]</span>');
   return markBad(s,L)+(ci<L.raw.length?`<span class="c">${esc(L.raw.slice(ci))}</span>`:""); }
 function vocabHint(L){ if(!L||!vd) return ""; const st=vd.stmts.find(x=>x.line===L.i); if(!st) return `<span class="act">WHEN</span> THING "…" CHANGE "k=v" THING "…" CHANGE "…" · <span class="act">⌃Space</span> completes things, fields and values from ${esc(S.title||"the target")} · or just write the desire above`;
   const pos=src.selectionStart-(src.value.lastIndexOf("\n",src.selectionStart-1)+1); const parts=[st.trig,...st.actions].filter(Boolean); let cur=parts[0];
@@ -797,49 +856,51 @@ function vocabCompletions(pos,word,before){ const q=word.replace(/^"/,"").toLowe
 /* ───────────── stage 1 → 2: a reading of the desire. Deterministic and narrow: when|after <thing> <state>, <verb> <thing>. The vocabulary line is editable when it misreads ───────────── */
 const NUM={one:1,two:2,three:3,four:4,five:5,six:6,seven:7,eight:8,nine:9,ten:10,fifteen:15,twenty:20,thirty:30,sixty:60};
 let lastT=null;   // the thing the last utterance was about — "no one there" refers back to it
-function desireToVocab(text){ const out=[]; const sents=text.split(/(?<=[.;!?])\s+|\n+/).map(x=>x.trim()).filter(Boolean);
-  for(const s0 of sents){ const s=s0.replace(/[.!?]$/,""); const ws=(x)=>x.toLowerCase();
-    let m, trig=null, act=null;
-    if(m=s.match(/^(?:after|once|when)\s+(\d+|[a-z]+)\s*(seconds?|secs?|minutes?|mins?|hours?|hrs?)\s+(?:of\s+)?(.+?)[,;]?\s+(?:then\s+)?(turn|switch|set|put)\s+(.+)$/i)) trig={clause:m[3],time:`${NUM[ws(m[1])]||m[1]} ${m[2]}`,mode:"DIFFERENCE"},act=m[4]+" "+m[5];
-    else if(m=s.match(/^(?:when|whenever|once|if|as soon as)\s+(.+?)[,;]?\s+(?:then\s+)?(turn|switch|set|put)\s+(.+)$/i)) trig={clause:m[1],mode:"CHANGE"},act=m[2]+" "+m[3];
-    else if(m=s.match(/^(?:(?:never|always|do not|don'?t|you may|may|must not|must)\s+)?(\w+)\s+(.+?)\s+(?:when|whenever|once|if|as soon as|while)\s+(.+)$/i)) trig={clause:m[3],mode:"CHANGE"},act=m[1]+" "+m[2];
-    if(!trig){ out.push(`; could not read: "${s0}" — write it as WHEN THING "…" CHANGE "k=v" THING "…" CHANGE "…"`); continue; }
-    const T=findThing(trig.clause)||lastT; if(T) lastT=T; const c=ws(trig.clause); let kv=null;   // a clause that names no thing refers back to the last one ("no one there")
-    if(T){ for(const [f,sc] of Object.entries(T.fields)){ if(sc.type==="boolean"){ const neg=/\b(no ?one|nobody|none|nothing|empty|vacant|not |isn'?t|leaves|left|gone|absent)\b/.test(c); const pos=new RegExp(`\\b(${f}|someone|somebody|anyone|present|occupied|detected|there|arrives|enters|true)\\b`).test(c); if(neg||pos){ kv=`${f}=${neg?"false":"true"}`; break; } }
-        if(sc.enum){ const v=sc.enum.find(e=>new RegExp(`\\b${e}\\b`).test(c)); if(v){ kv=`${f}=${v}`; break; } } } }
-    const am=act.match(/^(\w+)\s+(on|off)?\s*(?:the\s+)?(.+?)(?:\s+(?:to\s+)?(on|off|[a-z]+))?$/i); const A=am&&findThing(am[3]); const to=am&&(am[2]||am[4]||""); const C=am&&(civFor(am[1])||civ("OBJECT.EDIT")); const modal=/\b(never|must not|mustn'?t|do not|don'?t|forbid|forbidden)\b/i.test(s)?"forbidden":/\b(may|can|allowed|permit|permitted|is free to)\b/i.test(s)?"permitted":/\b(always|invariably|at all times|must always)\b/i.test(s)?"necessary":"obligatory";
-    const Af=A&&Object.keys(A.set)[0]; const sc=A&&A.set[Af]; const toV=sc&&sc.enum&&sc.enum.find(e=>e===ws(to||""))||to;
-    const from=sc&&sc.enum&&toV&&sc.enum.length===2?sc.enum.find(e=>e!==toV):null;
-    out.push(`WHEN THING "${T?T.name:trig.clause.replace(/^the\s+/i,"")}" ${trig.mode} "${kv||"?="+c}"${trig.time?` TIME "${trig.time}"`:""} ${C.id} THING "${A?A.name:(am?am[3]:act)}"${from?` DIFFERENCE "${from}"`:""} CHANGE "${toV||"?"}"${modal!=="obligatory"?` [modality=${modal}]`:""}   ; ${s0}`); }
+function readingRules(){ ED.reading.errs=[]; return ED.reading.src.value.split("\n").map((l,i)=>({l,i})).filter(x=>x.l.trim()&&!x.l.trim().startsWith(";")).map(x=>{ const at=x.l.indexOf("=>"); if(at<0){ ED.reading.errs.push({line:x.i,sev:"err",msg:"pattern => template"}); return null; }
+    const names=[]; const body=x.l.slice(0,at).trim().replace(/[.*+^$\\\]\[]/g,"\\$&").replace(/\((?!\?)/g,"(?:").replace(/\{(\w+)\}/g,(m,n)=>{ names.push(n); return "(.+?)"; });
+    try{ return {re:new RegExp("^"+body+"$","i"),names,tpl:x.l.slice(at+2).trim(),line:x.i}; }catch(e){ ED.reading.errs.push({line:x.i,sev:"err",msg:e.message}); return null; } }).filter(Boolean); }
+function slotProps(text,role){ const c=text.toLowerCase().replace(/^the\s+/,""); const out={"":text.trim()};
+  const T=findThing(c)||lastT; if(T&&role!=="act") lastT=T; out.thing=T?T.name:c; let kv=null;
+  if(T) for(const [f,sc] of Object.entries(T.fields)){ if(sc.type==="boolean"){ const neg=/\b(no ?one|nobody|none|nothing|empty|vacant|not |isn'?t|leaves|left|gone|absent|false)\b/.test(c); const pos=new RegExp(`\\b(${f}|someone|somebody|anyone|present|occupied|detected|there|arrives|enters|true)\\b`).test(c); if(neg||pos){ kv=`${f}=${neg?"false":"true"}`; break; } } if(sc.enum){ const v=sc.enum.find(e=>new RegExp(`\\b${e}\\b`).test(c)); if(v){ kv=`${f}=${v}`; break; } } }
+  out.kv=kv||"?="+c;
+  const d=c.match(/^(\d+|[a-z]+)\s*(seconds?|secs?|minutes?|mins?|hours?|hrs?)$/); out.dur=d?`${NUM[d[1]]||d[1]} ${d[2]}`:text.trim();
+  const am=c.match(/^(\w+)\s+(on|off)?\s*(?:the\s+)?(.+?)(?:\s+(?:to\s+)?(on|off|[a-z]+))?$/); const A=am&&findThing(am[3]); const to=am&&(am[2]||am[4]||""); const C=am&&(civFor(am[1])||civ("OBJECT.EDIT")); const Af=A&&Object.keys(A.set)[0]; const sc=A&&A.set[Af]; const toV=sc&&sc.enum&&sc.enum.find(e=>e===to)||to;
+  if(role==="act"){ out.thing=A?A.name:(am?am[3]:c); } out.civ=C?C.id:"OBJECT.EDIT"; out.to=toV||"?"; out.from=sc&&sc.enum&&toV&&sc.enum.length===2?(sc.enum.find(e=>e!==toV)||""):""; return out; }
+function desireToVocab(text){ const out=[]; const rules=readingRules(); const sents=text.split(/(?<=[.;!?])\s+|\n+/).map(x=>x.trim()).filter(Boolean);
+  for(const s0 of sents){ const s=s0.replace(/[.!?]$/,""); const modal=/\b(never|must not|mustn'?t|do not|don'?t|forbid|forbidden)\b/i.test(s)?"forbidden":/\b(may|can|allowed|permit|permitted|is free to)\b/i.test(s)?"permitted":/\b(always|invariably|at all times|must always)\b/i.test(s)?"necessary":"obligatory";
+    let hit=null,m=null; for(const r of rules){ if(m=s.match(r.re)){ hit=r; break; } }
+    if(!hit){ out.push(`; could not read: "${s0}" — no reading pattern matches (see the reading tab)`); continue; }
+    const slots={}; hit.names.forEach((n,k)=>{ slots[n]=m[k+1]; }); const props={}; const order=hit.names.slice().sort((a,b)=>(a==="act")-(b==="act")); for(const n of order) props[n]=slotProps(slots[n],n==="act"?"act":"");
+    let line=hit.tpl.replace(/\{modality\}/g,modal!=="obligatory"?`[modality=${modal}]`:"").replace(/\{(\w+)(?:\.(\w+))?\}/g,(mm,n,p)=>{ const pr=props[n]; if(!pr) return mm; return pr[p||""]??""; });
+    line=line.replace(/\s+(DIFFERENCE|TIME|CHANGE)\s+""/g,"").replace(/\s{2,}/g," ").trim(); out.push(`${line}   ; ${s0}`); }
   return out.join("\n"); }
 
 /* ───────────── stage 3: commonrule (~/github/commonrule, commonrule.yang container policy). modality · statement · reference-uri · result-uuid · scope · narrative · justified-by · created-at ───────────── */
 const MODALITY={necessary:"◻",possible:"⋄",impossible:"¬⋄",obligatory:"O",permitted:"P",forbidden:"¬P",known:"K"};
 const MODAL_TEXT={necessary:"it is necessary that",possible:"it is possible that",impossible:"it is impossible that",obligatory:"it is required that",permitted:"it is permitted that",forbidden:"it is forbidden that",known:"it is known that"};
 function uuidOf(str){ let h1=0x811c9dc5,h2=0x1b873593; for(const ch of str){ h1=Math.imul(h1^ch.charCodeAt(0),16777619)>>>0; h2=Math.imul(h2^ch.charCodeAt(0),2246822519)>>>0; } const hx=(h1.toString(16).padStart(8,"0")+h2.toString(16).padStart(8,"0")+(h1^h2).toString(16).padStart(8,"0")+((h1*31)>>>0).toString(16).padStart(8,"0")); return `${hx.slice(0,8)}-${hx.slice(8,12)}-4${hx.slice(13,16)}-8${hx.slice(17,20)}-${hx.slice(20,32)}`; }
-/* the policies: one per resolved vocabulary statement. Modality from the vocabulary's [modality=…] facet, else obligatory; the ◻ for PR-04 is attached to every policy whose behavior is reversible */
-function policies(vd){ const n=S.pkg; let i=0; return vd.stmts.filter(st=>st.trig&&st.trig.thing&&st.trig.resolved&&st.actions.some(a=>a.thing&&a.thing.put)).map(st=>{ i++; const T=st.trig, kv=T.resolved.kv; const acts=st.actions.filter(a=>a.thing&&a.thing.put); const held=T.mode==="DIFFERENCE"?` held ${T.time||"?"}`:"";
-    const modality=acts[0].facets.modality||"obligatory"; const statement=`${acts.map(a=>`${a.thing.name} ${a.field}=${a.to}`).join(" and ")} when ${T.thing.name} ${kv.field}=${kv.value}${held}`;
+/* the policies: one per resolved statement. The policy buffer renders each one; code keeps only the links and the modality control */
+function policies(vd){ const n=S.pkg; let i=0; return vd.stmts.filter(st=>st.trig&&st.trig.thing&&st.trig.resolved&&st.actions.some(a=>a.thing&&a.thing.put)).map(st=>{ i++; const T=st.trig, kv=T.resolved.kv, sc=T.resolved.sc; const acts=st.actions.filter(a=>a.thing&&a.thing.put); const held=T.mode==="DIFFERENCE";
+    const modality=acts[0].facets.modality||"obligatory"; const statement=`${acts.map(a=>`${a.thing.name} ${a.field}=${a.to}`).join(" and ")} when ${T.thing.name} ${kv.field}=${kv.value}${held?` held ${T.time||"?"}`:""}`;
     const narrative=st.raw.slice(commentIndex(st.raw)).replace(/^;\s*/,"")||st.src;
     const reversible=acts.every(a=>a.facets.reversibility!=="irreversible"); const consent=acts.map(a=>a.facets.consent).find(c=>c&&c!=="none")||null;
-    return {i,st,T,kv,acts,held,modality,sym:MODALITY[modality],statement,ref:`urn:actuator:${n}#${i}`,uuid:uuidOf(statement),scope:`actuator.${n}`,narrative,justified:[...acts.map(a=>`civ:${a.civ}`),...acts.map(a=>`spec:${a.thing.put.method} ${a.thing.put.path}`),`civ-facets:${Object.entries(acts[0].facets).filter(([k])=>k!=="modality").map(([k,v])=>k+"="+v).join(",")}`],reversible,consent}; }); }
+    const p={i,st,T,kv,acts,held:held?` held ${T.time||"?"}`:"",modality,sym:MODALITY[modality],modalText:MODAL_TEXT[modality],statement,ref:`urn:actuator:${n}#${i}`,uuid:uuidOf(statement),scope:`actuator.${n}`,narrative,pkg:n,EV:"CMD_"+evName(n),MOD:S.mod,reversible,consent,gate:modality==="permitted"||!!consent,
+      forbidden:modality==="forbidden",permitted:modality==="permitted",necessary:modality==="necessary",obligatory:modality==="obligatory",facets:Object.entries(acts[0].facets).filter(([k])=>k!=="modality").map(([k,v])=>k+"="+v).join(","),
+      trig:{thing:T.thing.name,field:kv.field,value:kv.value,kv:`${kv.field}=${kv.value}`,lit:sc.type==="boolean"?kv.value:`"${kv.value}"`,held,time:T.time||"",dur:held?(durOf(T.time)||"0s"):""},
+      actions:acts.map(a=>({thing:a.thing.name,field:a.field,to:a.to,from:a.from,civ:a.civ,civName:(civ(a.civ)||{}).name||"",put:a.thing.put.id,get:a.thing.get?a.thing.get.id:null,method:a.thing.put.method,path:a.thing.put.path,effect:modality==="permitted"?"relax":"tighten"}))};
+    p.justified=[...acts.map(a=>`civ:${a.civ}`),...acts.map(a=>`spec:${a.thing.put.method} ${a.thing.put.path}`),`civ-facets:${p.facets}`]; return p; }); }
+function policyText(p){ ED.policy.errs=[]; try{ return tmpl(ED.policy.src.value,Object.assign({},p,{acts:p.actions})); }catch(e){ ED.policy.errs=[{line:0,sev:"err",msg:e.message}]; return ""; } }
 function renderSyl(vd){ const o=$("#transcript"); const ps=policies(vd); const n=S.pkg;
   while(S.turns.length<vd.lines.filter(L=>L.raw.trim()).length) S.turns.push("— written in "+S.pkg+".rule");
   if(!S.turns.length){ o.innerHTML=`<div class="empty">${S.spec?`say what <b>${esc(S.title)}</b> should do. things it knows: ${things().map(t=>t.name).join(", ")||"none"}`:"select a target first (⌃T)"}</div>`; return; }
-  const go=(t,label)=>`<a data-go="${t}">${label}</a>`; const EV="CMD_"+evName(n);
   o.innerHTML=S.turns.map((sent,i)=>{ const L=vd.lines[i]||{raw:"",errs:[]}; const code=L.raw.slice(0,commentIndex(L.raw)).trim(); const p=ps.find(x=>x.st.line===i);
     return `<div class="turn"><div class="you">${esc(sent)}</div><div class="heard"><span class="lab2">heard</span><input data-line="${i}" value="${esc(code).replace(/"/g,"&quot;")}" title="the reading in the vocabulary — correct it here"></div>${L.errs.filter(e=>e.sev!=="info").map(e=>`<div class="note ${e.sev}"><span class="lab2"></span><span class="${e.sev}">${esc(e.msg)}</span></div>`).join("")}${p?polHtml(p):""}</div>`; }).join("");
 }
-function polHtml(p){ const n=S.pkg; const go=(t,label)=>`<a data-go="${t}">${label}</a>`; const EV="CMD_"+evName(n); const T=p.T; const row=(lab,val,cls="")=>`<span class="lab ${cls}">${lab}</span><span class="val">${val}</span>`;
+function polHtml(p){ const n=S.pkg; const go=(t,label)=>`<a data-go="${t}">${label}</a>`; const T=p.T; const row=(lab,val,cls="")=>`<span class="lab ${cls}">${lab}</span><span class="val">${val}</span>`;
   const sel=`<select data-pol="${p.i}" title="modality (commonrule modality-type)">${Object.entries(MODALITY).filter(([k])=>["obligatory","permitted","forbidden","necessary"].includes(k)).map(([k,v])=>`<option value="${k}" ${k===p.modality?"selected":""}>${v} ${k}</option>`).join("")}</select>`;
-  let h=`<div class="pol"><div class="hd">${sel}<span class="q">"${esc(p.statement)}"</span><span class="u"><span class="fld">≝</span> ${esc(p.ref)}</span><span class="u"><span class="fld">∴</span> ${p.uuid}</span></div>`;
-  h+=row("narrative",`<span class="q">"${esc(p.narrative)}"</span>`);
-  h+=row("scope",`${esc(p.scope)}`)+row("justified by",p.justified.map(j=>`<span class="u">${esc(j)}</span>`).join(" · "));
-  h+=row("major",`<span class="maj">${MODAL_TEXT[p.modality]} when ${esc(T.thing.name)} reports ${esc(p.kv.field+"="+p.kv.value)}${p.held?" and that has held "+esc(T.time):""}, ${p.acts.map(a=>esc(a.thing.name)+" is "+esc(a.to)).join(" and ")}</span>`);
-  h+=row("minor",`${esc(T.thing.name)} reports ${esc(p.kv.field+"="+p.kv.value)} <span class="u">· ${go("api:payload","POST /t/"+esc(n))} {${esc(T.thing.name)}, ${esc(p.kv.field)}} → ${go("ide:rule","when "+EV+(p.held?" for "+(durOf(T.time)||"?"):""))}</span>`);
-  for(const a of p.acts){ const C=civ(a.civ); const concl=p.modality==="forbidden"?`the command is refused: no ${esc(a.thing.put.id)}, the token is logged and dropped`:p.modality==="permitted"?`${esc(S.mod)}::${esc(a.thing.put.id)} may run once approval is granted · relax (PR-07)`:p.modality==="necessary"?`${esc(S.mod)}::${esc(a.thing.put.id)} and then assert ${esc(a.thing.name)} is "${esc(a.to)}"`:`${esc(S.mod)}::${esc(a.thing.put.id)} ${esc(a.thing.name)} "${esc(a.to)}" · tighten`;
-    h+=row("∴",`${concl} <span class="u">· <span class="civ">${esc(a.civ)}</span>${C?" "+esc(C.name):""}${a.from!=null?` · only while it is "${esc(a.from)}"`:""}${p.consent?" · consent="+esc(p.consent)+" → approval gate":""}</span>`,"sy"); }
-  if(p.modality!=="forbidden") h+=row(p.reversible?"◻":"¬⋄",`<span class="q">"${p.acts.map(a=>esc(a.thing.name)).join(", ")} ${p.reversible?"returns to the observed prior on revert":"cannot be returned to a prior state"}"</span> <span class="u">PR-04 · ${p.reversible?go("ide:rule","when "+EV+"_REVERT"):"<span class=\"err\">no inverse possible — the catalog marks "+esc(p.acts[0].civ)+" irreversible</span>"}</span>`,"sy");
+  const lines=policyText(p).split("\n").filter(l=>l.trim()); const head=lines.shift()||""; const hd=head.replace(/^\S+\s*/,"");
+  let h=`<div class="pol"><div class="hd">${sel}<span class="q">${esc(hd.split("\t")[0])}</span>${hd.includes("\t")?`<span class="u">${esc(hd.split("\t").slice(1).join(" "))}</span>`:""}</div>`;
+  for(const l of lines){ const k=l.indexOf("\t"); const lab=k>=0?l.slice(0,k):"", val=k>=0?l.slice(k+1):l; h+=row(esc(lab),esc(val).replace(/\b([A-Z]+(?:\.[A-Z]+)+)\b/g,'<span class="civ">$1</span>'),/^[^A-Za-z]/.test(lab)&&lab?"sy":""); }
   h+=row("derives",`<span class="u">${go("model:yang:0",esc(n)+".yang trigger/{"+[T.thing.name,p.kv.field,...p.acts.map(a=>a.thing.name)].map(esc).join(",")+"}")} · ${go("ide:rule",esc(n)+".rule")} · ${go("action:graph","action model "+p.acts.map(a=>esc(a.thing.put.id)).join(", "))} · ${go("api:spec","inbound spec /t/"+esc(n))} · ${go("api:outbound","outbound "+p.acts.map(a=>esc(a.thing.put.method+" "+a.thing.put.path)).join(", "))}</span>`);
   return h+`</div>`;
 }
@@ -850,24 +911,11 @@ $("#transcript").addEventListener("click",e=>{ const a=e.target.closest("a[data-
 function pipeline(){ vd=parseVocab(ED.vocab.src.value); const ok=vd.stmts.filter(st=>st.trig&&st.trig.thing&&st.trig.resolved&&st.actions.some(a=>a.thing&&a.thing.put));
   if(ok.length){ const {rule,yang}=codegen(ok); ED.rule.src.value=rule; if(!MODS.length) addModule(""); trigEd().src.value=yang; }
   refresh(); }
-function codegen(stmts){ const n=S.pkg, EV="CMD_"+evName(n), M=S.mod; const leaves=new Map(), tds=new Map(); const r=[]; const rev=new Map(); const ps=policies(vd);
+function codegen(stmts){ const n=S.pkg, EV="CMD_"+evName(n), M=S.mod; const leaves=new Map(), tds=new Map(); const ps=policies(vd); const revs=[];
   const leaf=(name,sc,mand)=>{ if(leaves.has(name)) return; let type="string"; if(sc){ const y=schemaToYang(sc); if(y.ref) type=y.ref; else if(y.enums){ type=`${name}-value`; tds.set(type,y); } else type=y.inline.replace(/\s*\{.*$/,""); } leaves.set(name,{type,mand}); };
-  const pad=(a,b)=>b?a+" ".repeat(Math.max(1,44-a.length))+"; "+b:a;
-  r.push(`rule ${n} {`,`  context "actuator.${n}"`);
-  ps.forEach(p=>{ const T=p.T, kv=p.kv, sc=T.resolved.sc; const lit=sc.type==="boolean"?kv.value:`"${kv.value}"`; leaf(T.thing.name,null,true); leaf(kv.field,sc,false);
-    r.push(``,pad(`  when ${EV}${T.mode==="DIFFERENCE"?" for "+(durOf(T.time)||"0s"):""} {`,`${p.sym} ${p.ref}`),`    if ?${kv.field} == ${lit} {`);
-    if(p.modality==="forbidden"){ r.push(pad(`      log "¬P ${p.ref}: ${p.statement}"`),`      done`); r.push(`    }`,`  }`); return; }
-    if(p.modality==="permitted"||p.consent) r.push(pad(`      demand approval --requisite`));
-    for(const a of p.acts){ const B=a.thing; leaf(B.name,null,true); const prior="prior_"+B.name; const guard=a.from!=null&&B.get;
-      if(B.get&&p.reversible){ r.push(pad(`      set ${prior} = [${M}::${B.get.id} ?${B.name}]`)); rev.set(B.name,`[${M}::${B.put.id} ?${B.name} $${prior}]`); }
-      else if(B.get&&guard) r.push(pad(`      let ${prior} = [${M}::${B.get.id} ?${B.name}]`,"observe"));
-      if(guard) r.push(pad(`      if ${p.reversible?"$":"@"}${prior} == "${a.from}" {`));
-      r.push(pad(`${guard?"        ":"      "}[${M}::${B.put.id} ?${B.name} "${a.to}"]`));
-      if(p.modality==="necessary") r.push(pad(`${guard?"        ":"      "}assert [${M}::${B.get?B.get.id:B.put.id} ?${B.name}] == "${a.to}"`));
-      if(guard) r.push(`      }`); }
-    r.push(`    }`,`  }`); });
-  if(rev.size){ r.push(``,pad(`  when ${EV}_REVERT {`)); for(const l of rev.values()) r.push(`    ${l}`); r.push(`  }`); }
-  r.push(`}`,``);
+  for(const p of ps){ leaf(p.T.thing.name,null,true); leaf(p.kv.field,p.T.resolved.sc,false); for(const a of p.acts){ leaf(a.thing.name,null,true); if(a.thing.get&&p.reversible&&!p.forbidden){ const inv=`[${M}::${a.thing.put.id} ?${a.thing.name} $prior_${a.thing.name}]`; if(!revs.includes(inv)) revs.push(inv); } } }
+  ED.codet.errs=[]; let rule=""; try{ rule=tmpl(ED.codet.src.value,{pkg:n,EV,MOD:M,policies:ps.map(p=>Object.assign({},p,{acts:p.actions})),revs}); }catch(e){ ED.codet.errs=[{line:0,sev:"err",msg:e.message}]; rule=ED.rule.src.value; }
+  const r=[rule.replace(/\n{3,}/g,"\n\n").trim(),""];
   const y=[`module ${n} {`,`  yang-version 1.1;`,`  namespace "urn:actuator:${n}";`,`  prefix ${n};`]; const imps=new Set([...leaves.values()].map(l=>l.type.split(":")[0]).filter(p=>PREFIX_MOD[p])); for(const p of imps) y.push(`  import ${PREFIX_MOD[p]} { prefix ${p}; }`);
   y.push(``,`  description "Payload of the ${n} listener.";`,`  reference "${ps.map(p=>p.ref).join(" ")}";`);
   for(const [name,td] of tds) y.push(``,`  typedef ${name} {`,`    type enumeration { ${td.enums.map(e=>`enum "${e}";`).join(" ")} }`,`  }`);
@@ -901,7 +949,7 @@ function cpnToRule(){ const text=ED.cpn.src.value; ED.cpn.errs=[]; const nets=[]
   if(ED.cpn.errs.length||!nets.length) return;
   const unTcl=e=>e.replace(/\$r\((\w+)\)/g,"?$1").replace(/\s+eq\s+/g," == ").replace(/\s+ne\s+/g," != ").replace(/\s*&&\s*/g," and ").replace(/\s*\|\|\s*/g," or ").replace(/!\(([^)]*)\)/g,"not ($1)");
   const leaves=[...ym.leaves.keys()]; const sets=new Set(); const r=[`rule ${S.pkg} {`,`  context "actuator.${S.pkg}"`]; const revs=[];
-  const pad=(a,b)=>b?a+" ".repeat(Math.max(1,44-a.length))+"; "+b:a;
+  const pad=(a,b)=>b?a+"   ; "+b:a;
   for(const net of nets){ r.push(``,pad(`  when ${net.event}${net.dwell?" for "+net.dwell:""} {`,net.note&&net.trans.some(t=>/^refuse/.test(t.name))?(net.note.match(/^(\S+ \S+?):?(?:\s|$)/)||[,net.note])[1]:net.note)); const byIn={}; for(const tr of net.trans) (byIn[tr.in]=byIn[tr.in]||[]).push(tr);
     const start=net.places.find(p=>p.startsWith("inbox"))||(net.trans[0]||{}).in; let open=[]; const seen=new Set();
     const walk=(place,depth)=>{ const ts=(byIn[place]||[]).filter(t=>!seen.has(t)); for(const tr of ts){ seen.add(tr); const conds=tr.guard?tr.guard.split(/\s*&&\s*(?![^(]*\))/).map(unTcl):[];
@@ -1022,12 +1070,12 @@ src.addEventListener("input",()=>{ edited(ed.name);
   const inCmd=before.lastIndexOf("[")>before.lastIndexOf("]");
   if(S.cur==="rule"&&(ch==="["||ch==="?"||ch==="@"||ch==="$"||/::$/.test(before)||(ch===" "&&inCmd)||(ch===" "&&/^\s*(let\s+\w+\s*=|demand)\s$/.test(before)))) openMenu();
   else if(isYang()&&/^\s*type\s$/.test(before)) openMenu();
-  else if(S.cur==="vocab"&&(/\b(THING|CHANGE|DIFFERENCE|TIME)\s$/.test(before)||/\b(THING|CHANGE|DIFFERENCE|TIME)\s"[^"]*$/.test(before))) openMenu();
+  else if(S.cur==="vocab"&&new RegExp(`\\b(${vkeys().join("|")})\\s("[^"]*)?$`).test(before)) openMenu();
   else if(S.menu) openMenu(); });
 src.addEventListener("scroll",()=>{ if(S.menu) drawMenu(); });
 src.addEventListener("blur",()=>setTimeout(()=>{ if(document.activeElement!==ed.hl) closeMenu(); },100));
 }
-wire(ED.rule); wire(ED.api); wire(ED.cpn);
+wire(ED.rule); wire(ED.api); wire(ED.cpn); for(const k of XF) wire(ED[k]);
 /* the omnibox: each utterance is a turn; the reading of it is one vocabulary line, which the person can correct in place */
 S.turns=[];
 function say(text){ const t=text.trim(); if(!t) return; for(const sent of t.split(/(?<=[.;!?])\s+(?=\S)/)){ S.turns.push(sent); ED.vocab.src.value=(ED.vocab.src.value?ED.vocab.src.value+"\n":"")+desireToVocab(sent); } edited("vocab"); $("#transcript").scrollTop=1e9; }
@@ -1035,10 +1083,10 @@ $("#omni").addEventListener("submit",e=>{ e.preventDefault(); say($("#desire").v
 document.addEventListener("selectionchange",()=>{ const ed=allEds().find(x=>x.hl===document.activeElement); if(ed&&doc){ if(S.cur!==ed.name) activate(ed.name); const cur=lineAt(src.selectionStart); hl.querySelectorAll(".cur").forEach(x=>x.classList.remove("cur")); const divs=hl.querySelectorAll(":scope > div"); if(divs[cur]) divs[cur].classList.add("cur"); renderHint(); } });
 
 const PANES=[null,"api","ide","model","action"];
-function cycleTab(n){ const pane=$("#"+PANES[n]); const tabs=[...pane.querySelectorAll(".tab[data-tab]")].filter(t=>t.dataset.tab!=="+"); if(!tabs.length) return; const i=tabs.findIndex(t=>t.classList.contains("on")); const next=tabs[(i+1)%tabs.length].dataset.tab; setTab(PANES[n],next); if(next==="rule"||next.startsWith("yang:")) edOf(next).src.focus(); }
+function cycleTab(n){ const pane=$("#"+PANES[n]); const tabs=[...pane.querySelectorAll(".tab[data-tab]")].filter(t=>t.dataset.tab!=="+"); if(!tabs.length) return; const i=tabs.findIndex(t=>t.classList.contains("on")); const next=tabs[(i+1)%tabs.length].dataset.tab; setTab(PANES[n],next); if(next==="rule"||next.startsWith("yang:")||XF.includes(next)) edOf(next).src.focus(); }
 function setTab(pane,tab){ if(tab==="+"){ showModMenu(); return; }
-  S.tabs[pane]=tab; if(pane==="ide"){ $("#pipe").style.display=tab==="desire"?"flex":"none"; $("#rule-ed").style.display=tab==="rule"?"block":"none"; $('.repl-in[data-pane="ide"]').style.display=tab==="rule"?"":"none"; if(tab==="desire") $("#desire").focus(); ED.rule.hint.style.display=tab==="desire"?"none":""; } refresh(); document.querySelectorAll(`#${pane} .tab[data-tab]`).forEach(t=>t.classList.toggle("on",t.dataset.tab===tab)); }
-document.querySelectorAll(".pane").forEach(p=>p.addEventListener("click",e=>{ const t=e.target.closest(".tab[data-tab]"); if(t){ setTab(p.id,t.dataset.tab); const tab=t.dataset.tab; if(tab==="rule"||tab.startsWith("yang:")) edOf(tab).src.focus(); if(p.id==="api"&&tab==="spec") ED.api.src.focus(); if(p.id==="action"&&tab==="text") ED.cpn.src.focus(); } }));
+  S.tabs[pane]=tab; if(pane==="ide"){ $("#pipe").style.display=tab==="desire"?"flex":"none"; $("#rule-ed").style.display=tab==="rule"?"block":"none"; for(const [k,id] of [["reading","rd-ed"],["grammar","gr-ed"],["policy","po-ed"],["codet","co-ed"]]) $("#"+id).style.display=tab===k?"block":"none"; ED.rule.hint.style.display=tab==="desire"?"none":""; $('.repl-in[data-pane="ide"]').style.display=tab==="rule"?"":"none"; if(tab==="desire") $("#desire").focus(); ED.rule.hint.style.display=tab==="desire"?"none":""; } refresh(); document.querySelectorAll(`#${pane} .tab[data-tab]`).forEach(t=>t.classList.toggle("on",t.dataset.tab===tab)); }
+document.querySelectorAll(".pane").forEach(p=>p.addEventListener("click",e=>{ const t=e.target.closest(".tab[data-tab]"); if(t){ setTab(p.id,t.dataset.tab); const tab=t.dataset.tab; if(tab==="rule"||tab.startsWith("yang:")||XF.includes(tab)) edOf(tab).src.focus(); if(p.id==="api"&&tab==="spec") ED.api.src.focus(); if(p.id==="action"&&tab==="text") ED.cpn.src.focus(); } }));
 
 /* the target's OpenAPI, read as the YANG module it amounts to: one rpc per operation. Read-only; it is where [ALIAS::verb] comes from */
 function specToYang(){ const n=S.slug+"-api"; const t=[`// derived from OpenAPI "${S.title}" v${(S.spec.info||{}).version||"?"} — not yours to edit`,`// its namespace in Anemos is ${S.mod}:: (the last word of the title), its events none: a REST target reports nothing`,`module ${n} {`,`  yang-version 1.1;`,`  namespace "urn:actuator:target:${S.slug}";`,`  prefix ${S.alias};`,``];
@@ -1096,7 +1144,7 @@ const YLIB=[["avx-common",`module avx-common {
   }
 }
 `]];
-function showModMenu(){ const m=$("#model-menu"); m.innerHTML=[`<div class="item" data-i="new"><span class="ico">＋</span><span class="lbl">new module</span><span class="det">${esc(S.slug||"x")}-types → ${nsOf((S.slug||"x")+"-types")}_</span></div>`,...YLIB.map(([n],i)=>`<div class="item" data-i="${i}"><span class="ico">≡</span><span class="lbl">${n}.yang</span><span class="det">→ ${nsOf(n)}_ events · [${nsOf(n)}:: commands</span></div>`)].join("")+`<div class="foot"><span>import a YANG module · its name is its namespace</span></div>`; m.style.display="block";
+function showModMenu(){ const m=$("#model-menu"); m.innerHTML=[`<div class="item" data-i="new"><span class="ico">＋</span><span class="lbl">new module</span><span class="det">${esc(S.slug||"x")}-types → ${nsOf((S.slug||"x")+"-types")}_</span></div>`,...YLIB.map(([n,txt],i)=>{ const pf=(txt.match(/\n\s*prefix\s+([\w-]+)/)||[])[1]; return `<div class="item" data-i="${i}"><span class="ico">≡</span><span class="lbl">${n}.yang</span><span class="det">prefix ${pf||"—"} → ${nsOf(n,pf)}_ events · [${nsOf(n,pf)}:: commands</span></div>`; })].join("")+`<div class="foot"><span>import a YANG module · its name is its namespace</span></div>`; m.style.display="block";
   const close=()=>{ m.style.display="none"; document.removeEventListener("mousedown",off); }; const off=e=>{ if(!m.contains(e.target)) close(); }; setTimeout(()=>document.addEventListener("mousedown",off),0);
   m.onmousedown=e=>{ const it=e.target.closest(".item"); if(!it) return; e.preventDefault(); close(); const i=it.dataset.i; if(i==="new"){ const n=MODS.length; addModule(`module ${S.slug||"x"}-types {\n  yang-version 1.1;\n  namespace "urn:actuator:${S.slug||"x"}-types";\n  prefix t${n};\n\n}\n`,true); } else addModule(YLIB[+i][1],true); }; }
 /* ───────────── target picker (REFERENCE.SELECT; upload is TRANSFER.IMPORT) ───────────── */
@@ -1162,6 +1210,83 @@ const DEMO_TYPES=`module lamp-types {
   }
 }
 `;
+const READING0=`; reading — how an utterance is tightened into the vocabulary. First matching pattern wins.
+; slots: {x} the text · {x.thing} {x.kv} {x.dur} {x.civ} {x.to} {x.from} resolved against the target · {modality} from never/may/always
+after {time} of {clause}, (then )?{act}                    => WHEN THING "{clause.thing}" DIFFERENCE "{clause.kv}" TIME "{time.dur}" {act.civ} THING "{act.thing}" DIFFERENCE "{act.from}" CHANGE "{act.to}" {modality}
+(when|whenever|once|if|as soon as) {clause}, (then )?{act} => WHEN THING "{clause.thing}" CHANGE "{clause.kv}" {act.civ} THING "{act.thing}" DIFFERENCE "{act.from}" CHANGE "{act.to}" {modality}
+(never |always |do not |don't |may )?{act} (when|whenever|once|if|while) {clause} => WHEN THING "{clause.thing}" CHANGE "{clause.kv}" {act.civ} THING "{act.thing}" DIFFERENCE "{act.from}" CHANGE "{act.to}" {modality}
+`;
+const GRAMMAR0=`(* vocabulary — ISO 14977 EBNF, the style of commonrule.ebnf.
+   "WORD" is a keyword; string civ facets are token classes.
+   the policy stage reads these node names: trigger thing kv time action civ from to facets *)
+statement = "WHEN", trigger, { action }, [ facets ] ;
+trigger   = thing, ( change | held ) ;
+change    = "CHANGE", kv ;
+held      = "DIFFERENCE", kv, "TIME", time ;
+action    = [ civ ], thing, [ from ], "CHANGE", to ;
+from      = "DIFFERENCE", string ;
+thing     = "THING", string ;
+kv        = string ;
+time      = string ;
+to        = string ;
+`;
+const POLICY0=`{{sym}} "{{statement}}"	≝ {{ref}} ∴ {{uuid}}
+narrative	"{{narrative}}"
+scope	{{scope}}
+justified by	{{#acts}}civ:{{civ}} · spec:{{method}} {{path}} · {{/acts}}facets:{{facets}}
+major	{{modalText}} when {{trig.thing}} reports {{trig.kv}}{{#trig.held}} and that has held {{trig.time}}{{/trig.held}}, {{#acts}}{{thing}} is {{to}}{{/acts}}
+minor	{{trig.thing}} reports {{trig.kv}} → POST /t/{{pkg}} { {{trig.thing}}, {{trig.field}} }{{#trig.held}} · dwell {{trig.dur}}{{/trig.held}}
+{{#acts}}
+∴	{{#forbidden}}the command is refused: no {{put}}, the token is logged and dropped{{/forbidden}}{{#permitted}}{{MOD}}::{{put}} {{thing}} "{{to}}" once approval is granted · relax (PR-07){{/permitted}}{{#necessary}}{{MOD}}::{{put}} {{thing}} "{{to}}", then assert it holds{{/necessary}}{{#obligatory}}{{MOD}}::{{put}} {{thing}} "{{to}}" · tighten{{/obligatory}} · {{civ}} {{civName}}{{#from}} · only while it is "{{from}}"{{/from}}
+{{/acts}}
+{{^forbidden}}
+{{#reversible}}◻{{/reversible}}{{^reversible}}¬⋄{{/reversible}}	"{{#acts}}{{thing}} {{/acts}}{{#reversible}}returns to the observed prior on revert{{/reversible}}{{^reversible}}cannot be returned to a prior state{{/reversible}}" · PR-04
+{{/forbidden}}
+`;
+const CODE0=`rule {{pkg}} {
+  context "actuator.{{pkg}}"
+{{#policies}}
+
+  when {{EV}}{{#trig.held}} for {{trig.dur}}{{/trig.held}} {   ; {{sym}} {{ref}}
+    if ?{{trig.field}} == {{trig.lit}} {
+{{#forbidden}}
+      log "¬P {{ref}}: {{statement}}"
+      done
+{{/forbidden}}
+{{#gate}}
+      demand approval --requisite
+{{/gate}}
+{{^forbidden}}
+{{#acts}}
+{{#get}}
+      set prior_{{thing}} = [{{MOD}}::{{get}} ?{{thing}}]
+{{/get}}
+{{#from}}
+      if $prior_{{thing}} == "{{from}}" {
+{{/from}}
+{{#from}}  {{/from}}      [{{MOD}}::{{put}} ?{{thing}} "{{to}}"]
+{{#necessary}}
+{{#from}}  {{/from}}      assert [{{MOD}}::{{get}} ?{{thing}}] == "{{to}}"
+{{/necessary}}
+{{#from}}
+      }
+{{/from}}
+{{/acts}}
+{{/forbidden}}
+    }
+  }
+{{/policies}}
+{{#revs.length}}
+
+  when {{EV}}_REVERT {
+{{#revs}}
+    {{.}}
+{{/revs}}
+  }
+{{/revs.length}}
+}
+`;
+ED.reading.src.value=READING0; ED.grammar.src.value=GRAMMAR0; ED.policy.src.value=POLICY0; ED.codet.src.value=CODE0;
 const Q=new URLSearchParams(location.search);
 if(Q.get("demo")==="home"){ loadSpec(CATALOG[0].spec); addModule(YLIB[0][1]); say("when the presence sensor detects someone is there, turn on the lights. after 10 minutes of no one there, turn off the lights. never turn the lights off when someone is there."); if(Q.get("tab")) setTab("ide",Q.get("tab")); if(Q.get("action")) setTab("action",Q.get("action")); if(Q.get("model")) setTab("model",Q.get("model")); $("#desire").focus(); renderHint(); }
 else if(Q.get("demo")){ addModule(DEMO_YANG); addModule(DEMO_TYPES); ED.rule.src.value=DEMO_RULE; loadSpec(CATALOG[1].spec); if(Q.get("tab")) setTab("ide",Q.get("tab")); if(Q.get("model")) setTab("model",Q.get("model")); if(Q.get("action")) setTab("action",Q.get("action"));
