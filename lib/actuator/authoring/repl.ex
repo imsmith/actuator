@@ -4,7 +4,7 @@ defmodule Actuator.Authoring.Repl do
   where it belongs in the record.
 
       api     /t/NAME · field NAME [TYPE] [mandatory] · drop NAME · target SPEC
-      model   namespace NS (for the pane's module) · import MODULE
+      model   namespace NS (for the pane's module) · import MODULE · module NAME (a new one)
       action  transition NAME { in {P r} out {Q $r} } · guard STEP {EXPR}
       ide     target SPEC · import MODULE · when …, or any handler statement
   """
@@ -102,6 +102,28 @@ defmodule Actuator.Authoring.Repl do
     module = pane |> String.split(":", parts: 2) |> Enum.at(1) |> blank(r.name)
 
     cond do
+      m = Regex.run(~r/^module\s+([a-z][\w.-]*)$/, t) ->
+        name = Enum.at(m, 1)
+
+        cond do
+          name == r.name ->
+            Loop.bus(loop, pane, "#{name} is this package's module")
+
+          Map.has_key?(loop.catalog.modules, name) ->
+            Loop.bus(loop, pane, "#{name} exists: import #{name}")
+
+          true ->
+            source = "module #{name} {\n  namespace \"urn:#{name}\";\n  prefix #{name};\n}\n"
+            catalog = %{loop.catalog | modules: Map.put(loop.catalog.modules, name, source)}
+
+            Loop.derive(%{
+              loop
+              | catalog: catalog,
+                record: %{r | imports: Enum.uniq(r.imports ++ [name])}
+            })
+            |> Loop.bus(pane, "module #{name}: new, imported, yours to edit")
+        end
+
       m = Regex.run(~r/^namespace\s+([A-Za-z]\w*)$/, t) ->
         ns = Enum.at(m, 1) |> String.upcase()
 
@@ -123,7 +145,11 @@ defmodule Actuator.Authoring.Repl do
         |> Loop.bus(pane, "leaf #{name}")
 
       true ->
-        Loop.bus(loop, pane, "model prompt: namespace NS · import MODULE · leaf NAME { type T; }")
+        Loop.bus(
+          loop,
+          pane,
+          "model prompt: namespace NS · import MODULE · module NAME (new) · leaf NAME { type T; }"
+        )
     end
   end
 

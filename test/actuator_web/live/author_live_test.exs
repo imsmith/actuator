@@ -124,4 +124,39 @@ defmodule ActuatorWeb.AuthorLiveTest do
     assert has_element?(view, "#buf-model\\:shed")
     assert has_element?(view, "#bus", "import shed")
   end
+
+  test "module NAME at the model prompt creates, stores and imports a new module", %{conn: conn} do
+    {:ok, view, _} = live(conn, ~p"/author")
+
+    view
+    |> form("#prompt-model-untitled", %{"pane" => "model:untitled", "line" => "module barn"})
+    |> render_submit()
+
+    assert Actuator.YangModules.get_by_name("barn")
+    assert has_element?(view, "#buf-model\\:barn:not([data-readonly])")
+
+    assert has_element?(view, "#tabs-model [aria-selected=true]", "barn.yang") or
+             has_element?(view, "#bus", "module barn")
+  end
+
+  test "an imported module edited in place is stored and re-derived; a bad edit is refused", %{
+    conn: conn
+  } do
+    {:ok, _} = Actuator.YangModules.upsert_source(@shed_yang)
+    {:ok, view, _} = live(conn, ~p"/author")
+
+    view
+    |> form("#prompt-model-untitled", %{"pane" => "model:untitled", "line" => "import shed"})
+    |> render_submit()
+
+    edited = String.replace(@shed_yang, "enum shut;", "enum shut; enum ajar;")
+    render_hook(view, "edit", %{"buffer" => "model:shed", "text" => edited, "caret" => 0})
+    assert Actuator.YangModules.get_by_name("shed").source =~ "ajar"
+    assert has_element?(view, "#bus", "shed edited")
+
+    render_hook(view, "edit", %{"buffer" => "model:shed", "text" => "module shed {", "caret" => 0})
+
+    assert_push_event(view, "buffer", %{buffer: "model:shed", lints: [_ | _]})
+    assert Actuator.YangModules.get_by_name("shed").source =~ "ajar"
+  end
 end

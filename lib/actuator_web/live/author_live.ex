@@ -238,11 +238,26 @@ defmodule ActuatorWeb.AuthorLive do
   defp blank("", default), do: default
   defp blank(v, _), do: v
 
-  # One loop step: run it, push every buffer that changed to its hook.
+  # One loop step: run it, push every buffer that changed to its hook. A
+  # module the loop created or edited is stored next to the admin's modules.
   defp step(socket, f, opts \\ []) do
     before = socket.assigns.loop
     loop = f.(before)
     except = opts[:except]
+
+    loop =
+      Enum.reduce(loop.catalog.modules, loop, fn {name, source}, loop ->
+        case before.catalog.modules[name] do
+          ^source ->
+            loop
+
+          _ ->
+            case Actuator.YangModules.upsert_source(source) do
+              {:ok, _} -> loop
+              {:error, cs} -> Loop.bus(loop, "model:#{name}", "not stored: " <> first_error(cs))
+            end
+        end
+      end)
 
     socket =
       Enum.reduce(loop.buffers, socket, fn {key, text}, socket ->
@@ -271,10 +286,19 @@ defmodule ActuatorWeb.AuthorLive do
         end
       end)
 
+    new_module = Enum.find(loop.record.imports, &(&1 not in before.record.imports))
+
     tabs =
-      if loop.record.name != before.record.name,
-        do: Map.put(socket.assigns.tabs, "model", "model:#{loop.record.name}"),
-        else: socket.assigns.tabs
+      cond do
+        loop.record.name != before.record.name ->
+          Map.put(socket.assigns.tabs, "model", "model:#{loop.record.name}")
+
+        new_module && Map.has_key?(loop.buffers, "model:#{new_module}") ->
+          Map.put(socket.assigns.tabs, "model", "model:#{new_module}")
+
+        true ->
+          socket.assigns.tabs
+      end
 
     socket |> assign(:loop, loop) |> assign(:tabs, tabs)
   end
@@ -392,7 +416,6 @@ defmodule ActuatorWeb.AuthorLive do
               loop={@loop}
               hidden={@tabs["model"] != m}
               lang="yang"
-              readonly={m != "model:#{@pkg}"}
             />
             <form
               id="module-upload"
@@ -407,7 +430,7 @@ defmodule ActuatorWeb.AuthorLive do
             </form>
             <.prompt
               pane={@tabs["model"]}
-              placeholder="leaf name { type t; } · namespace NAME · import module"
+              placeholder="leaf name { type t; } · namespace NAME · import module · module name (new)"
               options={Enum.map(Map.keys(@loop.catalog.modules) |> Enum.sort(), &"import #{&1}")}
             />
           </div>

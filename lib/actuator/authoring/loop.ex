@@ -575,12 +575,36 @@ defmodule Actuator.Authoring.Loop do
             ])
         end
 
+      Map.has_key?(loop.catalog.modules, name) ->
+        # An imported module edited in place: the catalog copy follows the
+        # buffer and everything re-derives. The front end persists the copy.
+        case ExYang.parse(text) do
+          {:ok, %ExYang.Model.Module{name: declared}} when declared == name ->
+            catalog = %{loop.catalog | modules: Map.put(loop.catalog.modules, name, text)}
+            derive(%{loop | catalog: catalog}) |> bus("model:#{name}", "#{name} edited")
+
+          {:ok, %ExYang.Model.Module{name: declared}} ->
+            refuse(loop, "model:#{name}", text, [
+              %{
+                line: 0,
+                msg: "this buffer is #{name}; the text declares module #{declared}",
+                sev: :err
+              }
+            ])
+
+          {:ok, _} ->
+            refuse(loop, "model:#{name}", text, [
+              %{line: 0, msg: "must be a module, not a submodule", sev: :err}
+            ])
+
+          {:error, reason} ->
+            refuse(loop, "model:#{name}", text, [
+              %{line: 0, msg: inspect(reason) |> String.slice(0, 200), sev: :err}
+            ])
+        end
+
       true ->
-        bus(
-          loop,
-          "model:#{name}",
-          "#{name} is imported: drop a new version of it on this pane, or edit catalog/terms/#{name}.yang"
-        )
+        bus(loop, "model:#{name}", "#{name} is not a known module")
     end
   end
 
