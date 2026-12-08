@@ -141,7 +141,9 @@ defmodule Actuator.Authoring.Repl do
 
         case Regex.run(
                ~r/transition #{Regex.escape(step)} \{\n  in  \{[^}]*\}\n(  guard \{local \{[^\n]*\}\}\n)?/,
-               cpn, return: :index) do
+               cpn,
+               return: :index
+             ) do
           nil ->
             Loop.bus(loop, "action", "no transition #{step}")
 
