@@ -8,19 +8,19 @@ const DEBOUNCE_MS = 150
 
 const esc = s => s.replace(/[&<>]/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;"}[c]))
 
-// The byte-free split of a line into code and comment: the first ; or #
-// outside double quotes starts the comment. JSON buffers have none.
+// The split of a line into code and comment: the first comment character
+// outside double quotes starts the comment. `;` for the rule and the
+// transcript, `#` for cpn-spec, none for JSON and YANG.
+const COMMENT = {rule: ";", text: ";", cpn: "#"}
 function splitComment(line, lang) {
-  if (lang === "json") return [line, ""]
+  const mark = COMMENT[lang]
+  if (!mark) return [line, ""]
   let q = false
   for (let i = 0; i < line.length; i++) {
     const c = line[i]
     if (q) { if (c === "\\") i++; else if (c === '"') q = false }
     else if (c === '"') q = true
-    else if (c === ";" || c === "#") {
-      if (c === "#" && i === 0 && lang !== "cpn") return [line, ""]
-      return [line.slice(0, i), line.slice(i)]
-    }
+    else if (c === mark) return [line.slice(0, i), line.slice(i)]
   }
   return [line, ""]
 }
