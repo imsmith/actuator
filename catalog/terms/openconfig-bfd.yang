@@ -1,0 +1,22 @@
+module openconfig-bfd {
+  yang-version 1.1;
+  namespace "http://openconfig.net/yang/bfd";
+  prefix oc-bfd;
+  // stub: the real module is state only; the notification is added here to show the derived BFD_ namespace
+
+  typedef bfd-session-state { type enumeration { enum UP; enum DOWN; enum ADMIN_DOWN; } }
+
+  container bfd {
+    container sessions {
+      list session {
+        key "id";
+        leaf id { type string; }
+        leaf session-state { type bfd-session-state; config false; }
+      }
+    }
+  }
+  notification session-state-change {
+    leaf id { type string; }
+    leaf session-state { type bfd-session-state; }
+  }
+}

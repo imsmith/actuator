@@ -1,0 +1,21 @@
+module avx-common {
+  yang-version 1.1;
+  namespace "urn:aviatrix:common";
+  prefix avx;
+  import ietf-yang-types { prefix yang; }
+
+  typedef gateway-name { type string { pattern "[a-z0-9-]+"; } }
+
+  rpc reboot-gateway {
+    description "Restart a gateway in place.";
+    input { leaf gateway { type gateway-name; mandatory true; } }
+  }
+  rpc isolate-gateway {
+    description "Detach a gateway from the transit until released.";
+    input { leaf gateway { type gateway-name; mandatory true; } leaf reason { type string; } }
+  }
+  notification gateway-down {
+    leaf gateway { type gateway-name; }
+    leaf since { type yang:date-and-time; }
+  }
+}
