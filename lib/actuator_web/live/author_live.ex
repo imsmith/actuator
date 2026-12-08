@@ -26,7 +26,7 @@ defmodule ActuatorWeb.AuthorLive do
 
   @impl true
   def mount(params, _session, socket) do
-    catalog = Catalog.load(Catalog.default_path()) |> Catalog.with_stored_specs()
+    catalog = Catalog.load(Catalog.default_path()) |> Catalog.with_stored()
     {record, notes} = record(params)
     loop = Enum.reduce(notes, Loop.new(record, catalog), &Loop.bus(&2, "author.tcl", &1))
 
@@ -47,6 +47,13 @@ defmodule ActuatorWeb.AuthorLive do
        max_file_size: Application.fetch_env!(:actuator, :upload_limit),
        auto_upload: true,
        progress: &spec_uploaded/3
+     )
+     |> allow_upload(:module,
+       accept: :any,
+       max_entries: 1,
+       max_file_size: Application.fetch_env!(:actuator, :upload_limit),
+       auto_upload: true,
+       progress: &module_uploaded/3
      )
      |> assign(
        :accept,
@@ -103,7 +110,7 @@ defmodule ActuatorWeb.AuthorLive do
       {:ok, spec} ->
         {:noreply,
          step(socket, fn loop ->
-           catalog = Catalog.load(loop.catalog.path) |> Catalog.with_stored_specs()
+           catalog = Catalog.load(loop.catalog.path) |> Catalog.with_stored()
            Loop.prompt(%{loop | catalog: catalog}, "api", "target #{spec.name}")
          end)}
 
@@ -115,10 +122,34 @@ defmodule ActuatorWeb.AuthorLive do
 
   defp spec_uploaded(:spec, _entry, socket), do: {:noreply, socket}
 
+  # A YANG module dropped on the model pane: stored under the name it
+  # declares, next to the admin's modules, then imported.
+  # sobelow_skip ["Traversal.FileModule"]
+  defp module_uploaded(:module, %{done?: true} = entry, socket) do
+    source =
+      consume_uploaded_entry(socket, entry, fn %{path: path} -> {:ok, File.read!(path)} end)
+
+    case Actuator.YangModules.upsert_source(source) do
+      {:ok, m} ->
+        {:noreply,
+         step(socket, fn loop ->
+           catalog = Catalog.load(loop.catalog.path) |> Catalog.with_stored()
+           Loop.prompt(%{loop | catalog: catalog}, "model", "import #{m.name}")
+         end)}
+
+      {:error, changeset} ->
+        {:noreply,
+         assign(socket, :loop, Loop.bus(socket.assigns.loop, "upload", first_error(changeset)))}
+    end
+  end
+
+  defp module_uploaded(:module, _entry, socket), do: {:noreply, socket}
+
   # ── events ──
 
   @impl true
   def handle_event("spec-upload", _params, socket), do: {:noreply, socket}
+  def handle_event("module-upload", _params, socket), do: {:noreply, socket}
 
   def handle_event("say", %{"text" => text}, socket),
     do: {:noreply, step(socket, &Loop.say(&1, text))}
@@ -363,9 +394,21 @@ defmodule ActuatorWeb.AuthorLive do
               lang="yang"
               readonly={m != "model:#{@pkg}"}
             />
+            <form
+              id="module-upload"
+              phx-change="module-upload"
+              hidden={@tabs["model"] != "model:#{@pkg}"}
+            >
+              <.file_drop
+                upload={@uploads.module}
+                label="New YANG module: drop it or choose a file"
+                hint="yang · stored with the admin's modules, then imported"
+              />
+            </form>
             <.prompt
               pane={@tabs["model"]}
               placeholder="leaf name { type t; } · namespace NAME · import module"
+              options={Enum.map(Map.keys(@loop.catalog.modules) |> Enum.sort(), &"import #{&1}")}
             />
           </div>
         </section>

@@ -20,6 +20,7 @@ defmodule Actuator.Authoring.Catalog do
   defstruct path: nil,
             civ: nil,
             specs: %{},
+            modules: %{},
             terms: %{},
             actions: %{},
             scenarios: %{},
@@ -30,6 +31,7 @@ defmodule Actuator.Authoring.Catalog do
           path: Path.t() | nil,
           civ: Civ.t() | nil,
           specs: %{String.t() => map()},
+          modules: %{String.t() => String.t()},
           terms: %{String.t() => ExYang.Model.Typedef.t()},
           actions: %{String.t() => String.t()},
           scenarios: %{String.t() => Actuator.Scenarios.Gherkin.Feature.t()},
@@ -48,6 +50,7 @@ defmodule Actuator.Authoring.Catalog do
   def load(path) do
     {specs, s1} = load_kind(path, "specs", ~w(.json .yaml .yml), &load_spec/1)
     {terms, s2} = load_kind(path, "terms", ~w(.yang), &load_terms/1)
+    {modules, _} = load_kind(path, "terms", ~w(.yang), &{:ok, &1})
     {actions, s3} = load_kind(path, "actions", ~w(.action), &load_action/1)
     {scenarios, s4} = load_kind(path, "scenarios", ~w(.feature), &load_feature/1)
     {drawings, s5} = load_kind(path, "drawings", ~w(.svg), &load_symbol/1)
@@ -65,6 +68,7 @@ defmodule Actuator.Authoring.Catalog do
       path: path,
       civ: civ,
       specs: Map.new(specs),
+      modules: Map.new(modules),
       terms: terms |> Enum.flat_map(fn {_, typedefs} -> typedefs end) |> Map.new(),
       actions: Map.new(actions),
       scenarios: Map.new(scenarios),
@@ -74,19 +78,32 @@ defmodule Actuator.Authoring.Catalog do
   end
 
   @doc """
-  Adds the API specs stored in the database (`Actuator.ApiSpecs`, the admin
-  uploader) to `specs`. A stored spec wins over a catalog file of the same
-  name: it is the one the deployment binds to. Needs the repo; `load/1` does not.
+  Adds what the database holds (`Actuator.ApiSpecs`, `Actuator.YangModules`:
+  the admin uploaders) to `specs`, `modules` and `terms`. A stored spec or
+  module wins over a catalog file of the same name: it is the one the
+  deployment binds to. Needs the repo; `load/1` does not.
   """
-  @spec with_stored_specs(t) :: t
-  def with_stored_specs(%__MODULE__{specs: specs} = catalog) do
-    stored =
+  @spec with_stored(t) :: t
+  def with_stored(%__MODULE__{} = catalog) do
+    specs =
       for spec <- Actuator.ApiSpecs.list_api_specs(),
           {:ok, doc} <- [load_spec(spec.source)],
           into: %{},
           do: {spec.name, doc}
 
-    %{catalog | specs: Map.merge(specs, stored)}
+    modules = Actuator.YangModules.list_yang_modules()
+
+    terms =
+      for m <- modules, {:ok, typedefs} <- [load_terms(m.source)], reduce: %{} do
+        acc -> Map.merge(acc, typedefs)
+      end
+
+    %{
+      catalog
+      | specs: Map.merge(catalog.specs, specs),
+        modules: Map.merge(catalog.modules, Map.new(modules, &{&1.name, &1.source})),
+        terms: Map.merge(catalog.terms, terms)
+    }
   end
 
   @doc "Pulls the catalog repository. Fails when `path` is not a git repository."

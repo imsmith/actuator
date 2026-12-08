@@ -13,6 +13,21 @@ defmodule Actuator.YangModules do
   @spec get_yang_module!(integer | String.t()) :: YangModule.t()
   def get_yang_module!(id), do: Repo.get!(YangModule, id)
 
+  @doc """
+  Stores module source under the name it declares: a new row, or the row of
+  that name refreshed. `{:error, changeset}` when the source does not parse.
+  """
+  @spec upsert_source(String.t()) :: {:ok, YangModule.t()} | {:error, Ecto.Changeset.t()}
+  def upsert_source(source) when is_binary(source) do
+    changeset = YangModule.changeset(%YangModule{}, %{source: source})
+
+    case Ecto.Changeset.get_change(changeset, :name) &&
+           get_by_name(Ecto.Changeset.get_change(changeset, :name)) do
+      %YangModule{} = m -> update_yang_module(m, %{source: source})
+      _ -> Repo.insert(changeset)
+    end
+  end
+
   @doc "Fetches by module name, or `nil`."
   @spec get_by_name(String.t()) :: YangModule.t() | nil
   def get_by_name(name), do: Repo.get_by(YangModule, name: name)

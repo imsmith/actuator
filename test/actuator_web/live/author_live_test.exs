@@ -97,4 +97,31 @@ defmodule ActuatorWeb.AuthorLiveTest do
     assert has_element?(view, "#author-head b", "shed-door")
     assert has_element?(view, "#prompt-api-options option[value='target shed-door']")
   end
+
+  @shed_yang ~S'module shed { namespace "urn:shed"; prefix shd; typedef door { type enumeration { enum open; enum shut; } } }'
+
+  test "a module stored in the admin is importable in the author loop", %{conn: conn} do
+    {:ok, _} = Actuator.YangModules.upsert_source(@shed_yang)
+    {:ok, view, _} = live(conn, ~p"/author")
+
+    assert has_element?(view, "#prompt-model-untitled-options option[value='import shed']")
+
+    view
+    |> form("#prompt-model-untitled", %{"pane" => "model:untitled", "line" => "import shed"})
+    |> render_submit()
+
+    assert has_element?(view, "#buf-model\\:shed")
+  end
+
+  test "a module dropped on the model pane is stored and imported", %{conn: conn} do
+    {:ok, view, _} = live(conn, ~p"/author")
+
+    view
+    |> file_input("#module-upload", :module, [%{name: "shed.yang", content: @shed_yang}])
+    |> render_upload("shed.yang")
+
+    assert Actuator.YangModules.get_by_name("shed")
+    assert has_element?(view, "#buf-model\\:shed")
+    assert has_element?(view, "#bus", "import shed")
+  end
 end

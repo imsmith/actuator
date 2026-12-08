@@ -337,8 +337,8 @@ defmodule Actuator.Authoring.Loop do
     %{loop | record: %{r | heard: heard}}
   end
 
-  defp imports(%Record{imports: names}, %Catalog{path: path}) do
-    for name <- names, (source = read_term(path, name)) != nil do
+  defp imports(%Record{imports: names}, %Catalog{modules: modules}) do
+    for name <- names, (source = Map.get(modules, name)) != nil do
       prefix =
         case ExYang.parse(source) do
           {:ok, mod} -> Map.get(mod, :prefix) || prefix_of(source)
@@ -347,13 +347,6 @@ defmodule Actuator.Authoring.Loop do
 
       %{name: name, prefix: prefix, source: source}
     end
-  end
-
-  defp read_term(nil, _), do: nil
-
-  defp read_term(path, name) do
-    file = Path.join([path, "terms", name <> ".yang"])
-    if File.exists?(file), do: File.read!(file), else: nil
   end
 
   defp prefix_of(source) do
@@ -583,7 +576,11 @@ defmodule Actuator.Authoring.Loop do
         end
 
       true ->
-        bus(loop, "model:#{name}", "#{name} is a catalog term: edit catalog/terms/#{name}.yang")
+        bus(
+          loop,
+          "model:#{name}",
+          "#{name} is imported: drop a new version of it on this pane, or edit catalog/terms/#{name}.yang"
+        )
     end
   end
 

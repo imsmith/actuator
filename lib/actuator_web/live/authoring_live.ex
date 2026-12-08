@@ -45,7 +45,7 @@ defmodule ActuatorWeb.AuthoringLive do
 
   @impl true
   def mount(_params, _session, socket) do
-    catalog = Catalog.load(Catalog.default_path()) |> Catalog.with_stored_specs()
+    catalog = Catalog.load(Catalog.default_path()) |> Catalog.with_stored()
 
     {:ok,
      socket
@@ -77,7 +77,7 @@ defmodule ActuatorWeb.AuthoringLive do
   def handle_event("reload", _params, socket) do
     {:noreply,
      socket
-     |> assign(:catalog, Catalog.load(socket.assigns.catalog.path) |> Catalog.with_stored_specs())
+     |> assign(:catalog, Catalog.load(socket.assigns.catalog.path) |> Catalog.with_stored())
      |> evaluate()}
   end
 

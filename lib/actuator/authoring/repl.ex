@@ -36,11 +36,16 @@ defmodule Actuator.Authoring.Repl do
       m = Regex.run(~r/^import\s+([\w.-]+)$/, t) ->
         name = Enum.at(m, 1)
 
-        if File.exists?(Path.join([loop.catalog.path || "", "terms", name <> ".yang"])),
+        if Map.has_key?(loop.catalog.modules, name),
           do:
             Loop.derive(%{loop | record: %{r | imports: Enum.uniq(r.imports ++ [name])}})
             |> Loop.bus(pane, "import #{name}"),
-          else: Loop.bus(loop, pane, "no catalog term #{name}: catalog/terms/#{name}.yang")
+          else:
+            Loop.bus(
+              loop,
+              pane,
+              "no module #{name}: #{Enum.map_join(Enum.sort(Map.keys(loop.catalog.modules)), ", ", & &1)}"
+            )
 
       String.starts_with?(pane, "api") ->
         api(loop, t)
