@@ -27,6 +27,7 @@ defmodule Actuator.Authoring.Rule do
           conds: [String.t()],
           forbidden: boolean,
           demand: boolean,
+          assert: boolean,
           line: pos_integer
         }
   @type doc :: %{name: String.t() | nil, context: String.t() | nil, handlers: [handler]}
@@ -130,6 +131,7 @@ defmodule Actuator.Authoring.Rule do
                 conds: [],
                 forbidden: false,
                 demand: false,
+                assert: false,
                 line: n
               }
 
@@ -176,6 +178,7 @@ defmodule Actuator.Authoring.Rule do
           h
           |> Map.update!(:forbidden, &(&1 or t == "done"))
           |> Map.update!(:demand, &(&1 or String.starts_with?(t, "demand approval")))
+          |> Map.update!(:assert, &(&1 or String.starts_with?(t, "assert ")))
 
         cmds =
           for [_, mod, verb, rest] <- Regex.scan(@cmd, t) do

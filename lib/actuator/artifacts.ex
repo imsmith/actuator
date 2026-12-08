@@ -310,6 +310,29 @@ defmodule Actuator.Artifacts do
     |> Enum.sort()
   end
 
+  @doc false
+  @spec encode_bindings_rows([map]) :: String.t()
+  # The bindings.tcl rows for plain maps (the authoring loop's rows before any Binding exists).
+  def encode_bindings_rows(rows) do
+    Enum.map_join(rows, "", fn r ->
+      slots =
+        r.slots |> Enum.sort() |> Enum.map_join(" ", fn {s, f} -> "#{word(s)} #{word(f)}" end)
+
+      Enum.join(
+        [
+          word(r.transition),
+          word(r.spec),
+          word(r.operation_id),
+          word(r.effect),
+          word(r.snapshot_operation_id),
+          Integer.to_string(r.timeout_ms),
+          "{" <> slots <> "}"
+        ],
+        " "
+      ) <> "\n"
+    end)
+  end
+
   defp encode_bindings(bindings) do
     Enum.map_join(bindings, "", fn %Binding{} = b ->
       slots =

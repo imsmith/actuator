@@ -58,8 +58,9 @@ defmodule Actuator.Authoring.Derive2 do
     %{name: name, type: type, mandatory: mandatory, schema: schema, enums: enums}
   end
 
-  # The YANG type of an OpenAPI schema: a standard type by format, a typedef for an enum, else a builtin.
-  defp yang_type(name, schema) do
+  @doc "The YANG type of an OpenAPI schema: a standard type by format, `<name>-value` with the enums for an enum, else a builtin."
+  @spec yang_type(String.t(), map) :: {String.t(), [String.t()] | nil}
+  def yang_type(name, schema) do
     cond do
       @std_format[schema["format"]] ->
         {@std_format[schema["format"]], nil}
