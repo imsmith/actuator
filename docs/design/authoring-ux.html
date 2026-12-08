@@ -19,7 +19,8 @@
 html,body{height:100%;margin:0}
 body{background:var(--bg);color:var(--ink);font:13px/1.45 var(--mono);display:flex;flex-direction:column;overflow:hidden}
 
-header{display:flex;align-items:center;gap:16px;padding:6px 14px;border-bottom:1px solid var(--edge);background:var(--panel);font-size:12px}
+header{display:flex;align-items:center;gap:16px;padding:6px 14px;border-bottom:1px solid var(--edge);background:var(--panel);font-size:12px;white-space:nowrap;overflow:hidden}
+header .target{flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis}
 header .brand{letter-spacing:.18em;color:var(--accent);text-shadow:var(--glow);font-weight:600}
 header .target{display:flex;align-items:center;gap:8px;color:var(--dim)}
 header .target b{color:var(--ink);font-weight:500}
@@ -47,6 +48,12 @@ pre{margin:0;white-space:pre-wrap;overflow-wrap:anywhere;font:inherit;tab-size:2
 
 #ide .body,#model .body,#api .body{padding:0;display:flex;flex-direction:column}
 #model-outwrap,#api-outwrap{flex:1;min-height:0;overflow:auto;padding:10px 14px}
+#action .body{padding:0;display:flex;flex-direction:column}
+.repl-in{display:flex;gap:8px;align-items:center;padding:4px 14px;border-top:1px solid var(--edge);background:var(--panel)}
+.repl-in input{flex:1;font:12px var(--mono);background:transparent;color:var(--ink);border:0;outline:0;padding:2px 0}
+.repl-in input::placeholder{color:var(--dim);opacity:.6}
+#bus{font-size:11px;color:var(--dim);max-width:520px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#bus b{color:var(--accent);font-weight:500}
 .j{color:#89ddff}
 .editor{position:relative;flex:1;min-height:0;overflow:auto}
 .editor pre{position:absolute;inset:0;margin:0;padding:10px 14px 10px 46px;font:13px/1.6 var(--mono);white-space:pre-wrap;overflow-wrap:anywhere;word-break:break-word;overflow-x:hidden;overflow-y:auto;scrollbar-width:thin;tab-size:2;color:var(--ink);caret-color:var(--accent);outline:0}
@@ -125,6 +132,7 @@ svg .eff{font-size:11px}
   <span class="brand">ACTUATOR · AUTHOR</span>
   <span class="target">target <b id="target-name">none</b> <button class="ghost" id="pick">select <kbd>⌃T</kbd></button></span>
   <span class="spacer"></span>
+  <span class="target" id="bus" title="the loop: which buffer spoke, who changed"></span>
   <span class="target"><kbd>⌃Space</kbd> complete <kbd>⌃N</kbd><kbd>⌃P</kbd> move <kbd>Tab</kbd> accept <kbd>⌃.</kbd> apply hint <kbd>⌃1-4</kbd> pane view · <kbd>⌃2</kbd> desire/rule <kbd>⌃3</kbd> modules</span>
 </header>
 
@@ -135,6 +143,7 @@ svg .eff{font-size:11px}
       <div class="editor" id="api-ed"><pre id="hl4" contenteditable="plaintext-only" spellcheck="false"></pre><div id="menu4" class="menu"></div></div>
       <div id="api-outwrap"><pre id="api-out"></pre></div>
       <div class="hint" id="hint4"></div>
+      <form class="repl-in" data-pane="api"><span class="prompt">▶</span><input placeholder="POST /t/name · field name type · drop name"></form>
     </div>
   </section>
   <section class="pane" id="ide">
@@ -147,6 +156,7 @@ svg .eff{font-size:11px}
       </div>
       <div class="editor" id="rule-ed"><pre id="hl" contenteditable="plaintext-only" spellcheck="true"></pre><div id="menu" class="menu"></div></div>
       <div class="hint" id="hint"></div>
+      <form class="repl-in" data-pane="ide" style="display:none"><span class="prompt">▶</span><input placeholder="[MOD::verb ?arg] · when EVENT [for 5min] · demand approval --requisite · revert"></form>
       <div id="catalog">
         <h2>Select a target API</h2>
         <div class="list" id="cat-list"></div>
@@ -161,11 +171,17 @@ svg .eff{font-size:11px}
       <div id="model-eds" style="display:contents"></div>
       <div id="model-outwrap" style="display:none"><pre id="model-out"></pre></div>
       <div class="hint" id="hint2"></div>
+      <form class="repl-in" data-pane="model"><span class="prompt">▶</span><input placeholder="leaf name { type t; } · typedef … · import m { prefix p; } · rpc … · module name"></form>
     </div>
   </section>
   <section class="pane repl" id="action">
     <div class="tabs"><span class="title">ACTION MODEL</span><span class="tab on" data-tab="graph">graph</span><span class="tab" data-tab="text">text</span></div>
-    <div class="body" id="action-out"></div>
+    <div class="body">
+      <div id="action-graph" style="flex:1;min-height:0;overflow:auto;padding:10px 14px"></div>
+      <div class="editor" id="cpn-ed" style="display:none"><pre id="hl5" contenteditable="plaintext-only" spellcheck="false"></pre><div id="menu5" class="menu"></div></div>
+      <div class="hint" id="hint5" style="display:none"></div>
+      <form class="repl-in" data-pane="action"><span class="prompt">▶</span><input placeholder="cpn-spec: transition … { in {p r} out {q $r} } · guard step {expr} · binding step verb effect"></form>
+    </div>
   </section>
 </main>
 
@@ -351,7 +367,7 @@ function parseRule(text,ym){
     if(depth===0){ if(m=t.match(/^rule\s+([\w.-]+)\s*\{/)){ if(doc.name) note(L.i,"warn","one rule per transducer package"); doc.name=m[1]; doc.line=L.i; L.kind="rule"; } else if(t!=="}") note(L.i,"err",t.startsWith("rule")?"rule <name> {":`${t.split(/\s/)[0]}: expected rule <name> { … }`,t.split(/\s/)[0]); }
     else if(depth===1){
       if(m=t.match(/^context\s+(?:"([^"]+)"|([\w.-]+))/)){ doc.context=m[1]||m[2]; L.kind="context"; if(doc.context&&!doc.context.startsWith("actuator.")) note(L.i,"warn",`listeners live under actuator.<name>; ${doc.context} will never be dispatched`,doc.context); }
-      else if(m=t.match(/^when\s+([A-Z][A-Z0-9_]*)(?:\s+for\s+(\d+(?:ms|s|min|h|d)))?\s*\{/)){ h={event:m[1],dwell:m[2]||null,line:L.i,endLine:null,stmts:[],cmds:[],demand:null,cond:[],blocks:[]}; doc.handlers.push(h); L.kind="when"; h.ev=Object.values(NS).flatMap(n=>n.events).find(e=>e.id===m[1])||null; if(!m[1].startsWith("CMD_")&&!h.ev) note(L.i,"warn",`${m[1]}: not a CMD_ listener nor an event of an imported module${Object.values(NS).flatMap(n=>n.events).length?" ("+Object.values(NS).flatMap(n=>n.events).map(e=>e.id).join(", ")+")":""}`,m[1]); }
+      else if(m=t.match(/^when\s+([A-Z][A-Z0-9_]*)(?:\s+for\s+(\d+(?:ms|s|min|h|d)))?\s*\{/)){ h={event:m[1],dwell:m[2]||null,note:L.raw.slice(commentIndex(L.raw)).replace(/^;\s*/,"").trim()||null,line:L.i,endLine:null,stmts:[],cmds:[],demand:null,cond:[],blocks:[]}; doc.handlers.push(h); L.kind="when"; h.ev=Object.values(NS).flatMap(n=>n.events).find(e=>e.id===m[1])||null; if(!m[1].startsWith("CMD_")&&!h.ev) note(L.i,"warn",`${m[1]}: not a CMD_ listener nor an event of an imported module${Object.values(NS).flatMap(n=>n.events).length?" ("+Object.values(NS).flatMap(n=>n.events).map(e=>e.id).join(", ")+")":""}`,m[1]); }
       else if(m=t.match(/^when\s+(\S+)/)) note(L.i,"err",`${m[1]}: event names are UPPER_CASE, then {`,m[1]);
       else if(/^(version|scope|signed_by)\b/.test(t)) L.kind="meta";
       else if(t!=="}") note(L.i,"err",`${t.split(/\s/)[0]}: expected context, when, version, scope or signed_by here`,t.split(/\s/)[0]);
@@ -509,7 +525,7 @@ function applyInboundSpec(){ const text=ED.api.src.value; let spec; ED.api.errs=
 function declareLeaf(name,sc,mand){ const ed=trigEd(), m=ed.m; if(!m.trigger) return; const y=schemaToYang(sc)||{inline:"string"}; const type=y.ref||(y.enums?`${name}-value`:y.inline.replace(/\s*\{.*$/,"")); const lines=ed.src.value.split("\n");
   lines.splice(m.trigger.endLine,0,`    leaf ${name} { type ${type};${mand?" mandatory true;":""} }`); if(y.enums) lines.splice(m.trigger.line,0,`  typedef ${name}-value {`,`    type enumeration { ${y.enums.map(e=>`enum "${e}";`).join(" ")} }`,`  }`); ed.src.value=lines.join("\n");
   if(type.includes(":")){ const p=type.split(":")[0]; if(!m.imports[p]) addImport(p,PREFIX_MOD[p],ed); } }
-function renamePackage(n){ const old=S.pkg; if(!old||n===old) return; const OLD=evName(old), NEW=evName(n); const sw=t=>t.replace(new RegExp(`\\brule ${old}\\b`,"g"),`rule ${n}`).replace(new RegExp(`actuator\\.${old}\\b`,"g"),`actuator.${n}`).replace(new RegExp(`\\bCMD_${OLD}\\b`,"g"),`CMD_${NEW}`).replace(new RegExp(`urn:actuator:${old}\\b`,"g"),`urn:actuator:${n}`).replace(new RegExp(`\\b${old}:trigger\\b`,"g"),`${n}:trigger`);
+function renamePackage(n){ const old=S.pkg; if(!old||n===old) return; const OLD=evName(old), NEW=evName(n); const sw=t=>t.replace(new RegExp(`\\brule ${old}\\b`,"g"),`rule ${n}`).replace(new RegExp(`actuator\\.${old}\\b`,"g"),`actuator.${n}`).replace(new RegExp(`\\bCMD_${OLD}\\b`,"g"),`CMD_${NEW}`).replace(new RegExp(`urn:actuator:${old}\\b`,"g"),`urn:actuator:${n}`).replace(new RegExp(`\\b${old}:trigger\\b`,"g"),`${n}:trigger`).replace(new RegExp(`\\b${old} listener\\b`,"g"),`${n} listener`);
   ED.rule.src.value=sw(ED.rule.src.value); const ed=MODS.find(e=>e.m&&e.m.name===old); if(ed) ed.src.value=sw(ed.src.value).replace(new RegExp(`\\bmodule ${old}\\b`),`module ${n}`).replace(new RegExp(`\\bprefix ${old};`),`prefix ${n};`);
   S.pkg=n; }
 
@@ -525,23 +541,29 @@ function groupSteps(steps){ const gs=[]; for(const c of steps){ const top=c.cond
     let b=g.branches.find(x=>x.block===top); if(!b){ b={block:top,label:branchLabel(top),steps:[]}; g.branches.push(b); } b.steps.push(c); }
   return gs; }
 function renderAction(doc,ym){
-  const out=$("#action-out"); const name=doc.name||"untitled"; const trigs=doc.handlers.filter(x=>!x.event.endsWith("_REVERT")&&x.cmds.some(c=>c.op));
+  const out=$("#action-graph"); const name=doc.name||"untitled"; const trigs=doc.handlers.filter(x=>!x.event.endsWith("_REVERT")&&(x.cmds.some(c=>c.op)||x.stmts.some(st=>st.kind==="done")));
+  $("#cpn-ed").style.display=S.tabs.action==="text"?"block":"none"; $("#hint5").style.display=S.tabs.action==="text"?"":"none"; out.style.display=S.tabs.action==="text"?"none":"";
+  if(S.cur!=="cpn"&&!S.cpnSpeaking){ ED.cpn.src.value=trigs.length?trigs.map((h,i)=>renderNet(doc,ym,h,trigs.length>1,i===0,true)).join("\n"):`# action-model.cpn.tcl\ncpn-spec 1.0\nyang import ${name}\n`; ED.cpn.errs=[]; }
   if(!trigs.length){ out.innerHTML=`<div class="empty">no <b>[${S.mod||"MODULE"}::verb …]</b> in the handler yet — each command becomes a transition; places are threaded between them</div>`; return; }
-  out.innerHTML=trigs.map((h,i)=>renderNet(doc,ym,h,trigs.length>1,i===0)).join(S.tabs.action==="text"?"\n":"");
+  out.innerHTML=trigs.map((h,i)=>renderNet(doc,ym,h,trigs.length>1,i===0,false)).join("");
 }
-function renderNet(doc,ym,trig,multi,first){
-  const name=doc.name||"untitled"; const steps=trig.cmds.filter(c=>c.op); const sfx=multi&&trig.dwell?"-"+trig.dwell:""; const title=`when ${trig.event}${trig.dwell?" for "+trig.dwell:""}`;
-  const names=new Map(steps.map((c,i)=>[c,stepName(c,i,steps)])); const gs=groupSteps(steps);
+function renderNet(doc,ym,trig,multi,first,text){
+  const name=doc.name||"untitled"; const steps=trig.cmds.filter(c=>c.op); const idx=doc.handlers.filter(x=>!x.event.endsWith("_REVERT")).indexOf(trig); const sfx=multi&&idx?"-"+(idx+1):""; const title=`when ${trig.event}${trig.dwell?" for "+trig.dwell:""}`;
+  if(!steps.length){ // a handler that only refuses (¬P): one guarded transition to done, no binding
+    const dn=trig.stmts.find(st=>st.kind==="done"); const lg=trig.stmts.find(st=>st.kind==="log"); const lgText=lg?((doc.lines[lg.line]||{raw:""}).raw.match(/log\s+"([^"]*)"/)||[])[1]:null; trig=Object.assign({},trig,{note:lgText||trig.note}); const guard=dn?trig.blocks.filter(b=>b.line<dn.line&&(b.end==null||b.end>dn.line)).map(b=>b.kind==="else"?b.prev.map(p=>`!(${tclExpr(p)})`).join(" && "):tclExpr(b.expr)).filter(Boolean).join(" && "):"";
+    if(text) return (first?`# action-model.cpn.tcl\ncpn-spec 1.0\nyang import ${name}\n`:"")+`\n# ${title}${trig.note?"   ; "+trig.note:""}\nplace inbox${sfx} -type ${name}:trigger\nplace done${sfx} -type ${name}:trigger\n\ntransition refuse${sfx} {\n  in  {inbox${sfx} r}${guard?`\n  guard {local {${guard}}}`:""}\n  out {done${sfx} $r}\n}\n`;
+    return `<svg width="640" height="230" viewBox="0 0 640 230">${multi?`<text class="net" x="16" y="24">${esc(title)}</text>`:""}<circle class="place" cx="90" cy="110" r="20"/><text x="90" y="152" text-anchor="middle">inbox${sfx}</text><line class="arc" x1="110" y1="110" x2="250" y2="110"/><rect class="trans observe" x="250" y="88" width="140" height="44" rx="3"/><text x="320" y="114" text-anchor="middle">refuse${sfx}</text>${guard?`<text class="guard" x="320" y="66" text-anchor="middle">[${esc(guard)}]</text>`:""}<text class="eff" x="320" y="180" text-anchor="middle" fill="var(--dim)">¬P · token logged and dropped</text><line class="arc" x1="390" y1="110" x2="530" y2="110"/><circle class="place" cx="550" cy="110" r="20"/><text x="550" y="152" text-anchor="middle">done${sfx}</text></svg>`; }
+  const names=new Map(steps.map((c,i)=>[c,stepName(c,i,steps)+sfx])); const gs=groupSteps(steps);
   // places: one before each group, done after the last; inside a branch, one between consecutive steps
-  gs.forEach((g,i)=>{ g.in=i?gs[i-1].out:"inbox"+sfx; const last=g.branches[0].steps[g.branches[0].steps.length-1]; g.out=i===gs.length-1?"done"+sfx:g.branches.length>1?`join-${i+1}${sfx}`:`after-${names.get(last)}${sfx}`;
-    g.branches.forEach(b=>{ b.places=b.steps.map((c,k)=>k===b.steps.length-1?g.out:`after-${names.get(c)}${sfx}`); }); });
+  gs.forEach((g,i)=>{ g.in=i?gs[i-1].out:"inbox"+sfx; const last=g.branches[0].steps[g.branches[0].steps.length-1]; g.out=i===gs.length-1?"done"+sfx:g.branches.length>1?`join-${i+1}${sfx}`:`after-${names.get(last)}`;
+    g.branches.forEach(b=>{ b.places=b.steps.map((c,k)=>k===b.steps.length-1?g.out:`after-${names.get(c)}`); }); });
   const places=["inbox"+sfx,...gs.flatMap(g=>g.branches.flatMap(b=>b.places))].filter((p,i,a)=>a.indexOf(p)===i);
   const argmap=c=>c.op.args.map((a,k)=>`${a.name} ${(c.args[k]||"?").replace(/^[?@$]/,"")}`).join(" ");
-  if(S.tabs.action==="text"){
-    const t=first?[`# action-model.cpn.tcl`,`cpn-spec 1.0`,`yang import ${name}`]:[]; if(multi) t.push(``,`# ${title}${trig.dwell?" — the host holds the token "+trig.dwell+" before inbox"+sfx+" is marked":""}`); t.push(``,...places.map(p=>`place ${p} -type ${name}:trigger`),``);
-    gs.forEach(g=>g.branches.forEach(b=>b.steps.forEach((c,k)=>{ const guard=k===0?guardOf(c):""; t.push(`transition ${names.get(c)} {\n  in  {${k?b.places[k-1]:g.in} r}${guard?`\n  guard {local {${guard}}}`:""}\n  out {${b.places[k]} $r}\n}`); })));
+  if(text){
+    const t=first?[`# action-model.cpn.tcl`,`cpn-spec 1.0`,`yang import ${name}`]:[]; t.push(``,`# ${title}${trig.note?"   ; "+trig.note:""}`,...places.map(p=>`place ${p} -type ${name}:trigger`),``);
+    gs.forEach(g=>g.branches.forEach(b=>b.steps.forEach((c,k)=>{ const guard=guardOf(c); t.push(`transition ${names.get(c)} {\n  in  {${k?b.places[k-1]:g.in} r}${guard?`\n  guard {local {${guard}}}`:""}\n  out {${b.places[k]} $r}\n}`); })));
     t.push(``,`# bindings.tcl — step alias verb effect inverse timeout_ms {arg ?field …}`,...steps.map(c=>`${names.get(c)} ${c.op.alias||S.alias} ${c.verb} ${c.effect} ${c.inverse?c.inverse.verb:"-"} 10000 {${argmap(c)}}`));
-    return `<pre>${bw(hlCpn(t.join("\n")))}</pre>`;
+    return t.join("\n");
   }
   const SW=320, RH=200, TW=140, TH=44, R=20, rows=Math.max(...gs.map(g=>g.branches.length)); gs.forEach(g=>{ g.w=SW*Math.max(...g.branches.map(b=>b.steps.length)); });
   const W=Math.max(640,gs.reduce((a,g)=>a+g.w,0)+200), H=100+rows*RH+30, y0=110;
@@ -588,16 +610,16 @@ function ce(el){ if(!el.isContentEditable) el.setAttribute("contenteditable","tr
     addEventListener(ev,h){ if(ev==="input") el.addEventListener("input",e=>{ f._v=read(el); h(e); }); else el.addEventListener(ev,h); } };
   el.addEventListener("paste",e=>{ e.preventDefault(); const t=(e.clipboardData||window.clipboardData).getData("text/plain"); const a=f.selectionStart,b=f.selectionEnd; f.setRangeText(t,a,b,"end"); el.dispatchEvent(new Event("input")); });
   return f; }
-const ED={rule:{name:"rule",lang:"rule",src:ce($("#hl")),hl:$("#hl"),menu:$("#menu"),hint:$("#hint"),lines:[]},api:{name:"api",lang:"api",src:ce($("#hl4")),hl:$("#hl4"),menu:$("#menu4"),hint:$("#hint4"),lines:[],errs:[]},vocab:{name:"vocab",lang:"vocab",src:$("#src3"),hl:$("#hl3"),menu:$("#menu3"),hint:$("#hint3"),lines:[]}};
+const ED={rule:{name:"rule",lang:"rule",src:ce($("#hl")),hl:$("#hl"),menu:$("#menu"),hint:$("#hint"),lines:[]},api:{name:"api",lang:"api",src:ce($("#hl4")),hl:$("#hl4"),menu:$("#menu4"),hint:$("#hint4"),lines:[],errs:[]},cpn:{name:"cpn",lang:"cpn",src:ce($("#hl5")),hl:$("#hl5"),menu:$("#menu5"),hint:$("#hint5"),lines:[],errs:[]},vocab:{name:"vocab",lang:"vocab",src:$("#src3"),hl:$("#hl3"),menu:$("#menu3"),hint:$("#hint3"),lines:[]}};
 const MODS=[];
 function addModule(text,focus){ const i=MODS.length; const el=document.createElement("div"); el.className="editor"; el.style.display="none";
   el.innerHTML=`<pre contenteditable="plaintext-only" spellcheck="false"></pre><div class="menu"></div>`; $("#model-eds").appendChild(el);
   const ed={name:"yang:"+i,lang:"yang",idx:i,el,src:ce(el.querySelector("pre")),hl:el.querySelector("pre"),menu:el.querySelector(".menu"),hint:$("#hint2"),lines:[],m:yangModel("")}; ed.src.value=text||""; MODS.push(ed); wire(ed);
   if(focus){ setTab("model",ed.name); ed.src.focus(); } return ed; }
 const edOf=name=>ED[name]||MODS[+name.split(":")[1]]||MODS[0];
-const allEds=()=>[ED.rule,ED.vocab,ED.api,...MODS];
+const allEds=()=>[ED.rule,ED.vocab,ED.api,ED.cpn,...MODS];
 let src,hl,menu,hint,yLines; function activate(name){ const ed=edOf(name)||ED.rule; S.cur=ed.name; ({src,hl,menu,hint}=ed); yLines=ed.lines; }
-const isYang=()=>S.cur!=="rule"&&S.cur!=="vocab"&&S.cur!=="api";
+const isYang=()=>S.cur.startsWith("yang:");
 activate("rule");
 function markBad(s,L){ for(const e of L.errs) if(e.word&&!/[?@$]/.test(e.word[0])) s=s.replace(new RegExp(`(^|[\\s>:\\[])(${e.word.replace(/[.*+?^$()|[\]\\]/g,"\\$&")})(?=[\\s<\\]]|$)`),`$1<span class="${e.sev==="err"?"e":"w"}">$2</span>`);
   if(L.errs.length&&!L.errs.some(e=>e.word)&&L.errs[0].sev!=="info") s=`<span class="${L.errs[0].sev==="err"?"e":"w"}">${s}</span>`; return s; }
@@ -618,16 +640,28 @@ function refresh(){
   ED.rule.lines=doc.lines;
   if(S.cur!=="api"){ ED.api.src.value=JSON.stringify(inboundSpec(doc,ym),null,2); ED.api.errs=[]; }
   ED.api.lines=ED.api.src.value.split("\n").map((raw,i)=>({i,raw,errs:ED.api.errs.filter(e=>e.line===i)}));
+  ED.cpn.lines=ED.cpn.src.value.split("\n").map((raw,i)=>({i,raw,errs:ED.cpn.errs.filter(e=>e.line===i)}));
   for(const ed of MODS) ed.lines=ed.src.value.split("\n").map((raw,i)=>({i,raw,errs:ed.m.errs.filter(e=>e.line===i).map(e=>({sev:e.sev||"err",msg:e.msg,word:e.word,fix:e.fix,provider:e.provider,prefix:e.prefix}))}));
   yLines=edOf(S.cur).lines;
   for(const ed of allEds()){ const cur=ed.name===S.cur?lineAt(ed.src.selectionStart):-1;
-    const html=ed.lines.map((L,i)=>`<div class="l${i===cur?" cur":""}" style="--i:${(L.raw.match(/^\s*/)||[""])[0].length}"><span class="ln" contenteditable="false">${i+1}</span>${cols(ed.lang==="rule"?hlRule(L):ed.lang==="vocab"?hlVocabLine(L):ed.lang==="api"?hlJsonLine(L):hlYangLine(L))}</div>`).join("");
+    const html=ed.lines.map((L,i)=>`<div class="l${i===cur?" cur":""}" style="--i:${(L.raw.match(/^\s*/)||[""])[0].length}"><span class="ln" contenteditable="false">${i+1}</span>${cols(ed.lang==="rule"?hlRule(L):ed.lang==="vocab"?hlVocabLine(L):ed.lang==="api"?hlJsonLine(L):ed.lang==="cpn"?markBad(hlCpn(L.raw),L):hlYangLine(L))}</div>`).join("");
     if(ed.lang==="vocab") ed.hl.innerHTML=html; else ed.src.render(html); }
   const n=doc.name||ym.name||"untitled"; $("#tab-rule").textContent=`${n}.rule`;
   renderModel(doc,ym); renderApi(doc,ym); renderAction(doc,ym); renderHint();
   const e=doc.lints.filter(l=>l.sev==="err").length+ym.errs.filter(l=>(l.sev||"err")==="err").length,w=doc.lints.filter(l=>l.sev==="warn").length+ym.errs.filter(l=>l.sev==="warn").length;
   $("#ide-status").innerHTML=e||w?`<span style="color:var(${e?"--err":"--warn"})">${e?e+" error":""}${e&&w?" · ":""}${w?w+" warn":""}</span>`:`<span style="color:var(--ok)">✓ consistent</span>`;
 }
+/* The loop. A buffer that changed says so; each other buffer re-derives what it owns from the shared model. Derived updates do not speak again. */
+const BUS={log:[],say(origin,changed){ this.log.push({origin,changed}); $("#bus").innerHTML=this.log.slice(-3).map(m=>`<b>${esc(m.origin)}</b> → ${esc(m.changed.join(", ")||"nothing")}`).join("  ·  "); }};
+function edited(origin,act){ const snap=()=>({rule:ED.rule.src.value,vocab:ED.vocab.src.value,api:ED.api.src.value,cpn:ED.cpn.src.value,yang:MODS.map(e=>e.src.value).join("\u0000")}); const before=snap();
+  if(act) act();
+  if(origin==="vocab") pipeline();
+  else if(origin==="cpn"){ S.cpnSpeaking=true; cpnToRule(); }
+  else if(origin==="api") applyInboundSpec();
+  refresh(); S.cpnSpeaking=false; if(origin==="cpn"&&!ED.cpn.errs.length) refresh();
+  if(origin==="rule"||origin==="cpn"){ ruleToVocab(); refresh(); }
+  const after=snap();
+  BUS.say(origin,Object.keys(after).filter(k=>k!==origin.split(":")[0]&&after[k]!==before[k]).map(k=>k==="vocab"?"desire":k==="cpn"?"action model":k==="api"?"inbound spec":k==="yang"?"data model":k)); }
 function switchBuf(name){ if(name==="rule"||name==="vocab") setTab("ide",name==="rule"?"rule":"desire"); else setTab("model",name); edOf(name).src.focus(); }
 function lineAt(pos){ return src.value.slice(0,pos).split("\n").length-1; }
 function lineBounds(pos){ const a=src.value.lastIndexOf("\n",pos-1)+1; let b=src.value.indexOf("\n",pos); if(b<0) b=src.value.length; return [a,b]; }
@@ -644,6 +678,7 @@ function hintFor(active){
   const lint=L&&L.errs.length?`<span class="lint ${L.errs[0].sev}">${esc(L.errs[0].msg)}</span>`:(allLints.length?`<span class="lint">${allLints.length} note${allLints.length>1?"s":""} in package</span>`:`<span class="lint ok">no notes</span>`);
   const tk=tokenAtCaret();
   if(S.cur==="vocab"){ h.innerHTML=vocabHint(L)+lint; return; }
+  if(S.cur==="cpn"){ const e=ED.cpn.errs[0]; h.innerHTML=(e?`<span class="${e.sev}">${esc(e.msg)}</span>`:`<b>action-model.cpn.tcl + bindings.tcl</b> · ExCpn text · a transition you add here becomes a command in the rule, a guard becomes an if`)+`<span class="lint">${ED.cpn.errs.length?ED.cpn.errs.length+" notes":"action model ↔ rule in sync"}</span>`; return; }
   if(S.cur==="api"){ const e=ED.api.errs[0]; h.innerHTML=(e?`<span class="${e.sev}">${esc(e.msg)}</span>`:`<b>specs/${esc(S.pkg||"…")}.json</b> · the listener Actuator serves · edit the path to rename the package, add a property to declare a trigger leaf`)+`<span class="lint">${ED.api.errs.length?ED.api.errs.length+" note"+(ED.api.errs.length>1?"s":""):"inbound ↔ "+esc(S.pkg||"")+".yang in sync"}</span>`; return; }
   if(isYang()){
     const fix=L&&L.errs.find(e=>e.fix==="import"); if(fix){ const p=fix.prefix; left=`<b>${fix.word}</b> · ${(STD.find(s=>s[0]===fix.word)||[,PREFIX_MOD[p]?"RFC 6991 type":"typedef of "+fix.provider+" in this data model"])[1]} · <span class="act">⌃. import ${fix.provider}</span>`; setAct(()=>addImport(p,fix.provider,edOf(S.cur))); }
@@ -789,6 +824,7 @@ function policies(vd){ const n=S.pkg; let i=0; return vd.stmts.filter(st=>st.tri
     const reversible=acts.every(a=>a.facets.reversibility!=="irreversible"); const consent=acts.map(a=>a.facets.consent).find(c=>c&&c!=="none")||null;
     return {i,st,T,kv,acts,held,modality,sym:MODALITY[modality],statement,ref:`urn:actuator:${n}#${i}`,uuid:uuidOf(statement),scope:`actuator.${n}`,narrative,justified:[...acts.map(a=>`civ:${a.civ}`),...acts.map(a=>`spec:${a.thing.put.method} ${a.thing.put.path}`),`civ-facets:${Object.entries(acts[0].facets).filter(([k])=>k!=="modality").map(([k,v])=>k+"="+v).join(",")}`],reversible,consent}; }); }
 function renderSyl(vd){ const o=$("#transcript"); const ps=policies(vd); const n=S.pkg;
+  while(S.turns.length<vd.lines.filter(L=>L.raw.trim()).length) S.turns.push("— written in "+S.pkg+".rule");
   if(!S.turns.length){ o.innerHTML=`<div class="empty">${S.spec?`say what <b>${esc(S.title)}</b> should do. things it knows: ${things().map(t=>t.name).join(", ")||"none"}`:"select a target first (⌃T)"}</div>`; return; }
   const go=(t,label)=>`<a data-go="${t}">${label}</a>`; const EV="CMD_"+evName(n);
   o.innerHTML=S.turns.map((sent,i)=>{ const L=vd.lines[i]||{raw:"",errs:[]}; const code=L.raw.slice(0,commentIndex(L.raw)).trim(); const p=ps.find(x=>x.st.line===i);
@@ -837,6 +873,70 @@ function codegen(stmts){ const n=S.pkg, EV="CMD_"+evName(n), M=S.mod; const leav
   for(const [name,td] of tds) y.push(``,`  typedef ${name} {`,`    type enumeration { ${td.enums.map(e=>`enum "${e}";`).join(" ")} }`,`  }`);
   y.push(``,`  container trigger {`); for(const [name,l] of leaves) y.push(`    leaf ${name} { type ${l.type};${l.mand?" mandatory true;":""} }`); y.push(`  }`,`}`,``);
   return {rule:r.join("\n"),yang:y.join("\n")}; }
+
+/* ───────────── reverse: the rule speaks, the vocabulary follows. One statement per CMD_ handler of the generated shape ───────────── */
+function ruleToVocab(){ if(!S.spec||!doc||!doc.name) return; const lines=ED.vocab.src.value.split("\n"); const out=[]; let k=0;
+  for(const h of doc.handlers){ if(h.event.endsWith("_REVERT")) continue; const ifs=h.stmts.filter(st=>st.kind==="if"&&/^\?(\w+)\s*==\s*(.+)$/.test(st.expr)); const trigIf=ifs.map(st=>st.expr.match(/^\?(\w+)\s*==\s*(.+)$/)).find(m=>things().some(t=>t.fields[m[1]]));
+    if(!trigIf) continue; const T=things().find(t=>t.fields[trigIf[1]]); const kv=`${trigIf[1]}=${trigIf[2].replace(/^"|"$/g,"")}`;
+    const forbidden=h.stmts.some(st=>st.kind==="done"); const permitted=!!h.demand; const necessary=h.stmts.some(st=>st.kind==="assert");
+    const acts=h.cmds.filter(c=>c.op&&c.op.method!=="GET").map(c=>{ const B=things().find(t=>t.put===c.op)||{name:c.verb}; const fromIf=h.stmts.find(st=>st.kind==="if"&&st.line<c.line&&/^[$@]\w+\s*==\s*"([^"]+)"/.test(st.expr)); return {B,to:(c.args.find(a=>/^"/.test(a))||"?").replace(/"/g,""),from:fromIf?fromIf.expr.match(/"([^"]+)"/)[1]:null,civ:c.op.civ.civ}; });
+    let act=acts.length?acts.map(a=>`${a.civ} THING "${a.B.name}"${a.from?` DIFFERENCE "${a.from}"`:""} CHANGE "${a.to}"`).join(" "):(forbidden?`OBJECT.EDIT THING "${(h.cmds[0]&&h.cmds[0].verb)||"?"}" CHANGE "?"`:"");
+    if(forbidden&&!acts.length){ const m=(h.stmts.find(st=>st.kind==="log")||{}); const raw=(doc.lines[m.line]||{raw:""}).raw.match(/#\d+:\s*(\w+)\s+(\w+)=([^\s"]+)/); if(lines[k]){ out.push(lines[k]); k++; continue; } if(raw) act=`OBJECT.EDIT THING "${raw[1]}" CHANGE "${raw[3]}"`; }
+    const mod=forbidden?" [modality=forbidden]":permitted?" [modality=permitted]":necessary?" [modality=necessary]":"";
+    const code=`WHEN THING "${T.name}" ${h.dwell?"DIFFERENCE":"CHANGE"} "${kv}"${h.dwell?` TIME "${h.dwell.replace(/(\d+)(\w+)/,"$1 $2").replace(/min$/,"minutes").replace(/\bs$/,"seconds").replace(/\bh$/,"hours")}"`:""} ${act}${mod}`;
+    const old=lines[k]||""; const ci=commentIndex(old); const cmt=ci<old.length?"   "+old.slice(ci).trim():""; out.push(old.slice(0,ci).trim()===code?old:code+cmt); k++; }
+  const text=out.join("\n"); if(text!==ED.vocab.src.value.split("\n").slice(0,out.length).join("\n")||out.length!==lines.filter(l=>l.trim()).length){ ED.vocab.src.value=text; S.vocabPinned=true; } }
+
+/* ───────────── reverse: the action model speaks, the rule follows. cpn-spec text + bindings rows → handlers ───────────── */
+function cpnToRule(){ const text=ED.cpn.src.value; ED.cpn.errs=[]; const nets=[]; let net=null; const lines=text.split("\n"); let i=0;
+  const note=(line,msg)=>ED.cpn.errs.push({line,sev:"err",msg});
+  while(i<lines.length){ const L=lines[i]; const t=L.trim(); let m;
+    if(m=t.match(/^#\s*when\s+([A-Z][A-Z0-9_]*)(?:\s+for\s+(\S+))?(?:\s*;\s*(.*))?$/)){ net={event:m[1],dwell:m[2]||null,note:m[3]||null,places:[],trans:[],bind:new Map(),line:i}; nets.push(net); i++; continue; }
+    if(!net&&/^(place|transition)\b/.test(t)){ net={event:"CMD_"+evName(S.pkg||"x"),dwell:null,places:[],trans:[],bind:new Map(),line:i}; nets.push(net); }
+    if(m=t.match(/^place\s+(\S+)/)){ net.places.push(m[1]); i++; continue; }
+    if(m=t.match(/^transition\s+(\S+)\s*\{/)){ const tr={name:m[1],in:null,out:null,guard:null,line:i}; i++; while(i<lines.length&&lines[i].trim()!=="}"){ const u=lines[i].trim(); let g; if(g=u.match(/^in\s+\{(\S+)/)) tr.in=g[1]; else if(g=u.match(/^out\s+\{(\S+)/)) tr.out=g[1]; else if(g=u.match(/^guard\s+\{local\s+\{(.*)\}\}$/)) tr.guard=g[1]; else if(u) note(i,`${u.split(" ")[0]}: expected in, out or guard`); i++; } if(!tr.in||!tr.out) note(tr.line,`transition ${tr.name}: needs in {place r} and out {place $r}`); net.trans.push(tr); i++; continue; }
+    if(m=t.match(/^([\w.-]+)\s+(\S+)\s+([\w-]+)\s+(observe|tighten|relax)\s+(\S+)\s+(\d+)\s+\{([^}]*)\}$/)){ if(net) net.bind.set(m[1],{alias:m[2],verb:m[3],effect:m[4],inverse:m[5]==="-"?null:m[5],args:m[7].trim()?m[7].trim().split(/\s+/):[]}); i++; continue; }
+    if(t&&!t.startsWith("#")&&!/^(cpn-spec|yang)\b/.test(t)) note(i,`${t.split(" ")[0]}: not cpn-spec (place, transition, guard, in, out) nor a bindings row`);
+    i++; }
+  if(ED.cpn.errs.length||!nets.length) return;
+  const unTcl=e=>e.replace(/\$r\((\w+)\)/g,"?$1").replace(/\s+eq\s+/g," == ").replace(/\s+ne\s+/g," != ").replace(/\s*&&\s*/g," and ").replace(/\s*\|\|\s*/g," or ").replace(/!\(([^)]*)\)/g,"not ($1)");
+  const leaves=[...ym.leaves.keys()]; const sets=new Set(); const r=[`rule ${S.pkg} {`,`  context "actuator.${S.pkg}"`]; const revs=[];
+  const pad=(a,b)=>b?a+" ".repeat(Math.max(1,44-a.length))+"; "+b:a;
+  for(const net of nets){ r.push(``,pad(`  when ${net.event}${net.dwell?" for "+net.dwell:""} {`,net.note&&net.trans.some(t=>/^refuse/.test(t.name))?(net.note.match(/^(\S+ \S+?):?(?:\s|$)/)||[,net.note])[1]:net.note)); const byIn={}; for(const tr of net.trans) (byIn[tr.in]=byIn[tr.in]||[]).push(tr);
+    const start=net.places.find(p=>p.startsWith("inbox"))||(net.trans[0]||{}).in; let open=[]; const seen=new Set();
+    const walk=(place,depth)=>{ const ts=(byIn[place]||[]).filter(t=>!seen.has(t)); for(const tr of ts){ seen.add(tr); const conds=tr.guard?tr.guard.split(/\s*&&\s*(?![^(]*\))/).map(unTcl):[];
+        let common=0; while(common<open.length&&common<conds.length&&open[common]===conds[common]) common++;
+        while(open.length>common){ open.pop(); r.push("  ".repeat(2+open.length)+"}"); }
+        for(let c=common;c<conds.length;c++){ const neg=conds[c].match(/^not \((.*)\)$/); if(neg&&r[r.length-1].trim()==="}"&&open.length===c){ r[r.length-1]="  ".repeat(2+c)+"} else {"; } else r.push("  ".repeat(2+c)+`if ${conds[c]} {`); open.push(conds[c]); }
+        const b=net.bind.get(tr.name); const ind="  ".repeat(2+open.length);
+        if(b){ const args=b.args.filter((x,k)=>k%2===1).map(v=>{ v=v.replace(/^"|"$/g,""); return leaves.includes(v)?"?"+v:sets.has(v)?"$"+v:/^(true|false|\d+)$/.test(v)?v:`"${v}"`; }); const cmd=`[${S.mod}::${b.verb}${args.length?" "+args.join(" "):""}]`;
+          const nm=tr.name.replace(/-\d+$/,""); if(b.effect==="observe"&&nm!==b.verb){ sets.add(nm); r.push(`${ind}set ${nm} = ${cmd}`); } else r.push(`${ind}${cmd}`);
+          if(b.inverse&&b.effect==="tighten"){ const thing=(args[0]||"").replace(/^\?/,""); const prior=[...sets].find(x=>x.endsWith("_"+thing)||x==="prior"); const inv=`[${S.mod}::${b.inverse}${args.length?" "+args.map((a,k)=>k&&prior?"$"+prior:a).join(" "):""}]`; if(!revs.includes(inv)) revs.push(inv); } }
+        else if(/^refuse/.test(tr.name)){ r.push(`${ind}log "${net.note||"¬P "+net.event}"`,`${ind}done`); }
+        else note(tr.line,`transition ${tr.name}: no bindings row — add "${tr.name} ${S.alias} <verb> tighten|observe <inverse|-> 10000 {…}"`);
+        if(tr.out&&!tr.out.startsWith("done")&&!tr.out.startsWith("join")) walk(tr.out,depth+1); else if(tr.out&&tr.out.startsWith("join")){ while(open.length){ open.pop(); r.push("  ".repeat(2+open.length)+"}"); } walk(tr.out,depth+1); } } };
+    walk(start,0); while(open.length){ open.pop(); r.push("  ".repeat(2+open.length)+"}"); } r.push(`  }`); }
+  if(revs.length){ r.push(``,`  when ${nets[0].event}_REVERT {`,...revs.map(x=>"    "+x),`  }`); }
+  r.push(`}`,``); if(ED.cpn.errs.length) return; ED.rule.src.value=r.join("\n"); }
+
+/* ───────────── the prompt under each pane: one line of that buffer's language, placed where it belongs ───────────── */
+function replEval(pane,line){ const t=line.trim(); if(!t) return; let m;
+  if(pane==="api"){ if(m=t.match(/^(?:POST\s+)?\/t\/([a-z][a-z0-9-]*)$/)){ edited("api",()=>{ renamePackage(m[1]); refresh(); ED.api.src.value=JSON.stringify(inboundSpec(doc,ym),null,2); }); return; }
+    if(m=t.match(/^field\s+([\w-]+)\s*(\w+)?(?:\s+(mandatory|required))?$/)){ edited("api",()=>declareLeaf(m[1],{type:m[2]||"string"},!!m[3])); return; }
+    if(m=t.match(/^drop\s+([\w-]+)$/)){ const ed=trigEd(); edited(ed.name,()=>{ ed.src.value=ed.src.value.split("\n").filter(l=>!new RegExp(`^\\s*leaf ${m[1]}\\b`).test(l)).join("\n"); }); return; } }
+  if(pane==="model"){ const ed=S.cur.startsWith("yang:")?edOf(S.cur):trigEd(); const mm=ed.m; const lines=ed.src.value.split("\n");
+    if(m=t.match(/^module\s+([\w-]+)/)){ addModule(`module ${m[1]} {\n  yang-version 1.1;\n  namespace "urn:actuator:${m[1]}";\n  prefix ${m[1]};\n\n}\n`,true); return; }
+    if(!mm.mod) return; if(/^leaf\b/.test(t)&&mm.trigger){ lines.splice(mm.trigger.endLine,0,"    "+t); } else lines.splice(mm.mod.endLine,0,"  "+t); edited(ed.name,()=>{ ed.src.value=lines.join("\n"); }); return; }
+  if(pane==="action"){ const lines=ED.cpn.src.value.split("\n");
+    if(m=t.match(/^guard\s+(\S+)\s+\{(.*)\}$/)){ const k=lines.findIndex(l=>l.startsWith(`transition ${m[1]} `)); if(k<0) return; edited("cpn",()=>{ const g=`  guard {local {${m[2]}}}`; if(/^\s*guard\b/.test(lines[k+2]||"")) lines[k+2]=g; else lines.splice(k+2,0,g); ED.cpn.src.value=lines.join("\n"); }); return; }
+    if(m=t.match(/^binding\s+(\S+)\s+(\S+)\s+(observe|tighten|relax)(?:\s+(\S+))?(?:\s+\{(.*)\})?$/)){ edited("cpn",()=>{ lines.push(`${m[1]} ${S.alias} ${m[2]} ${m[3]} ${m[4]||"-"} 10000 {${m[5]||""}}`); ED.cpn.src.value=lines.join("\n"); }); return; }
+    if(/^transition\b/.test(t)){ const k=lines.findIndex(l=>l.startsWith("# bindings.tcl")); edited("cpn",()=>{ lines.splice(k<0?lines.length:k,0,t.replace(/\{\s*in/,"{\n  in").replace(/\}\s*out/,"}\n  out").replace(/\}\s*\}$/,"}\n}"),""); ED.cpn.src.value=lines.join("\n"); }); return; } }
+  if(pane==="ide"){ const lines=ED.rule.src.value.split("\n"); const h=doc.handlers.find(x=>!x.event.endsWith("_REVERT"));
+    if(/^when\b/.test(t)){ lines.splice(lines.length-2,0,``,`  ${t} {`,`  }`); }
+    else if(t==="revert"){ for(const c of doc.cmds.filter(c=>c.effect==="tighten"&&!c.inverse)) addInverse(c); return; }
+    else if(h){ lines.splice(h.endLine,0,"    "+t); } else return;
+    edited("rule",()=>{ ED.rule.src.value=lines.join("\n"); }); } }
+document.querySelectorAll(".repl-in").forEach(f=>f.addEventListener("submit",e=>{ e.preventDefault(); const inp=f.querySelector("input"); replEval(f.dataset.pane,inp.value); inp.value=""; }));
 
 /* ───────────── completion ───────────── */
 const SNIP={rule:{rule:()=>`rule ${S.slug||"name"} {\n  context "actuator.${S.slug||"name"}"\n\n  when CMD_${evName(S.slug||"name")} {\n    \n  }\n}`,when:()=>`when CMD_${evName(doc.name||S.slug||"name")} {\n    \n  }`,revert:()=>`when CMD_${evName(doc.name||S.slug||"name")}_REVERT {\n    \n  }`,demand:()=>"demand approval --requisite"},
@@ -917,7 +1017,7 @@ src.addEventListener("keydown",e=>{
     const pos=src.selectionStart, [ls]=lineBounds(pos), ind=(src.value.slice(ls,pos).match(/^\s*/)||[""])[0]; const open=/\{\s*$/.test(src.value.slice(ls,pos));
     e.preventDefault(); ins("\n"+ind+(open?"  ":""),pos,pos); return; }
 });
-src.addEventListener("input",()=>{ refresh();
+src.addEventListener("input",()=>{ edited(ed.name);
   const pos=src.selectionStart, ch=src.value[pos-1], [ls]=lineBounds(pos), before=src.value.slice(ls,pos);
   const inCmd=before.lastIndexOf("[")>before.lastIndexOf("]");
   if(S.cur==="rule"&&(ch==="["||ch==="?"||ch==="@"||ch==="$"||/::$/.test(before)||(ch===" "&&inCmd)||(ch===" "&&/^\s*(let\s+\w+\s*=|demand)\s$/.test(before)))) openMenu();
@@ -927,19 +1027,18 @@ src.addEventListener("input",()=>{ refresh();
 src.addEventListener("scroll",()=>{ if(S.menu) drawMenu(); });
 src.addEventListener("blur",()=>setTimeout(()=>{ if(document.activeElement!==ed.hl) closeMenu(); },100));
 }
-wire(ED.rule); wire(ED.api);
-ED.api.src.addEventListener("input",()=>applyInboundSpec());
+wire(ED.rule); wire(ED.api); wire(ED.cpn);
 /* the omnibox: each utterance is a turn; the reading of it is one vocabulary line, which the person can correct in place */
 S.turns=[];
-function say(text){ const t=text.trim(); if(!t) return; for(const sent of t.split(/(?<=[.;!?])\s+(?=\S)/)){ S.turns.push(sent); ED.vocab.src.value=(ED.vocab.src.value?ED.vocab.src.value+"\n":"")+desireToVocab(sent); } pipeline(); $("#transcript").scrollTop=1e9; }
+function say(text){ const t=text.trim(); if(!t) return; for(const sent of t.split(/(?<=[.;!?])\s+(?=\S)/)){ S.turns.push(sent); ED.vocab.src.value=(ED.vocab.src.value?ED.vocab.src.value+"\n":"")+desireToVocab(sent); } edited("vocab"); $("#transcript").scrollTop=1e9; }
 $("#omni").addEventListener("submit",e=>{ e.preventDefault(); say($("#desire").value); $("#desire").value=""; });
 document.addEventListener("selectionchange",()=>{ const ed=allEds().find(x=>x.hl===document.activeElement); if(ed&&doc){ if(S.cur!==ed.name) activate(ed.name); const cur=lineAt(src.selectionStart); hl.querySelectorAll(".cur").forEach(x=>x.classList.remove("cur")); const divs=hl.querySelectorAll(":scope > div"); if(divs[cur]) divs[cur].classList.add("cur"); renderHint(); } });
 
 const PANES=[null,"api","ide","model","action"];
 function cycleTab(n){ const pane=$("#"+PANES[n]); const tabs=[...pane.querySelectorAll(".tab[data-tab]")].filter(t=>t.dataset.tab!=="+"); if(!tabs.length) return; const i=tabs.findIndex(t=>t.classList.contains("on")); const next=tabs[(i+1)%tabs.length].dataset.tab; setTab(PANES[n],next); if(next==="rule"||next.startsWith("yang:")) edOf(next).src.focus(); }
 function setTab(pane,tab){ if(tab==="+"){ showModMenu(); return; }
-  S.tabs[pane]=tab; if(pane==="ide"){ $("#pipe").style.display=tab==="desire"?"flex":"none"; $("#rule-ed").style.display=tab==="rule"?"block":"none"; if(tab==="desire") $("#desire").focus(); ED.rule.hint.style.display=tab==="desire"?"none":""; } refresh(); document.querySelectorAll(`#${pane} .tab[data-tab]`).forEach(t=>t.classList.toggle("on",t.dataset.tab===tab)); }
-document.querySelectorAll(".pane").forEach(p=>p.addEventListener("click",e=>{ const t=e.target.closest(".tab[data-tab]"); if(t){ setTab(p.id,t.dataset.tab); const tab=t.dataset.tab; if(tab==="rule"||tab.startsWith("yang:")) edOf(tab).src.focus(); if(p.id==="api"&&tab==="spec") ED.api.src.focus(); } }));
+  S.tabs[pane]=tab; if(pane==="ide"){ $("#pipe").style.display=tab==="desire"?"flex":"none"; $("#rule-ed").style.display=tab==="rule"?"block":"none"; $('.repl-in[data-pane="ide"]').style.display=tab==="rule"?"":"none"; if(tab==="desire") $("#desire").focus(); ED.rule.hint.style.display=tab==="desire"?"none":""; } refresh(); document.querySelectorAll(`#${pane} .tab[data-tab]`).forEach(t=>t.classList.toggle("on",t.dataset.tab===tab)); }
+document.querySelectorAll(".pane").forEach(p=>p.addEventListener("click",e=>{ const t=e.target.closest(".tab[data-tab]"); if(t){ setTab(p.id,t.dataset.tab); const tab=t.dataset.tab; if(tab==="rule"||tab.startsWith("yang:")) edOf(tab).src.focus(); if(p.id==="api"&&tab==="spec") ED.api.src.focus(); if(p.id==="action"&&tab==="text") ED.cpn.src.focus(); } }));
 
 /* the target's OpenAPI, read as the YANG module it amounts to: one rpc per operation. Read-only; it is where [ALIAS::verb] comes from */
 function specToYang(){ const n=S.slug+"-api"; const t=[`// derived from OpenAPI "${S.title}" v${(S.spec.info||{}).version||"?"} — not yours to edit`,`// its namespace in Anemos is ${S.mod}:: (the last word of the title), its events none: a REST target reports nothing`,`module ${n} {`,`  yang-version 1.1;`,`  namespace "urn:actuator:target:${S.slug}";`,`  prefix ${S.alias};`,``];
