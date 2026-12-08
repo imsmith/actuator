@@ -73,6 +73,22 @@ defmodule Actuator.Authoring.Catalog do
     }
   end
 
+  @doc """
+  Adds the API specs stored in the database (`Actuator.ApiSpecs`, the admin
+  uploader) to `specs`. A stored spec wins over a catalog file of the same
+  name: it is the one the deployment binds to. Needs the repo; `load/1` does not.
+  """
+  @spec with_stored_specs(t) :: t
+  def with_stored_specs(%__MODULE__{specs: specs} = catalog) do
+    stored =
+      for spec <- Actuator.ApiSpecs.list_api_specs(),
+          {:ok, doc} <- [load_spec(spec.source)],
+          into: %{},
+          do: {spec.name, doc}
+
+    %{catalog | specs: Map.merge(specs, stored)}
+  end
+
   @doc "Pulls the catalog repository. Fails when `path` is not a git repository."
   @spec update(Path.t()) :: :ok | {:error, String.t()}
   def update(path) do

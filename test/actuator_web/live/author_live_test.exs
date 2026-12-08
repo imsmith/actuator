@@ -71,4 +71,30 @@ defmodule ActuatorWeb.AuthorLiveTest do
     assert has_element?(view, "#bus")
     refute Actuator.Transducers.get_by_name("untitled")
   end
+
+  @garage_spec ~S'{"openapi":"3.0.0","info":{"title":"garage","version":"1"},"servers":[{"url":"http://garage"}],"paths":{"/door":{"put":{"operationId":"setDoor","responses":{"200":{"description":"ok"}}}}}}'
+
+  test "a spec uploaded in the admin is a target in the author loop", %{conn: conn} do
+    {:ok, _} = Actuator.ApiSpecs.upsert_content("garage", @garage_spec)
+    {:ok, view, _} = live(conn, ~p"/author")
+
+    assert has_element?(view, "#prompt-api-options option[value='target garage']")
+
+    view |> form("#prompt-api", %{"pane" => "api", "line" => "target garage"}) |> render_submit()
+    assert has_element?(view, "#author-head b", "garage")
+  end
+
+  test "a spec dropped on the api pane is stored and becomes the target", %{conn: conn} do
+    {:ok, view, _} = live(conn, ~p"/author")
+
+    view
+    |> file_input("#spec-upload", :spec, [
+      %{name: "Shed Door.json", content: @garage_spec, type: "application/json"}
+    ])
+    |> render_upload("Shed Door.json")
+
+    assert Actuator.ApiSpecs.get_by_name("shed-door")
+    assert has_element?(view, "#author-head b", "shed-door")
+    assert has_element?(view, "#prompt-api-options option[value='target shed-door']")
+  end
 end

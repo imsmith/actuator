@@ -26,7 +26,7 @@ defmodule ActuatorWeb.AuthorLive do
 
   @impl true
   def mount(params, _session, socket) do
-    catalog = Catalog.load(Catalog.default_path())
+    catalog = Catalog.load(Catalog.default_path()) |> Catalog.with_stored_specs()
     {record, notes} = record(params)
     loop = Enum.reduce(notes, Loop.new(record, catalog), &Loop.bus(&2, "author.tcl", &1))
 
@@ -41,6 +41,13 @@ defmodule ActuatorWeb.AuthorLive do
        "action" => "graph"
      })
      |> assign(:principals, Enum.map(Actuator.Principals.list(), & &1.name))
+     |> allow_upload(:spec,
+       accept: :any,
+       max_entries: 1,
+       max_file_size: Application.fetch_env!(:actuator, :upload_limit),
+       auto_upload: true,
+       progress: &spec_uploaded/3
+     )
      |> assign(
        :accept,
        to_form(%{"author" => "", "artifacts_dir" => artifacts_dir()}, as: :accept)
@@ -78,9 +85,41 @@ defmodule ActuatorWeb.AuthorLive do
   defp artifacts_dir,
     do: Application.get_env(:actuator, Actuator.Authoring, []) |> Keyword.get(:artifacts_path, "")
 
+  # A spec dropped on the api pane: stored under its file name by the same
+  # path the admin uploader uses, then the catalog is reread and the loop
+  # targets it.
+  # sobelow_skip ["Traversal.FileModule"]
+  defp spec_uploaded(:spec, %{done?: true} = entry, socket) do
+    source =
+      consume_uploaded_entry(socket, entry, fn %{path: path} -> {:ok, File.read!(path)} end)
+
+    name =
+      entry.client_name
+      |> Path.rootname()
+      |> String.downcase()
+      |> String.replace(~r/[^a-z0-9-]+/, "-")
+
+    case Actuator.ApiSpecs.upsert_content(name, source) do
+      {:ok, spec} ->
+        {:noreply,
+         step(socket, fn loop ->
+           catalog = Catalog.load(loop.catalog.path) |> Catalog.with_stored_specs()
+           Loop.prompt(%{loop | catalog: catalog}, "api", "target #{spec.name}")
+         end)}
+
+      {:error, changeset} ->
+        {:noreply,
+         assign(socket, :loop, Loop.bus(socket.assigns.loop, "upload", first_error(changeset)))}
+    end
+  end
+
+  defp spec_uploaded(:spec, _entry, socket), do: {:noreply, socket}
+
   # ── events ──
 
   @impl true
+  def handle_event("spec-upload", _params, socket), do: {:noreply, socket}
+
   def handle_event("say", %{"text" => text}, socket),
     do: {:noreply, step(socket, &Loop.say(&1, text))}
 
@@ -281,7 +320,18 @@ defmodule ActuatorWeb.AuthorLive do
               lang={if id == "inbound-spec", do: "json", else: "text"}
               readonly={id != "inbound-spec"}
             />
-            <.prompt pane="api" placeholder="/t/name · field name type · drop name · target spec" />
+            <form id="spec-upload" phx-change="spec-upload" hidden={@tabs["api"] != "outbound"}>
+              <.file_drop
+                upload={@uploads.spec}
+                label="New API spec: drop it or choose a file"
+                hint={"json · yaml · stored with the admin's specs · up to #{div(@uploads.spec.max_file_size, 1_000_000)} MB"}
+              />
+            </form>
+            <.prompt
+              pane="api"
+              placeholder="/t/name · field name type · drop name · target spec"
+              options={Enum.map(Map.keys(@loop.catalog.specs) |> Enum.sort(), &"target #{&1}")}
+            />
           </div>
         </section>
 
@@ -380,13 +430,24 @@ defmodule ActuatorWeb.AuthorLive do
 
   attr :pane, :string, required: true
   attr :placeholder, :string, default: ""
+  attr :options, :list, default: [], doc: "completions offered by the browser (a datalist)"
 
   defp prompt(assigns) do
+    assigns = assign(assigns, :id, "prompt-#{String.replace(assigns.pane, ":", "-")}")
+
     ~H"""
-    <form id={"prompt-#{String.replace(@pane, ":", "-")}"} class="prompt" phx-submit="prompt">
+    <form id={@id} class="prompt" phx-submit="prompt">
       <input type="hidden" name="pane" value={@pane} />
       <span class="mark">▶</span>
-      <input name="line" autocomplete="off" placeholder={@placeholder} />
+      <input
+        name="line"
+        autocomplete="off"
+        placeholder={@placeholder}
+        list={@options != [] && "#{@id}-options"}
+      />
+      <datalist :if={@options != []} id={"#{@id}-options"}>
+        <option :for={o <- @options} value={o} />
+      </datalist>
     </form>
     """
   end
