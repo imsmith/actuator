@@ -25,12 +25,13 @@ import {LiveSocket} from "phoenix_live_view"
 import {hooks as colocatedHooks} from "phoenix-colocated/actuator"
 import topbar from "../vendor/topbar"
 import {GosUiHooks} from "../../deps/gos_ui/priv/static/gos-ui/gos-ui.js"
+import Buffer from "./buffer"
 
 const csrfToken = document.querySelector("meta[name='csrf-token']").getAttribute("content")
 const liveSocket = new LiveSocket("/live", Socket, {
   longPollFallbackMs: 2500,
   params: {_csrf_token: csrfToken},
-  hooks: {...colocatedHooks, ...GosUiHooks},
+  hooks: {...colocatedHooks, ...GosUiHooks, Buffer},
 })
 
 // Show progress bar on live navigation and form submits

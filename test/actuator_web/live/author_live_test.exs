@@ -1,0 +1,74 @@
+defmodule ActuatorWeb.AuthorLiveTest do
+  use ActuatorWeb.ConnCase
+  import Phoenix.LiveViewTest
+
+  test "the home demo renders every pane as a buffer", %{conn: conn} do
+    {:ok, view, html} = live(conn, ~p"/author?demo=home")
+    assert has_element?(view, "#buf-transcript[phx-hook=Buffer]")
+    assert has_element?(view, "#buf-rule")
+    assert has_element?(view, "#buf-model\\:home")
+    assert has_element?(view, "#buf-model\\:avx-common")
+    assert has_element?(view, "#buf-cpn")
+    assert has_element?(view, "#buf-inbound-spec")
+    assert has_element?(view, "#omni")
+    assert has_element?(view, "#author-net svg")
+    assert html =~ "urn:actuator:home#1"
+  end
+
+  test "saying a sentence with no target asks for one on the bus", %{conn: conn} do
+    {:ok, view, _} = live(conn, ~p"/author")
+
+    view
+    |> form("#omni", %{"text" => "when someone is there, turn on the lights"})
+    |> render_submit()
+
+    assert has_element?(view, "#bus", "no target")
+  end
+
+  test "an edit from a buffer runs the loop and pushes the buffers back", %{conn: conn} do
+    {:ok, view, _} = live(conn, ~p"/author?demo=home")
+
+    rule =
+      view
+      |> element("#buf-rule")
+      |> render()
+      |> LazyHTML.from_fragment()
+      |> LazyHTML.attribute("data-text")
+      |> hd()
+
+    new = String.replace(rule, ~s(?light "on"]), ~s(?light "off"]), global: false)
+    render_hook(view, "edit", %{"buffer" => "rule", "text" => new, "caret" => 0})
+    assert_push_event(view, "buffer", %{buffer: "cpn", text: cpn})
+    assert cpn =~ ~s(state {"off"})
+    assert has_element?(view, "#bus", "policies.0.acts.0.to")
+  end
+
+  test "a prompt line reaches the loop", %{conn: conn} do
+    {:ok, view, _} = live(conn, ~p"/author?demo=home")
+    view |> form("#prompt-api", %{"line" => "/t/garage"}) |> render_submit()
+    assert has_element?(view, "#bus", "/t/garage")
+    assert has_element?(view, "#buf-model\\:garage")
+  end
+
+  test "tabs switch the visible buffer", %{conn: conn} do
+    {:ok, view, _} = live(conn, ~p"/author?demo=home")
+    view |> element("#tabs-api button[phx-value-id=outbound]") |> render_click()
+    assert has_element?(view, "#wrap-outbound:not([hidden])")
+    assert has_element?(view, "#wrap-inbound[hidden]")
+  end
+
+  test "accept writes a draft version and navigates to deployments", %{conn: conn} do
+    {:ok, view, _} = live(conn, ~p"/author?demo=home")
+    view |> form("#accept-form", %{"accept" => %{"author" => "alice"}}) |> render_submit()
+    assert Actuator.Transducers.get_by_name("home")
+    {path, %{"info" => msg}} = assert_redirect(view)
+    assert path == ~p"/admin/deployments" and msg =~ "home"
+  end
+
+  test "accept with a failing projection stays and says why on the bus", %{conn: conn} do
+    {:ok, view, _} = live(conn, ~p"/author")
+    view |> form("#accept-form", %{"accept" => %{"author" => "alice"}}) |> render_submit()
+    assert has_element?(view, "#bus")
+    refute Actuator.Transducers.get_by_name("untitled")
+  end
+end

@@ -8,6 +8,7 @@ defmodule ActuatorWeb.Router do
     * `/channel/*`: the deployment API, behind the channel credential
     * `/admin/*`: the admin UI; `/admin/authoring` and `/admin/deployments`
       are the authoring environment's, the rest the runtime's
+    * `/author`: the authoring loop, a desire in, a transducer out (authoring)
     * `/dev/dashboard`: LiveDashboard in dev
 
   A route is served only on a node whose role includes it
@@ -49,6 +50,15 @@ defmodule ActuatorWeb.Router do
     live_session :authoring_pages, on_mount: {ActuatorWeb.Plugs.Role, :authoring} do
       live "/authoring", AuthoringLive, :index
       live "/deployments", DeploymentsLive, :index
+    end
+  end
+
+  # The buffer loop: say a desire, get a transducer (the `authoring` release).
+  scope "/", ActuatorWeb do
+    pipe_through [:browser, :authoring_node]
+
+    live_session :author_page, on_mount: {ActuatorWeb.Plugs.Role, :authoring} do
+      live "/author", AuthorLive, :index
     end
   end
 

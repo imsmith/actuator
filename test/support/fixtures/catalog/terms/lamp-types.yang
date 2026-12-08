@@ -1,0 +1,13 @@
+module lamp-types {
+  yang-version 1.1;
+  namespace "urn:actuator:lamp-types";
+  prefix lt;
+
+  typedef device-id {
+    type string { pattern "[a-z0-9-]+"; }
+    description "An identifier the enforcement point assigned.";
+  }
+  typedef lamp-state {
+    type enumeration { enum "on"; enum "off"; }
+  }
+}

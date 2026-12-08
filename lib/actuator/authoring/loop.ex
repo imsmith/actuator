@@ -68,7 +68,18 @@ defmodule Actuator.Authoring.Loop do
       loop
     else
       loop = derive(%{loop | record: %{r | said: r.said ++ [utterance], heard: r.heard ++ [nil]}})
-      hints = for {:hint, msg} <- List.last(loop_results(loop)), do: msg
+      hints = for {:hint, msg} <- List.last(loop_results(loop)) || [], do: msg
+
+      loop =
+        if loop.ctx.things == [],
+          do:
+            bus(
+              loop,
+              "transcript",
+              "no target: say `target NAME` (#{Enum.map_join(Map.keys(loop.catalog.specs), ", ", & &1)})"
+            ),
+          else: loop
+
       Enum.reduce(hints, loop, &bus(&2, "transcript", &1))
     end
   end
@@ -130,7 +141,22 @@ defmodule Actuator.Authoring.Loop do
       | ctx: ctx,
         reading: reading,
         imports: imports,
-        lints: Map.put(lints, "model", ns_lints)
+        lints:
+          lints
+          |> Map.put("model", ns_lints)
+          |> Map.put(
+            "transcript",
+            if(catalog.civ == nil,
+              do: [
+                %{
+                  line: 0,
+                  msg: "no vocabulary in the catalog: catalog/vocabulary/catalog-v1.csv",
+                  sev: :warn
+                }
+              ],
+              else: []
+            )
+          )
     }
 
     loop = hear(loop)
@@ -152,7 +178,11 @@ defmodule Actuator.Authoring.Loop do
              else: []
            )}
 
-    loop = %{loop | policies: policies, lints: Map.put(loop.lints, "transcript", plints)}
+    loop = %{
+      loop
+      | policies: policies,
+        lints: Map.update(loop.lints, "transcript", plints, &(&1 ++ plints))
+    }
 
     {rule, segments} =
       cond do

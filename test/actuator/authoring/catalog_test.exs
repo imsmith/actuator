@@ -11,6 +11,7 @@ defmodule Actuator.Authoring.CatalogTest do
              "address",
              "detection-id",
              "device-id",
+             "gateway-name",
              "hostname",
              "lamp-state"
            ]

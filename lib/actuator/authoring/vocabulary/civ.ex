@@ -40,14 +40,17 @@ defmodule Actuator.Authoring.Vocabulary.Civ do
   end
 
   @doc "The entry for an id."
-  @spec get(t, String.t()) :: entry | nil
+  @spec get(t | nil, String.t()) :: entry | nil
+  def get(nil, _id), do: nil
   def get(%__MODULE__{entries: es}, id), do: Enum.find(es, &(&1.id == id))
 
   @doc """
   The entry a verb names. Synonyms are matched whole or by their first word;
   across entries the earliest synonym position wins, as the prototype did.
   """
-  @spec for_verb(t, String.t()) :: entry | nil
+  @spec for_verb(t | nil, String.t()) :: entry | nil
+  def for_verb(nil, _word), do: nil
+
   def for_verb(%__MODULE__{entries: es}, word) do
     w = word |> String.downcase() |> String.trim()
 

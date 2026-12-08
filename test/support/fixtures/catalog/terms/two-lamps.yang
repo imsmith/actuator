@@ -1,0 +1,12 @@
+module two-lamps {
+  yang-version 1.1;
+  namespace "urn:actuator:two-lamps";
+  prefix two-lamps;
+  import lamp-types { prefix lt; }
+
+  container trigger {
+    leaf device { type lt:device-id; mandatory true; }
+    leaf other  { type lt:device-id; }
+    leaf state  { type lt:lamp-state; }
+  }
+}
