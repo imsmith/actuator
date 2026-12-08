@@ -4,6 +4,7 @@ defmodule Actuator.Authoring.Catalog do
   repository, one directory per kind.
 
       specs/      OpenAPI 3 documents, JSON or YAML, named by file stem
+      vocabulary/ the Common Interaction Vocabulary CSV and a synonyms overlay
       terms/      YANG modules whose typedefs are the vocabulary
       actions/    reusable action blocks, `.action` files
       scenarios/  Gherkin features, `.feature` files, by stem
@@ -14,8 +15,10 @@ defmodule Actuator.Authoring.Catalog do
   """
 
   alias Actuator.ApiSpecs.ApiSpec
+  alias Actuator.Authoring.Vocabulary.Civ
 
   defstruct path: nil,
+            civ: nil,
             specs: %{},
             terms: %{},
             actions: %{},
@@ -25,6 +28,7 @@ defmodule Actuator.Authoring.Catalog do
 
   @type t :: %__MODULE__{
           path: Path.t() | nil,
+          civ: Civ.t() | nil,
           specs: %{String.t() => map()},
           terms: %{String.t() => ExYang.Model.Typedef.t()},
           actions: %{String.t() => String.t()},
@@ -48,14 +52,24 @@ defmodule Actuator.Authoring.Catalog do
     {scenarios, s4} = load_kind(path, "scenarios", ~w(.feature), &load_feature/1)
     {drawings, s5} = load_kind(path, "drawings", ~w(.svg), &load_symbol/1)
 
+    vocab = Path.join(path, "vocabulary")
+
+    {civ, s6} =
+      case {File.dir?(vocab), Civ.load(vocab)} do
+        {_, {:ok, civ}} -> {civ, []}
+        {false, _} -> {nil, []}
+        {true, {:error, reason}} -> {nil, [{vocab, reason}]}
+      end
+
     %__MODULE__{
       path: path,
+      civ: civ,
       specs: Map.new(specs),
       terms: terms |> Enum.flat_map(fn {_, typedefs} -> typedefs end) |> Map.new(),
       actions: Map.new(actions),
       scenarios: Map.new(scenarios),
       drawings: Map.new(drawings),
-      skipped: s1 ++ s2 ++ s3 ++ s4 ++ s5
+      skipped: s1 ++ s2 ++ s3 ++ s4 ++ s5 ++ s6
     }
   end
 
