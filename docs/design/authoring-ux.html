@@ -176,7 +176,7 @@ svg .eff{font-size:11px}
       <div id="model-eds" style="display:contents"></div>
       <div id="model-outwrap" style="display:none"><pre id="model-out"></pre></div>
       <div class="hint" id="hint2"></div>
-      <form class="repl-in" data-pane="model"><span class="prompt">▶</span><input placeholder="leaf name { type t; } · typedef … · import m { prefix p; } · rpc … · module name"></form>
+      <form class="repl-in" data-pane="model"><span class="prompt">▶</span><input placeholder="leaf name { type t; } · typedef … · import m { prefix p; } · rpc … · module name · namespace NAME"></form>
     </div>
   </section>
   <section class="pane repl" id="action">
@@ -327,11 +327,12 @@ function yangModel(text){
   return m;
 }
 /* a YANG module's name is the namespace its events and commands get in Anemos: avx-common → AVX_ / [AVX::, openconfig-bfd → BFD_ / [BFD:: */
-function nsOf(name,prefix){ if(prefix) return prefix.toUpperCase().replace(/[^A-Z0-9]/g,"_"); if(!name) return "MOD"; const org=["ietf","iana","openconfig","oc","ieee","org","urn"], gen=["common","types","type","model","models","base","yang"]; const t=name.toLowerCase().split(/[-_.:]/).filter(Boolean); const t1=t.filter(x=>!org.includes(x)); const t2=t1.filter(x=>!gen.includes(x)); return (t2.length?t2:t1.length?t1:t).join("_").toUpperCase(); }
+S.ns={};   // namespaces the person set by hand: module name → NAMESPACE
+function nsOf(name,prefix){ if(S.ns[name]) return S.ns[name]; if(prefix) return prefix.toUpperCase().replace(/[^A-Z0-9]/g,"_"); if(!name) return "MOD"; const org=["ietf","iana","openconfig","oc","ieee","org","urn"], gen=["common","types","type","model","models","base","yang"]; const t=name.toLowerCase().split(/[-_.:]/).filter(Boolean); const t1=t.filter(x=>!org.includes(x)); const t2=t1.filter(x=>!gen.includes(x)); return (t2.length?t2:t1.length?t1:t).join("_").toUpperCase(); }
 let NS={};
 function namespaces(ym){ const ns={};
   if(S.mod) ns[S.mod]={kind:"spec",title:S.title,from:`${S.slug}-api.yang ← OpenAPI ${S.title}`,verbs:S.ops,events:[]};
-  for(const m of (ym?ym.all:[])){ if(!m.rpcs.length&&!m.notifs.length) continue; let n=nsOf(m.name,m.prefix); let k=2; while(ns[n]&&ns[n].mod!==m) n=nsOf(m.name,m.prefix)+"_"+(k++); const e=ns[n]=ns[n]||{kind:"yang",title:m.name,from:`${m.name}.yang${m.prefix?" · prefix "+m.prefix:" · no prefix, derived from the name"}${n.includes("_"+(k-1))?" · bent: collision":""}`,verbs:[],events:[],mod:m};
+  for(const m of (ym?ym.all:[])){ if(!m.rpcs.length&&!m.notifs.length) continue; const n=nsOf(m.name,m.prefix); if(ns[n]&&ns[n].mod!==m){ m.errs.push({line:m.mod.line,sev:"err",msg:`namespace ${n} is also ${ns[n].from.split(" ·")[0]} — set another at the prompt: namespace NAME`}); continue; } const e=ns[n]={kind:"yang",title:m.name,from:`${m.name}.yang${S.ns[m.name]?" · set by you":m.prefix?" · its prefix "+m.prefix:" · derived from the name, no prefix"}`,verbs:[],events:[],mod:m};
     for(const r of m.rpcs) e.verbs.push({id:r.name,method:"RPC",path:`${m.name}:${r.name}`,summary:r.desc||"",civ:{v:"run",civ:"CONTROL.EXECUTE",eff:null,syn:"run, invoke, apply"},args:r.input.map(l=>({name:l.name,schema:yangToSchema(l.type,m),kind:"body",required:l.mandatory})),alias:m.name,yang:m,rpc:r});
     for(const x of m.notifs) e.events.push({id:`${n}_${evName(x.name)}`,name:x.name,leaves:x.leaves,mod:m}); }
   return ns; }
@@ -697,7 +698,7 @@ function hintFor(active){
     else if(tk&&STD.find(s=>s[0]===tk.t)) left=`<b>${tk.t}</b> · ${STD.find(s=>s[0]===tk.t)[1]} · from ${PREFIX_MOD[tk.t.split(":")[0]]} (RFC 6991)`;
     else if(L&&/^\s*leaf\s+([\w-]+)/.test(L.raw)){ const n=L.raw.match(/^\s*leaf\s+([\w-]+)/)[1]; const v=doc.vars.get(n); left=`<b>leaf ${n}</b>${v?` · used by ?${n} in the rule${v.from?" · passed as "+esc(v.from):""}`:` · <span class="warn">no ?${n} in the rule uses it</span>`}`; }
     else if(L&&/^\s*typedef\s+([\w-]+)/.test(L.raw)){ const n=L.raw.match(/^\s*typedef\s+([\w-]+)/)[1]; const uses=[...ym.leaves.values()].filter(l=>{ const r=ym.td(l.type); return r&&r.name===n&&r.mod===cm; }).map(l=>l.name); left=`<b>typedef ${n}</b> · ${uses.length?"used by leaf "+uses.join(", "):'<span class="warn">unused</span>'}`; }
-    else left=`<b>${cm.name||"module"}.yang</b> → <span class="civ">${nsOf(cm.name,cm.prefix)}_</span> events, <span class="civ">[${nsOf(cm.name,cm.prefix)}::</span> commands${cm.prefix?" (its prefix)":" (derived: no prefix)"}${cm.rpcs.length?" · rpc "+cm.rpcs.map(r=>r.name).join(", "):""}${cm.notifs.length?" · notification "+cm.notifs.map(n=>n.name).join(", "):""}${cm===ym.byName[ym.name]?" · trigger module":""}  · <span class="act">leaf⇥</span> <span class="act">typedef⇥</span> · <span class="act">⌃Space</span> after <i>type</i> offers RFC 6991 and sibling typedefs · <span class="act">＋</span> tab adds a module`;
+    else left=`<b>${cm.name||"module"}.yang</b> → <span class="civ">${nsOf(cm.name,cm.prefix)}_</span> events, <span class="civ">[${nsOf(cm.name,cm.prefix)}::</span> commands${S.ns[cm.name]?" (yours · <span class=\"act\">namespace NAME</span> at the prompt changes it)":cm.prefix?" (its prefix · <span class=\"act\">namespace NAME</span> at the prompt overrides)":" (derived, no prefix · <span class=\"act\">namespace NAME</span> at the prompt sets it)"}${cm.rpcs.length?" · rpc "+cm.rpcs.map(r=>r.name).join(", "):""}${cm.notifs.length?" · notification "+cm.notifs.map(n=>n.name).join(", "):""}${cm===ym.byName[ym.name]?" · trigger module":""}  · <span class="act">leaf⇥</span> <span class="act">typedef⇥</span> · <span class="act">⌃Space</span> after <i>type</i> offers RFC 6991 and sibling typedefs · <span class="act">＋</span> tab adds a module`;
     h.innerHTML=left+lint; return;
   }
   const cmd=cmdAtCaret();
@@ -973,6 +974,7 @@ function replEval(pane,line){ const t=line.trim(); if(!t) return; let m;
     if(m=t.match(/^field\s+([\w-]+)\s*(\w+)?(?:\s+(mandatory|required))?$/)){ edited("api",()=>declareLeaf(m[1],{type:m[2]||"string"},!!m[3])); return; }
     if(m=t.match(/^drop\s+([\w-]+)$/)){ const ed=trigEd(); edited(ed.name,()=>{ ed.src.value=ed.src.value.split("\n").filter(l=>!new RegExp(`^\\s*leaf ${m[1]}\\b`).test(l)).join("\n"); }); return; } }
   if(pane==="model"){ const ed=S.cur.startsWith("yang:")?edOf(S.cur):trigEd(); const mm=ed.m; const lines=ed.src.value.split("\n");
+    if(m=t.match(/^namespace\s+([A-Za-z][\w]*)$/)){ if(!mm.mod) return; edited(ed.name,()=>{ S.ns[mm.name]=m[1].toUpperCase(); }); return; }
     if(m=t.match(/^module\s+([\w-]+)/)){ addModule(`module ${m[1]} {\n  yang-version 1.1;\n  namespace "urn:actuator:${m[1]}";\n  prefix ${m[1]};\n\n}\n`,true); return; }
     if(!mm.mod) return; if(/^leaf\b/.test(t)&&mm.trigger){ lines.splice(mm.trigger.endLine,0,"    "+t); } else lines.splice(mm.mod.endLine,0,"  "+t); edited(ed.name,()=>{ ed.src.value=lines.join("\n"); }); return; }
   if(pane==="action"){ const lines=ED.cpn.src.value.split("\n");
