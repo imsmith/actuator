@@ -1,0 +1,88 @@
+{
+  "openapi": "3.0.3",
+  "info": {
+    "title": "Thermostat",
+    "version": "2"
+  },
+  "paths": {
+    "/zones/{zoneId}": {
+      "get": {
+        "operationId": "getZone",
+        "summary": "Zone by uuid",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "zoneId",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ]
+      }
+    },
+    "/thermostats/{address}": {
+      "get": {
+        "operationId": "getThermostat",
+        "summary": "Thermostat at an IPv4 address",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "address",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "ipv4"
+            }
+          }
+        ]
+      }
+    },
+    "/thermostats/{address}/setpoint": {
+      "put": {
+        "operationId": "setSetpoint",
+        "summary": "Set target temperature",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "address",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "ipv4"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "celsius"
+                ],
+                "properties": {
+                  "celsius": {
+                    "type": "number",
+                    "minimum": 5,
+                    "maximum": 35
+                  },
+                  "mode": {
+                    "type": "string",
+                    "enum": [
+                      "heat",
+                      "cool",
+                      "auto",
+                      "off"
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}
