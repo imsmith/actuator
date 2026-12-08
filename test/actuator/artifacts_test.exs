@@ -195,4 +195,45 @@ defmodule Actuator.ArtifactsTest do
     assert Artifacts.bundle(v2)["drawings/context.svg"] == on_disk
     assert v.manifest =~ ~r/^drawing context #{Artifacts.sha256(on_disk)}$/m
   end
+
+  test "a version with author record, policies and rule bundles them, hashes them and loads them back" do
+    t = transducer_fixture()
+
+    {:ok, v} =
+      Versions.create_draft(
+        t,
+        verified(%{
+          source: t.source,
+          entry_place: t.entry_place,
+          author_record: "name home\n",
+          policies: "O \"s\" ≝ urn:actuator:home#1 ∴ 00000000-0000-4000-8000-000000000000\n",
+          rule: "rule home {\n}\n"
+        }),
+        "alice"
+      )
+
+    b = Artifacts.bundle(v)
+    assert b["author.tcl"] == "name home\n" and b["rule.anemos"] =~ "rule home"
+    assert b["manifest.tcl"] =~ "file rule.anemos "
+    assert {:ok, loaded} = Artifacts.load(b)
+
+    assert loaded.attrs.policies =~ "urn:actuator:home#1" and
+             loaded.attrs.author_record == "name home\n"
+
+    assert loaded.diagnostics == []
+
+    assert {:ok, %{diagnostics: [d]}} = Artifacts.load(Map.put(b, "rule.anemos", "changed"))
+    assert d =~ "rule.anemos"
+  end
+
+  test "a version without them bundles without them" do
+    t = transducer_fixture()
+
+    {:ok, v} =
+      Versions.create_draft(t, verified(%{source: t.source, entry_place: t.entry_place}), "alice")
+
+    b = Artifacts.bundle(v)
+    refute Map.has_key?(b, "author.tcl")
+    refute b["manifest.tcl"] =~ "file "
+  end
 end

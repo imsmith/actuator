@@ -228,4 +228,14 @@ defmodule Actuator.Authoring.AcceptTest do
     {:ok, _} = Actuator.Principals.create("bob", ["approve"])
     assert {:ok, _} = Actuator.Versions.approve(v, "bob")
   end
+
+  test "accept stores the extra columns a front end hands it", %{catalog: c, projection: p} do
+    assert {:ok, v} =
+             Session.accept(p, "lights", c,
+               author: "alice",
+               extra: %{author_record: "name lights\n", policies: "", rule: "rule lights {\n}\n"}
+             )
+
+    assert v.author_record == "name lights\n" and v.rule =~ "rule lights"
+  end
 end

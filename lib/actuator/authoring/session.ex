@@ -148,7 +148,8 @@ defmodule Actuator.Authoring.Session do
   any, and when a data model of the same name exists with different
   content. All or nothing. `opts`: `:author` (required, a principal name),
   `:artifacts_dir` (the version's files are written there, PR-17; the
-  manifest is stored on the version either way).
+  manifest is stored on the version either way), `:extra` (columns a front end
+  adds to the draft: `author_record`, `policies`, `rule` from `/author`).
   """
   @spec accept(Projection.t(), String.t(), Catalog.t(), keyword) ::
           {:ok, Actuator.Versions.Version.t()} | {:error, Ecto.Changeset.t() | [String.t()]}
@@ -208,7 +209,7 @@ defmodule Actuator.Authoring.Session do
            {:ok, version} <-
              Actuator.Versions.create_draft(
                transducer,
-               records(p, name, transducer, catalog),
+               Map.merge(records(p, name, transducer, catalog), Map.new(opts[:extra] || %{})),
                author
              ),
            :ok <- bind_all(version, p.templates, specs),

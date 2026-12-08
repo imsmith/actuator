@@ -37,6 +37,9 @@ defmodule Actuator.Versions.Version do
     field :context_svg, :string
     field :detection_id_field, :string
     field :statement, :string
+    field :author_record, :string
+    field :policies, :string
+    field :rule, :string
     field :corroboration_n, :integer, default: 2
 
     timestamps(type: :utc_datetime)
@@ -58,6 +61,9 @@ defmodule Actuator.Versions.Version do
       :manifest,
       :dry_run,
       :scenarios,
+      :author_record,
+      :policies,
+      :rule,
       :scenario_results,
       :net_svg,
       :context_svg,

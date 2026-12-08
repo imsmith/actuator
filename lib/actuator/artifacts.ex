@@ -10,6 +10,9 @@ defmodule Actuator.Artifacts do
       bindings.tcl              TRANSITION SPEC OPERATION EFFECT SNAPSHOT|- TIMEOUT_MS {slot field ...}
       specs/<name>.json         the OpenAPI documents the bindings use
       scenarios/<name>.feature  the scenarios the version was accepted with (PR-16)
+      author.tcl                the /author loop record, when the version came from /author
+      policies.cr               its commonrule policies
+      rule.anemos               its Anemos rule
       scenario-results.tcl      one `scenario {NAME} passed|failed {MESSAGE}` per line
       dry-run.tcl               the recorded dry run (PR-11)
       drawings/net.svg          the net, standard graphical form (PR-18)
@@ -29,6 +32,9 @@ defmodule Actuator.Artifacts do
   alias Actuator.YangModules.YangModule
 
   @type bundle :: %{String.t() => binary}
+
+  # What /author adds to a version (the loop record, the commonrule policies, the Anemos rule).
+  @authoring_files ~w(author.tcl policies.cr rule.anemos)
 
   @type loaded :: %{
           transducer: String.t(),
@@ -68,6 +74,7 @@ defmodule Actuator.Artifacts do
       |> Map.merge(Map.new(specs, &{"specs/#{&1.name}.json", spec_source(&1)}))
       |> Map.merge(Map.new(modules, &{"data-model/#{&1.name}.yang", &1.source}))
       |> Map.merge(records(t, v))
+      |> Map.merge(authoring_files(v))
       |> Map.merge(drawings(t, v, bindings, specs, opts[:catalog]))
 
     files
@@ -194,7 +201,8 @@ defmodule Actuator.Artifacts do
       diagnostics =
         hash_diagnostics(m, "spec", fn name -> bundle["specs/#{name}.json"] end) ++
           hash_diagnostics(m, "terms", fn name -> bundle["data-model/#{name}.yang"] end) ++
-          hash_diagnostics(m, "drawing", fn name -> bundle["drawings/#{name}.svg"] end)
+          hash_diagnostics(m, "drawing", fn name -> bundle["drawings/#{name}.svg"] end) ++
+          hash_diagnostics(m, "file", fn name -> bundle[name] end)
 
       {:ok,
        %{
@@ -206,7 +214,10 @@ defmodule Actuator.Artifacts do
            time_budget_ms: budget,
            detection_id_field: dash(one.("detection_id_field")),
            corroboration_n: corroboration,
-           statement: dash(one.("statement"))
+           statement: dash(one.("statement")),
+           author_record: bundle["author.tcl"],
+           policies: bundle["policies.cr"],
+           rule: bundle["rule.anemos"]
          },
          bindings: bindings,
          specs: specs,
@@ -286,6 +297,7 @@ defmodule Actuator.Artifacts do
       for {"drawings/" <> file, svg} <- Enum.sort(files),
           do: ["drawing", Path.rootname(file), sha256(svg)]
     )
+    |> Kernel.++(for f <- @authoring_files, files[f], do: ["file", f, sha256(files[f])])
     |> Enum.map_join("", fn words -> Enum.map_join(words, " ", &word/1) <> "\n" end)
   end
 
@@ -331,6 +343,13 @@ defmodule Actuator.Artifacts do
         " "
       ) <> "\n"
     end)
+  end
+
+  defp authoring_files(%Version{author_record: r, policies: p, rule: rule}) do
+    for {name, text} <- Enum.zip(@authoring_files, [r, p, rule]),
+        is_binary(text),
+        into: %{},
+        do: {name, text}
   end
 
   defp encode_bindings(bindings) do
