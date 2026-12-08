@@ -1,6 +1,6 @@
 # Authoring port: `/author` in Phoenix LiveView
 
-Date: 2026-12-08. Prototype: `docs/design/authoring-ux.html` at `d027d7c` on
+Date: 2026-12-08. Status: built on branch `author` (plan `docs/superpowers/plans/2026-12-08-authoring-port.md`). Prototype: `docs/design/authoring-ux.html` at `d027d7c` on
 branch `authoring-ux`. Builds on `main` at `fc24a05`, which is 85 commits
 ahead of that branch and already holds the authoring session, versions,
 artifacts and the two-node channel.

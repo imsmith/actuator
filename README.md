@@ -657,6 +657,53 @@ The before-states went back newest first, as reversal does; the run page
 offers the restore form only to a principal holding `restore`, and the
 context would refuse anyone else.
 
+## Author from a desire
+
+`/author` on the authoring node is the no-code front end: the author says
+what should happen, the system hears it in the behavior-catalog vocabulary,
+states it as a commonrule policy, writes the Anemos rule, and derives the
+data model, the action model, the inbound spec and the outbound requests.
+Every pane is a buffer on one loop: edit the rule and the vocabulary line it
+came from changes; edit a heard line and the rule follows; edit the action
+model and the rule is read back from it. Information in the rule is marked
+with a dotted underline; everything else is frame, and a frame edit goes to
+the hidden code template so every handler takes it at once.
+
+```sh
+# the Home demo: a presence sensor and the lights
+open http://localhost:4002/author?demo=home
+```
+
+```text
+you    when the presence sensor detects someone is there, turn on the lights.
+heard  WHEN THING "sensor" CHANGE "presence=true" OBJECT.EDIT THING "light" DIFFERENCE "off" CHANGE "on"
+       O "light state=on when sensor presence=true"  ≝ urn:actuator:home#1 ∴ cf6bb205-…
+```
+
+What the author put in is one Tcl file, `author.tcl` (`Actuator.Authoring.Record`):
+the utterances, the heard lines as pinned, the target spec, the YANG imports,
+the namespaces, the listener path, and any of the four transformations
+(`reading`, `grammar`, `policy`, `code`) edited away from `priv/authoring/`.
+Everything else is derived on load. `save` writes it under the artifacts
+directory; `?load=NAME` reads it back.
+
+Accepting hands the loop's projection to the same session `/admin/authoring`
+uses, so the dry run, the scenarios, the draft version, the manifest and the
+channel are unchanged. The bundle gains three files, hashed in the manifest:
+
+```text
+author.tcl      the loop record
+policies.cr     the commonrule policies, one per line (ex_commonrule)
+rule.anemos     the Anemos rule, carried, not executed: the CPN owns control flow
+```
+
+The catalog gains `vocabulary/` (the Common Interaction Vocabulary CSV from
+behavior-catalog and a `synonyms.tcl` overlay for verbs it does not list) and
+the demo's specs and terms. `Actuator.Authoring.Loop` is the loop,
+`Vocabulary.{Civ, Grammar, Reading, Things}` the tightening, `Policy` the
+syllogism, `Rule` and `Lens` the projection, `Derive2` and `Reverse` the
+derivations each way.
+
 ## Model: preparing an order to ship
 
 [The shipping net](demo/shipping.cpn.tcl) models two independent pieces of
