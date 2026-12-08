@@ -1,0 +1,13 @@
+(* vocabulary — ISO 14977 EBNF, the style of commonrule.ebnf.
+   "WORD" is a keyword; string civ facets are token classes.
+   the policy stage reads these node names: trigger thing kv time action civ from to facets *)
+statement = "WHEN", trigger, { action }, [ facets ] ;
+trigger   = thing, ( change | held ) ;
+change    = "CHANGE", kv ;
+held      = "DIFFERENCE", kv, "TIME", time ;
+action    = [ civ ], thing, [ from ], "CHANGE", to ;
+from      = "DIFFERENCE", string ;
+thing     = "THING", string ;
+kv        = string ;
+time      = string ;
+to        = string ;

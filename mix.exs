@@ -73,6 +73,8 @@ defmodule Actuator.MixProject do
       {:bandit, "~> 1.5"},
       {:comn, "~> 0.7.0", github: "imsmith/comn"},
       {:ex_cpn, github: "imsmith/ex_cpn"},
+      {:anemos, github: "imsmith/anemos"},
+      {:ex_commonrule, github: "imsmith/ex_commonrule"},
       {:ex_yang, github: "imsmith/ex_yang", tag: "v0.3.0"},
       {:yaml_elixir, "~> 2.11"},
       {:busybody_client, "~> 0.1.0", github: "imsmith/busybody-client", only: :dev},

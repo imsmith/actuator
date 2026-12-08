@@ -1,0 +1,12 @@
+{{sym}} "{{statement}}"	≝ {{ref}} ∴ {{uuid}}
+narrative	"{{narrative}}"
+scope	{{scope}}
+justified by	{{#acts}}civ:{{civ}} · spec:{{method}} {{path}} · {{/acts}}facets:{{facets}}
+major	{{modalText}} when {{trig.thing}} reports {{trig.kv}}{{#trig.held}} and that has held {{trig.time}}{{/trig.held}}, {{#acts}}{{thing}} is {{to}}{{/acts}}
+minor	{{trig.thing}} reports {{trig.kv}} → POST /t/{{pkg}} { {{trig.thing}}, {{trig.field}} }{{#trig.held}} · dwell {{trig.dur}}{{/trig.held}}
+{{#acts}}
+∴	{{#forbidden}}the command is refused: no {{put}}, the token is logged and dropped{{/forbidden}}{{#permitted}}{{MOD}}::{{put}} {{thing}} "{{to}}" once approval is granted · relax (PR-07){{/permitted}}{{#necessary}}{{MOD}}::{{put}} {{thing}} "{{to}}", then assert it holds{{/necessary}}{{#obligatory}}{{MOD}}::{{put}} {{thing}} "{{to}}" · tighten{{/obligatory}} · {{civ}} {{civName}}{{#from}} · only while it is "{{from}}"{{/from}}
+{{/acts}}
+{{^forbidden}}
+{{#reversible}}◻{{/reversible}}{{^reversible}}¬⋄{{/reversible}}	"{{#acts}}{{thing}} {{/acts}}{{#reversible}}returns to the observed prior on revert{{/reversible}}{{^reversible}}cannot be returned to a prior state{{/reversible}}" · PR-04
+{{/forbidden}}

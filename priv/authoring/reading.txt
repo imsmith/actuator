@@ -1,0 +1,5 @@
+; reading — how an utterance is tightened into the vocabulary. First matching pattern wins.
+; slots: {x} the text · {x.thing} {x.kv} {x.dur} {x.civ} {x.to} {x.from} resolved against the target · {modality} from never/may/always
+after {time} of {clause}, (then )?{act}                    => WHEN THING "{clause.thing}" DIFFERENCE "{clause.kv}" TIME "{time.dur}" {act.civ} THING "{act.thing}" DIFFERENCE "{act.from}" CHANGE "{act.to}" {modality}
+(when|whenever|once|if|as soon as) {clause}, (then )?{act} => WHEN THING "{clause.thing}" CHANGE "{clause.kv}" {act.civ} THING "{act.thing}" DIFFERENCE "{act.from}" CHANGE "{act.to}" {modality}
+(never |always |do not |don't |may )?{act} (when|whenever|once|if|while) {clause} => WHEN THING "{clause.thing}" CHANGE "{clause.kv}" {act.civ} THING "{act.thing}" DIFFERENCE "{act.from}" CHANGE "{act.to}" {modality}

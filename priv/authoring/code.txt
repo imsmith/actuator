@@ -1,0 +1,42 @@
+rule {{pkg}} {
+  context actuator.{{pkg_id}}
+{{#policies}}
+
+  when {{EV}}{{#trig.held}} for {{trig.dur}}{{/trig.held}} {   ; {{sym}} {{ref}}
+    if ?{{trig.field}} == {{trig.lit}} {
+{{#forbidden}}
+      log "¬P {{ref}}: {{statement}}"
+      done
+{{/forbidden}}
+{{#gate}}
+      demand approval --requisite
+{{/gate}}
+{{^forbidden}}
+{{#acts}}
+{{#get}}
+      set prior_{{thing}} = [{{MOD}}::{{get}} ?{{thing}}]
+{{/get}}
+{{#from}}
+      if $prior_{{thing}} == "{{from}}" {
+{{/from}}
+{{#from}}  {{/from}}      [{{MOD}}::{{put}} ?{{thing}} "{{to}}"]
+{{#necessary}}
+{{#from}}  {{/from}}      assert [{{MOD}}::{{get}} ?{{thing}}] == "{{to}}"
+{{/necessary}}
+{{#from}}
+      }
+{{/from}}
+{{/acts}}
+{{/forbidden}}
+    }
+  }
+{{/policies}}
+{{#revs.length}}
+
+  when {{EV}}_REVERT {
+{{#revs}}
+    [{{MOD}}::{{put}} ?{{thing}} $prior_{{thing}}]
+{{/revs}}
+  }
+{{/revs.length}}
+}
