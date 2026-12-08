@@ -103,7 +103,8 @@ defmodule Actuator.Authoring.Template do
       Enum.reduce(t.slots, {[], []}, fn slot, {ok, missing} ->
         field = Map.get(bindings, slot.name, slot.name)
 
-        case Map.fetch(token, field) do
+        # A quoted binding is a literal, not a field: `state {"on"}`.
+        case literal(field) || Map.fetch(token, field) do
           {:ok, v} when slot.in == :body ->
             {[{slot, v} | ok], missing}
 
@@ -118,6 +119,13 @@ defmodule Actuator.Authoring.Template do
     case Enum.reverse(unfilled) do
       [] -> {:ok, render(t, Enum.reverse(filled))}
       names -> {:error, names}
+    end
+  end
+
+  defp literal(field) do
+    case Regex.run(~r/^"(.*)"$/s, field) do
+      [_, v] -> {:ok, v}
+      nil -> nil
     end
   end
 

@@ -80,6 +80,12 @@ defmodule Actuator.Authoring.Simulate do
     step(net, marking, by_name, nil, [], ctx)
   end
 
+  # ponytail: a flat cap on firings; an authored net with a cycle ends failed instead of never ending
+  @max_firings 200
+
+  defp step(_net, marking, _by_name, _last, fired, _ctx) when length(fired) >= @max_firings,
+    do: finish(fired, marking, :failed, "cycle")
+
   defp step(net, marking, by_name, last, fired, ctx) do
     case Marking.enabled(net, marking, after: last) do
       [{t, binding} | _] ->

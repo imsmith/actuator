@@ -89,10 +89,12 @@ defmodule Actuator.Authoring.Reverse do
       else
         seen = MapSet.put(seen, tr.name)
 
-        conds =
+        guard_conds =
           if tr.guard,
             do: tr.guard |> String.split(~r/\s*&&\s*(?![^(]*\))/) |> Enum.map(&un_tcl/1),
             else: []
+
+        conds = guard_conds ++ Enum.map(tr.notes, &un_tcl/1)
 
         common = common_prefix_len(open, conds)
         {lines, open} = close_to(lines, open, common)
@@ -247,13 +249,17 @@ defmodule Actuator.Authoring.Reverse do
 
           m = Regex.run(~r/^transition\s+(\S+)\s*\{/, t) ->
             cur = cur || %{event: ev, dwell: nil, note: nil, trans: [], line: n}
-            tr = %{name: Enum.at(m, 1), in: nil, out: nil, guard: nil, line: n}
+            tr = %{name: Enum.at(m, 1), in: nil, out: nil, guard: nil, notes: [], line: n}
             {nets, %{cur | trans: cur.trans ++ [tr]}, lints}
 
           in_tr?(cur) and Regex.match?(~r/^(in|out)\s+\{\S+/, t) ->
             [_, k, v] = Regex.run(~r/^(in|out)\s+\{(\S+)/, t)
             key = String.to_existing_atom(k)
             {nets, update_last(cur, &Map.put(&1, key, v)), lints}
+
+          in_tr?(cur) and String.starts_with?(t, "# if ") ->
+            note = String.replace_prefix(t, "# if ", "")
+            {nets, update_last(cur, &%{&1 | notes: &1.notes ++ [note]}), lints}
 
           in_tr?(cur) and Regex.match?(~r/^guard\s+\{local\s+\{(.*)\}\}$/, t) ->
             [_, g] = Regex.run(~r/^guard\s+\{local\s+\{(.*)\}\}$/, t)

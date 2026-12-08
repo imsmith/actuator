@@ -75,13 +75,28 @@ defmodule Actuator.Authoring.Session do
       templates: resolved,
       sample: sample,
       simulation: simulation,
-      context_map: Actuator.Drawings.context_svg(context(doc, resolved, catalog)),
       diagnostics:
         Enum.map(doc.problems, fn {l, m} -> "line #{l}: #{m}" end) ++
           Derive.diagnostics(doc, catalog, resolved)
     }
 
-    # The dry run and the scenarios (PRD PR-11, PR-16): re-derived on every edit, pure.
+    finish(projection, catalog)
+  end
+
+  @doc false
+  @spec finish(Projection.t(), Catalog.t()) :: Projection.t()
+  # The tail every front end shares: the context map, the dry run and the
+  # scenarios (PRD PR-11, PR-16, PR-18) from a projection whose document,
+  # net, templates and sample are filled. Pure, re-derived on every edit.
+  def finish(
+        %Projection{document: doc, templates: resolved, net: net} = projection,
+        %Catalog{} = catalog
+      ) do
+    projection = %{
+      projection
+      | context_map: Actuator.Drawings.context_svg(context(doc, resolved, catalog))
+    }
+
     case net do
       nil ->
         projection

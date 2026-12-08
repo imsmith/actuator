@@ -44,7 +44,9 @@ defmodule Actuator.Authoring.Derive2Test do
              "$r(presence) eq true"
 
     assert Enum.find(net.transitions, &(&1.name == "setLightState")).guard.expr ==
-             "$r(presence) eq true && $prior_light eq \"off\""
+             "$r(presence) eq true"
+
+    assert cpn =~ "  # if $prior_light eq \"off\"\n"
 
     assert cpn =~ "yang import home"
 

@@ -299,7 +299,7 @@ defmodule Actuator.Authoring.Derive do
   end
 
   defp bound?(nil, _fields), do: false
-  defp bound?(field, fields), do: field in fields
+  defp bound?(field, fields), do: field in fields or String.match?(field, ~r/^".*"$/s)
 
   defp net_diagnostics(doc, resolved) do
     case ExCpn.parse(net(doc, resolved)) do

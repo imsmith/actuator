@@ -36,9 +36,17 @@ defmodule Actuator.Authoring.Derive2 do
           slots: %{String.t() => String.t()}
         }
 
-  @doc "The trigger container's leaves: each trigger thing, its field, each acted-on thing. First mention wins."
-  @spec fields([Policy.policy()], [Things.thing()]) :: [field]
-  def fields(policies, things) do
+  @doc """
+  The trigger container's leaves: each trigger thing, its field, each
+  acted-on thing, then the fields the author declared (`{name, yang_type}`).
+  First mention wins.
+  """
+  @spec fields([Policy.policy()], [Things.thing()], [{String.t(), String.t()}]) :: [field]
+  def fields(policies, things, extra \\ []) do
+    declared =
+      for {name, type} <- extra,
+          do: %{name: name, type: type, mandatory: false, schema: %{}, enums: nil}
+
     policies
     |> Enum.flat_map(fn p ->
       trig = Things.find(things, p["trig"]["thing"])
@@ -50,6 +58,7 @@ defmodule Actuator.Authoring.Derive2 do
         | Enum.map(p["acts"], &field(&1["thing"], %{"type" => "string"}, true))
       ]
     end)
+    |> Kernel.++(declared)
     |> Enum.uniq_by(& &1.name)
   end
 
@@ -82,12 +91,16 @@ defmodule Actuator.Authoring.Derive2 do
     end
   end
 
-  @doc "The package module. `imports` are the author's YANG imports, name and prefix."
-  @spec yang(String.t(), [Policy.policy()], [Things.thing()], [
-          %{name: String.t(), prefix: String.t() | nil}
-        ]) :: String.t()
-  def yang(pkg, policies, things, imports) do
-    fs = fields(policies, things)
+  @doc "The package module. `imports` are the author's YANG imports, name and prefix; `extra` the declared fields."
+  @spec yang(
+          String.t(),
+          [Policy.policy()],
+          [Things.thing()],
+          [%{name: String.t(), prefix: String.t() | nil}],
+          [{String.t(), String.t()}]
+        ) :: String.t()
+  def yang(pkg, policies, things, imports, extra \\ []) do
+    fs = fields(policies, things, extra)
 
     std =
       fs
@@ -126,8 +139,9 @@ defmodule Actuator.Authoring.Derive2 do
   that only refuses is one `refuse` transition. Handlers after the first
   carry `-N` on their names. With the binding rows the transitions need.
   """
-  @spec net(String.t(), Rule.doc(), [Things.thing()], %{mod: String.t()}) :: {String.t(), [row]}
-  def net(pkg, %{handlers: handlers} = doc, things, ctx) do
+  @spec net(String.t(), Rule.doc(), [Things.thing()], %{mod: String.t()}, [String.t()]) ::
+          {String.t(), [row]}
+  def net(pkg, %{handlers: handlers} = doc, things, ctx, extra \\ []) do
     trigs =
       handlers
       |> Enum.reject(&String.ends_with?(&1.event, "_REVERT"))
@@ -146,7 +160,8 @@ defmodule Actuator.Authoring.Derive2 do
     text =
       "# action-model.cpn.tcl\ncpn-spec 1.0\nyang import #{pkg}\n\n" <>
         Enum.map_join(places, "", &"place #{&1} -type #{pkg}:trigger\n") <>
-        Enum.map_join(sections, "", & &1.text)
+        Enum.map_join(sections, "", & &1.text) <>
+        Enum.map_join(extra, "", &("\n" <> String.trim_trailing(&1) <> "\n"))
 
     _ = doc
     {text, Enum.flat_map(sections, & &1.rows)}
@@ -173,12 +188,10 @@ defmodule Actuator.Authoring.Derive2 do
 
     case steps(h, things, ctx) do
       [] ->
-        guard = guard(h.conds)
-
         %{
           places: [],
           rows: [],
-          text: "\n#{title}" <> transition("refuse#{sfx}", "inbox", "done", guard)
+          text: "\n#{title}" <> transition("refuse#{sfx}", "inbox", "done", h.conds)
         }
 
       steps ->
@@ -216,7 +229,7 @@ defmodule Actuator.Authoring.Derive2 do
               slots: slots
             }
 
-            {transition(name, from, to, guard(c.conds)), row}
+            {transition(name, from, to, c.conds), row}
           end)
           |> Enum.unzip()
 
@@ -248,15 +261,28 @@ defmodule Actuator.Authoring.Derive2 do
     end)
   end
 
-  defp transition(name, from, to, guard) do
+  defp transition(name, from, to, conds) do
+    guard = guard(conds)
+
     "transition #{name} {\n  in  {#{from} r}\n" <>
-      if(guard == "", do: "", else: "  guard {local {#{guard}}}\n") <> "  out {#{to} $r}\n}\n"
+      if(guard == "", do: "", else: "  guard {local {#{guard}}}\n") <>
+      Enum.join(notes(conds)) <> "  out {#{to} $r}\n}\n"
   end
 
-  @doc "An Anemos condition list as one Tcl guard expression."
+  @doc """
+  An Anemos condition list as one Tcl guard expression. Conditions on the
+  token's fields (`?x`) are the guard; a condition on a rule variable
+  (`$x`, `@x`) cannot be evaluated by the net and rides along as a `# if`
+  comment inside the transition, which `Reverse.cpn_to_rule/3` reads back.
+  """
   @spec guard([String.t()]) :: String.t()
   def guard(conds),
-    do: conds |> Enum.reject(&(&1 == "else")) |> Enum.map_join(" && ", &tcl_expr/1)
+    do:
+      conds |> Enum.reject(&(&1 == "else" or rule_var?(&1))) |> Enum.map_join(" && ", &tcl_expr/1)
+
+  defp rule_var?(cond), do: Regex.match?(~r/^[$@]\w+/, cond)
+
+  defp notes(conds), do: for(c <- conds, rule_var?(c), do: "  # if #{tcl_expr(c)}\n")
 
   defp tcl_expr(e) do
     e

@@ -25,7 +25,12 @@ defmodule Actuator.Authoring.RuleTest do
              Enum.at(hs, 0).cmds
 
     assert hd(Enum.at(hs, 0).conds) == "?presence == true"
-    assert Enum.at(Enum.at(hs, 0).cmds, 1).conds == ["?presence == true", "$prior_light == \"off\""]
+
+    assert Enum.at(Enum.at(hs, 0).cmds, 1).conds == [
+             "?presence == true",
+             "$prior_light == \"off\""
+           ]
+
     assert Enum.at(hs, 2).cmds == [] and Enum.at(hs, 2).forbidden
     assert Enum.any?(segs, &(&1.kind == :val and &1.path == "policies.0.acts.0.to"))
     assert text =~ "if $prior_light == \"off\" {"
