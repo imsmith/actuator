@@ -159,10 +159,10 @@ defmodule Actuator.Authoring.Rule do
         %{st | conds: conds ++ [Enum.at(m, 1)], h: %{h | conds: h.conds ++ [Enum.at(m, 1)]}}
 
       m = Regex.run(~r/^\}\s*(?:elseif|else if)\s+(.+?)\s*\{$/, t) ->
-        %{st | conds: Enum.drop(conds, -1) ++ [Enum.at(m, 1)]}
+        %{st | conds: Enum.drop(conds, -1) ++ ["not (#{List.last(conds)}) and #{Enum.at(m, 1)}"]}
 
       Regex.match?(~r/^\}\s*else\s*\{$/, t) ->
-        %{st | conds: Enum.drop(conds, -1) ++ ["else"]}
+        %{st | conds: Enum.drop(conds, -1) ++ ["not (#{List.last(conds)})"]}
 
       t == "}" ->
         %{st | conds: Enum.drop(conds, -1)}

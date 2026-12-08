@@ -161,8 +161,25 @@ defmodule Actuator.Authoring.Record do
     Map.new(@transforms, fn k -> {k, Map.get(r, k) || apply(Defaults, k, [])} end)
   end
 
-  # A word is braced when it has anything Tcl would split on; braces inside must balance, which ours do.
+  # A word is braced when it has anything Tcl would split on and its braces
+  # balance; otherwise it is quoted with backslash escapes, so unbalanced
+  # braces and trailing backslashes survive the round trip.
   defp word(s) do
-    if String.match?(s, ~r/[\s{}"\;#$\[\]\\]/) or s == "", do: "{" <> s <> "}", else: s
+    cond do
+      s != "" and not String.match?(s, ~r/[\s{}"\;#$\[\]\\]/) -> s
+      balanced?(s) and not String.contains?(s, "\\") -> "{" <> s <> "}"
+      true -> "\"" <> String.replace(s, ["\\", "\""], &("\\" <> &1)) <> "\""
+    end
+  end
+
+  defp balanced?(s) do
+    s
+    |> String.graphemes()
+    |> Enum.reduce_while(0, fn
+      "{", d -> {:cont, d + 1}
+      "}", 0 -> {:halt, -1}
+      "}", d -> {:cont, d - 1}
+      _, d -> {:cont, d}
+    end) == 0
   end
 end

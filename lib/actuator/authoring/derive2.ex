@@ -172,12 +172,21 @@ defmodule Actuator.Authoring.Derive2 do
     for c <- h.cmds, c.mod == ctx.mod, op = operation(things, c.verb), op != nil, do: {c, op}
   end
 
+  # Any operation of any thing, by id: the thing's canonical read or change first, then the rest.
   defp operation(things, verb) do
     Enum.find_value(things, fn t ->
       cond do
-        t.put && t.put.id == verb -> {t, t.put, :put}
-        t.get && t.get.id == verb -> {t, t.get, :get}
-        true -> nil
+        t.put && t.put.id == verb ->
+          {t, t.put, :put}
+
+        t.get && t.get.id == verb ->
+          {t, t.get, :get}
+
+        op = Enum.find(t.ops, &(&1.id == verb)) ->
+          {t, op, if(op.method == "get", do: :get, else: :put)}
+
+        true ->
+          nil
       end
     end)
   end
@@ -196,49 +205,119 @@ defmodule Actuator.Authoring.Derive2 do
 
       steps ->
         names = step_names(steps, sfx)
-        n = length(steps)
+        named = Enum.zip(steps, names)
+        groups = groups(named)
+        n = length(groups)
 
-        {texts, rows} =
-          steps
+        # places: each group starts where the one before it ended; a group with several branches joins
+        {sections, _} =
+          groups
           |> Enum.with_index()
-          |> Enum.map(fn {{c, {thing, op, kind}}, k} ->
-            name = Enum.at(names, k)
-            from = if k == 0, do: "inbox", else: "after-#{Enum.at(names, k - 1)}"
-            to = if k == n - 1, do: "done", else: "after-#{name}"
+          |> Enum.map_reduce("inbox", fn {branches, gi}, from ->
+            last_branch_step = fn branch -> branch |> List.last() |> elem(1) end
 
-            effect =
+            out =
               cond do
-                kind == :get -> "observe"
-                h.demand -> "relax"
-                true -> "tighten"
+                gi == n - 1 -> "done"
+                length(branches) > 1 -> "join-#{gi + 1}#{sfx}"
+                true -> "after-#{last_branch_step.(hd(branches))}"
               end
 
-            slots =
-              (op.params ++ Enum.map(op.body, &elem(&1, 0)))
-              |> Enum.zip(c.args)
-              |> Map.new(fn {slot, arg} -> {slot, String.replace(arg, ~r/^[?@$]/, "")} end)
+            texts_rows =
+              for branch <- branches do
+                k = length(branch)
 
-            row = %{
-              transition: name,
-              spec: thing.spec,
-              operation_id: op.id,
-              effect: effect,
-              snapshot_operation_id:
-                if(effect == "tighten" and thing.get, do: thing.get.id, else: nil),
-              timeout_ms: 10_000,
-              slots: slots
-            }
+                branch
+                |> Enum.with_index()
+                |> Enum.map(fn {{{c, {thing, op, kind}}, name}, bi} ->
+                  src = if bi == 0, do: from, else: "after-#{elem(Enum.at(branch, bi - 1), 1)}"
+                  dst = if bi == k - 1, do: out, else: "after-#{name}"
 
-            {transition(name, from, to, c.conds), row}
+                  {transition(name, src, dst, c.conds), row(name, c, h, thing, op, kind),
+                   if(bi == k - 1, do: [], else: [dst])}
+                end)
+              end
+              |> List.flatten()
+
+            {%{
+               texts: Enum.map(texts_rows, &elem(&1, 0)),
+               rows: Enum.map(texts_rows, &elem(&1, 1)),
+               places:
+                 Enum.flat_map(texts_rows, &elem(&1, 2)) ++ if(out == "done", do: [], else: [out])
+             }, out}
           end)
-          |> Enum.unzip()
 
         %{
-          places: names |> Enum.drop(-1) |> Enum.map(&"after-#{&1}"),
-          rows: rows,
-          text: "\n#{title}" <> Enum.join(texts)
+          places: Enum.flat_map(sections, & &1.places),
+          rows: Enum.flat_map(sections, & &1.rows),
+          text: "\n#{title}" <> Enum.join(Enum.flat_map(sections, & &1.texts))
         }
     end
+  end
+
+  # Consecutive steps under one if/elseif/else chain form one group with a
+  # branch per arm; a step with no condition is a group of its own.
+  defp groups(named) do
+    named
+    |> Enum.chunk_while(
+      [],
+      fn {{c, _}, _} = step, acc ->
+        key = chain_key(c.conds)
+
+        case acc do
+          [] ->
+            {:cont, [step]}
+
+          [{{c0, _}, _} | _] when key != nil ->
+            if chain_key(c0.conds) == key, do: {:cont, acc ++ [step]}, else: {:cont, acc, [step]}
+
+          _ ->
+            {:cont, acc, [step]}
+        end
+      end,
+      fn
+        [] -> {:cont, []}
+        acc -> {:cont, acc, []}
+      end
+    )
+    |> Enum.map(fn group ->
+      group
+      |> Enum.chunk_by(fn {{c, _}, _} -> List.first(c.conds) end)
+    end)
+  end
+
+  # The if expression a condition belongs to: `not (X)` and `not (X) and Y` belong to X.
+  defp chain_key([]), do: nil
+
+  defp chain_key([first | _]) do
+    case Regex.run(~r/^not \((.*)\)(?: and .*)?$/, first) do
+      [_, x] -> x
+      nil -> first
+    end
+  end
+
+  defp row(name, c, h, thing, op, kind) do
+    effect =
+      cond do
+        kind == :get -> "observe"
+        h.demand -> "relax"
+        true -> "tighten"
+      end
+
+    slots =
+      (op.params ++ Enum.map(op.body, &elem(&1, 0)))
+      |> Enum.zip(c.args)
+      |> Map.new(fn {slot, arg} -> {slot, String.replace(arg, ~r/^[?@$]/, "")} end)
+
+    %{
+      transition: name,
+      spec: thing.spec,
+      operation_id: op.id,
+      effect: effect,
+      snapshot_operation_id: if(effect == "tighten" and thing.get, do: thing.get.id, else: nil),
+      timeout_ms: 10_000,
+      slots: slots
+    }
   end
 
   defp step_names(steps, sfx) do

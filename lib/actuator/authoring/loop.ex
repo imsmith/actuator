@@ -46,6 +46,8 @@ defmodule Actuator.Authoring.Loop do
             lints: %{},
             bus: [],
             projection: nil,
+            rule: "",
+            results: [],
             last_thing: nil
 
   @type t :: %__MODULE__{}
@@ -68,7 +70,7 @@ defmodule Actuator.Authoring.Loop do
       loop
     else
       loop = derive(%{loop | record: %{r | said: r.said ++ [utterance], heard: r.heard ++ [nil]}})
-      hints = for {:hint, msg} <- List.last(loop_results(loop)) || [], do: msg
+      hints = for {k, msg} <- List.last(loop_results(loop)) || [], k in [:hint, :warn], do: msg
 
       loop =
         if loop.ctx.things == [],
@@ -87,7 +89,27 @@ defmodule Actuator.Authoring.Loop do
   @doc "A buffer was edited: route the change back to the record and re-derive."
   @spec edited(t, String.t(), String.t()) :: t
   def edited(%__MODULE__{} = loop, buffer, text) do
-    if loop.buffers[buffer] == text, do: loop, else: route(loop, buffer, text)
+    if loop.buffers[buffer] == text do
+      loop
+    else
+      route(loop, buffer, text)
+    end
+  rescue
+    e ->
+      refuse(loop, buffer, text, [
+        %{line: 0, msg: Exception.message(e) |> String.slice(0, 200), sev: :err}
+      ])
+  end
+
+  # The edit is not applied: the buffer keeps the author's text, the lint says why, the projection says so too.
+  defp refuse(loop, buffer, text, lints) do
+    loop = %{
+      loop
+      | buffers: Map.put(loop.buffers, buffer, text),
+        lints: Map.put(loop.lints, buffer, lints)
+    }
+
+    %{loop | projection: projection(loop)}
   end
 
   @doc "A prompt line under a pane."
@@ -100,7 +122,7 @@ defmodule Actuator.Authoring.Loop do
     %{
       author_record: Record.encode(loop.record),
       policies: Policy.records(loop.policies),
-      rule: loop.buffers["rule"]
+      rule: loop.rule
     }
   end
 
@@ -133,8 +155,20 @@ defmodule Actuator.Authoring.Loop do
 
     ctx = %{grammar: grammar, things: things, civ: catalog.civ, pkg: pkg, mod: mod}
     imports = imports(r, catalog)
-    {ns_table, ns_lints} = Namespaces.table(imports, %{name: target || pkg}, r.namespaces)
-    _ = ns_table
+    {_ns_table, ns_lints} = Namespaces.table(imports, %{name: target || pkg}, r.namespaces)
+    ns_lints = Enum.map(ns_lints, &Map.put(&1, :line, 0))
+
+    target_lint =
+      if target && catalog.specs[target] == nil,
+        do: [
+          %{
+            line: 0,
+            msg:
+              "target #{target} is not in the catalog: #{Enum.map_join(Map.keys(catalog.specs), ", ", & &1)}",
+            sev: :err
+          }
+        ],
+        else: []
 
     loop = %{
       loop
@@ -143,19 +177,20 @@ defmodule Actuator.Authoring.Loop do
         imports: imports,
         lints:
           lints
-          |> Map.put("model", ns_lints)
+          |> Map.put("model:#{pkg}", ns_lints)
           |> Map.put(
             "transcript",
-            if(catalog.civ == nil,
-              do: [
-                %{
-                  line: 0,
-                  msg: "no vocabulary in the catalog: catalog/vocabulary/catalog-v1.csv",
-                  sev: :warn
-                }
-              ],
-              else: []
-            )
+            target_lint ++
+              if(catalog.civ == nil,
+                do: [
+                  %{
+                    line: 0,
+                    msg: "no vocabulary in the catalog: catalog/vocabulary/catalog-v1.csv",
+                    sev: :warn
+                  }
+                ],
+                else: []
+              )
           )
     }
 
@@ -215,20 +250,39 @@ defmodule Actuator.Authoring.Loop do
       }
       |> Map.merge(Map.new(imports, fn m -> {"model:#{m.name}", m.source} end))
 
+    unenforced =
+      for {line, n} <- Enum.with_index(String.split(cpn, "\n"), 1),
+          String.starts_with?(String.trim(line), "# if "),
+          do: %{
+            line: n,
+            msg:
+              "not enforced by the net: #{String.trim(line) |> String.replace_prefix("# ", "")} — the runtime does not carry the observed value",
+            sev: :warn
+          }
+
     loop = %{
       loop
       | policies: policies,
+        rule: rule,
         doc: doc,
         fields: fields,
         rows: rows,
         segments: segments,
-        marks: Lens.marks(segments),
+        marks: Lens.marks(segments, rule),
         buffers: buffers,
-        lints: Map.merge(loop.lints, %{"rule" => rule_lints, "cpn" => [], "inbound-spec" => []})
+        lints:
+          Map.merge(loop.lints, %{"rule" => rule_lints, "cpn" => unenforced, "inbound-spec" => []})
     }
 
     loop = %{loop | buffers: Map.put(loop.buffers, "transcript", transcript(loop))}
-    %{loop | projection: projection(loop)}
+    loop = %{loop | projection: projection(loop)}
+
+    # Lints with no line have no line to underline: they go to the bus, once.
+    loop.lints
+    |> Enum.flat_map(fn {buf, ls} -> for %{line: 0, msg: m} <- ls, do: {buf, m} end)
+    |> Enum.reduce(loop, fn {buf, m}, loop ->
+      if Enum.any?(loop.bus, &(&1.text == m)), do: loop, else: bus(loop, buf, m)
+    end)
   end
 
   # ── hearing: said → lines, pinned heard lines first ──
@@ -239,7 +293,7 @@ defmodule Actuator.Authoring.Loop do
     cond do
       r.said == [] and r.rule ->
         {:ok, lines} = Reverse.rule_to_vocab(r.rule, [], ctx)
-        %{loop | lines: lines, owners: Enum.map(lines, fn _ -> nil end)}
+        %{loop | lines: lines, owners: Enum.map(lines, fn _ -> nil end), results: []}
 
       true ->
         {results, _} =
@@ -255,17 +309,16 @@ defmodule Actuator.Authoring.Loop do
         owned =
           for {res, i} <- Enum.with_index(results), {:ok, line} <- res, do: {line, i}
 
-        %{loop | lines: Enum.map(owned, &elem(&1, 0)), owners: Enum.map(owned, &elem(&1, 1))}
-        |> Map.put(:last_thing, nil)
-        |> then(&%{&1 | bus: &1.bus})
-        |> store_results(results)
+        %{
+          loop
+          | lines: Enum.map(owned, &elem(&1, 0)),
+            owners: Enum.map(owned, &elem(&1, 1)),
+            results: results
+        }
     end
   end
 
-  defp store_results(loop, results),
-    do: Map.put(loop, :__results__, results) |> Map.delete(:__never__)
-
-  defp loop_results(loop), do: Map.get(loop, :__results__, [])
+  defp loop_results(loop), do: loop.results
 
   defp pad(list, n) when length(list) >= n, do: list
   defp pad(list, n), do: list ++ List.duplicate(nil, n - length(list))
@@ -315,7 +368,12 @@ defmodule Actuator.Authoring.Loop do
   defp transcript(
          %{record: r, lines: lines, owners: owners, policies: policies, lints: lints} = loop
        ) do
-    hints = for {res, i} <- Enum.with_index(loop_results(loop)), {:hint, msg} <- res, do: {i, msg}
+    hints =
+      for {res, i} <- Enum.with_index(loop_results(loop)),
+          {k, msg} <- res,
+          k in [:hint, :warn],
+          do: {i, msg}
+
     plints = Map.get(lints, "transcript", [])
 
     r.said
@@ -375,11 +433,14 @@ defmodule Actuator.Authoring.Loop do
   # ── routing edits ──
 
   defp route(%{record: r} = loop, "rule", text) do
-    cond do
-      loop.segments == [] ->
+    case Rule.lint(text) do
+      [_ | _] = lints ->
+        refuse(loop, "rule", text, lints)
+
+      [] when loop.segments == [] ->
         derive(%{loop | record: %{r | rule: text}}) |> bus("rule", "rule → authored")
 
-      true ->
+      [] ->
         case Lens.edit(loop.buffers["rule"], text, loop.segments) do
           :derived ->
             loop
@@ -455,11 +516,18 @@ defmodule Actuator.Authoring.Loop do
             " in the grammar"
         )
 
+      new == old ->
+        bus(loop, "transcript", "only heard lines are edited here; say new things in the omnibox")
+
       length(old) == length(new) ->
         %{loop | lines: new} |> pin() |> derive() |> bus("transcript", "heard line pinned")
 
       true ->
-        bus(loop, "transcript", "say it in the omnibox; heard lines are edited in place")
+        bus(
+          loop,
+          "transcript",
+          "heard lines are edited in place, not added or removed; say new things in the omnibox"
+        )
     end
   end
 
@@ -473,11 +541,7 @@ defmodule Actuator.Authoring.Loop do
         rule_speaks(loop, rule) |> bus("cpn", "action model → rule")
 
       {:error, lints} ->
-        %{
-          loop
-          | buffers: Map.put(loop.buffers, "cpn", text),
-            lints: Map.put(loop.lints, "cpn", lints)
-        }
+        refuse(loop, "cpn", text, lints)
     end
   end
 
@@ -491,11 +555,7 @@ defmodule Actuator.Authoring.Loop do
         )
 
       {:error, lint} ->
-        %{
-          loop
-          | buffers: Map.put(loop.buffers, "inbound-spec", text),
-            lints: Map.put(loop.lints, "inbound-spec", [lint])
-        }
+        refuse(loop, "inbound-spec", text, [lint])
     end
   end
 
@@ -517,14 +577,9 @@ defmodule Actuator.Authoring.Loop do
             )
 
           {:error, reason} ->
-            %{
-              loop
-              | buffers: Map.put(loop.buffers, "model:#{name}", text),
-                lints:
-                  Map.put(loop.lints, "model:#{name}", [
-                    %{line: 0, msg: inspect(reason), sev: :err}
-                  ])
-            }
+            refuse(loop, "model:#{name}", text, [
+              %{line: 0, msg: inspect(reason) |> String.slice(0, 200), sev: :err}
+            ])
         end
 
       true ->
@@ -552,21 +607,9 @@ defmodule Actuator.Authoring.Loop do
         |> bus("rule", "rule → vocabulary")
 
       _ ->
-        lints = Rule.lint(text)
-
-        %{
-          loop
-          | buffers: Map.put(loop.buffers, "rule", text),
-            lints:
-              Map.put(
-                loop.lints,
-                "rule",
-                if(lints == [],
-                  do: [%{line: 0, msg: "no handler the vocabulary can read", sev: :warn}],
-                  else: lints
-                )
-              )
-        }
+        refuse(loop, "rule", text, [
+          %{line: 0, msg: "no handler the vocabulary can read", sev: :warn}
+        ])
     end
   end
 

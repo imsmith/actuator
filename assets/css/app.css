@@ -52,3 +52,5 @@ html, body { height: 100% }
 #author #author-net { flex: 1; min-height: 0; overflow: auto; padding: 10px 14px }
 #author .pane .ds-tabs { padding: 0 8px; flex: 0 0 auto }
 #author-head { display: flex; align-items: center; gap: 16px; padding: 6px 14px; font-size: 12px }
+#author .l > .lint { color: var(--color-warning, #ffcb6b); font-style: normal; font-size: 11px }
+#author .l.e > .lint { color: var(--color-danger, #ff5370) }

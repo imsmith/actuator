@@ -83,7 +83,7 @@ defmodule Actuator.Authoring.LoopTest do
     t = String.replace(l.buffers["cpn"], ~s(state {"on"}), ~s(state {"off"}), global: false)
     l2 = Loop.edited(l, "cpn", t)
     assert hd(l2.lines) =~ ~s(CHANGE "off")
-    assert l2.lints["cpn"] == []
+    assert Enum.all?(l2.lints["cpn"], &(&1.sev == :warn))
   end
 
   test "an inbound spec edit renames the package and declares a field", %{loop: l} do

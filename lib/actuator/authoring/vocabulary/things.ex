@@ -44,6 +44,7 @@ defmodule Actuator.Authoring.Vocabulary.Things do
           spec: String.t(),
           get: op | nil,
           put: op | nil,
+          ops: [op],
           fields: %{String.t() => map},
           set: %{String.t() => map}
         }
@@ -152,12 +153,14 @@ defmodule Actuator.Authoring.Vocabulary.Things do
   defp singular(w), do: String.replace_suffix(w, "s", "")
 
   defp new_thing(name, spec),
-    do: %{name: name, spec: spec, get: nil, put: nil, fields: %{}, set: %{}}
+    do: %{name: name, spec: spec, get: nil, put: nil, ops: [], fields: %{}, set: %{}}
 
   defp add(by, name, path, m, op) do
     o = operation(path, m, op)
 
     Map.update!(by, name, fn t ->
+      t = %{t | ops: t.ops ++ [o]}
+
       cond do
         m == "get" ->
           fields = Map.merge(t.fields, response_fields(op))

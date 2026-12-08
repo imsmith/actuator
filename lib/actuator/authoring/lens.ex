@@ -93,11 +93,24 @@ defmodule Actuator.Authoring.Lens do
     end
   end
 
-  @doc "The information spans, `{start, end}`, for the buffer to mark."
-  @spec marks([Mustache.segment()]) :: [{non_neg_integer, non_neg_integer}]
-  def marks(segs) do
-    for %{kind: :val, s: s, e: e} = sg <- segs, e > s, not derived?(sg), do: {s, e}
+  @doc """
+  The information spans, `{start, end}`, for the buffer to mark. Segments
+  are byte offsets; with the rendered `text` the spans are returned in
+  characters, which is what the buffer counts in.
+  """
+  @spec marks([Mustache.segment()], String.t() | nil) :: [{non_neg_integer, non_neg_integer}]
+  def marks(segs, text \\ nil) do
+    spans = for %{kind: :val, s: s, e: e} = sg <- segs, e > s, not derived?(sg), do: {s, e}
+
+    case text do
+      nil -> spans
+      text -> Enum.map(spans, fn {s, e} -> {chars(text, s), chars(text, e)} end)
+    end
   end
+
+  # ponytail: O(n) per span; a running byte→char table if rules get long
+  defp chars(text, byte),
+    do: text |> binary_part(0, min(byte, byte_size(text))) |> String.length()
 
   defp derived?(%{path: nil}), do: true
   defp derived?(%{path: path}), do: Regex.match?(@derived, path)

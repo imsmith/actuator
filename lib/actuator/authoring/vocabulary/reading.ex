@@ -66,7 +66,7 @@ defmodule Actuator.Authoring.Vocabulary.Reading do
     |> String.split(~r/(?<=[.;!?])\s+|\n+/, trim: true)
     |> Enum.map(&String.trim/1)
     |> Enum.reject(&(&1 == ""))
-    |> Enum.map_reduce(ctx, &sentence/2)
+    |> Enum.flat_map_reduce(ctx, &sentence/2)
   end
 
   defp sentence(s0, ctx) do
@@ -74,7 +74,7 @@ defmodule Actuator.Authoring.Vocabulary.Reading do
 
     case Enum.find_value(ctx.reading, fn r -> if m = Regex.run(r.re, s), do: {r, tl(m)} end) do
       nil ->
-        {{:hint, "could not read: \"#{s0}\" — no reading pattern matches"}, ctx}
+        {[{:hint, "could not read: \"#{s0}\" — no reading pattern matches"}], ctx}
 
       {rule, captures} ->
         slots = Enum.zip(rule.slots, captures)
@@ -108,7 +108,8 @@ defmodule Actuator.Authoring.Vocabulary.Reading do
           |> String.replace(~r/\s{2,}/, " ")
           |> String.trim()
 
-        {{:ok, "#{line}   ; #{s0}"}, ctx}
+        warns = for {_, %{"warn" => w}} <- props, w != nil, do: {:warn, w}
+        {[{:ok, "#{line}   ; #{s0}"} | warns], ctx}
     end
   end
 
@@ -152,11 +153,17 @@ defmodule Actuator.Authoring.Vocabulary.Reading do
                   c
                 )
 
-              if neg or pos, do: "#{f}=#{if neg, do: "false", else: "true"}"
+              strong_pos =
+                Regex.match?(
+                  ~r/\b(#{f}|someone|somebody|anyone|present|occupied|detected|arrives|enters|true)\b/,
+                  c
+                )
+
+              if neg or pos, do: {"#{f}=#{if neg, do: "false", else: "true"}", neg and strong_pos}
 
             is_list(sc["enum"]) ->
               Enum.find_value(sc["enum"], fn e ->
-                if Regex.match?(~r/\b#{e}\b/, c), do: "#{f}=#{e}"
+                if Regex.match?(~r/\b#{e}\b/, c), do: {"#{f}=#{e}", false}
               end)
 
             true ->
@@ -164,7 +171,22 @@ defmodule Actuator.Authoring.Vocabulary.Reading do
           end
         end)
 
-    props = Map.put(props, "kv", kv || "?=" <> c)
+    {kv, ambiguous} =
+      case kv do
+        {kv, amb} -> {kv, amb}
+        nil -> {nil, false}
+      end
+
+    props =
+      props
+      |> Map.put("kv", kv || "?=" <> c)
+      |> Map.put(
+        "warn",
+        if(ambiguous,
+          do: "\"#{String.trim(text)}\" names both presence and absence; heard as #{kv}",
+          else: nil
+        )
+      )
 
     dur =
       case Things.duration(c) do

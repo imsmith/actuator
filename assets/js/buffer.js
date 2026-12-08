@@ -39,18 +39,19 @@ function markLine(text, lineStart, spans) {
 
 function render(el, text, marks, lints, lang) {
   const lines = text.split("\n")
-  const bad = new Map(lints.map(l => [l.line, l.sev]))
+  const bad = new Map(lints.filter(l => l.line > 0).map(l => [l.line, l]))
   let pos = 0
   el.innerHTML = lines.map((line, i) => {
     const indent = (line.match(/^\s*/) || [""])[0].length
     const spans = marks.filter(([a, b]) => b > pos && a < pos + line.length)
     const [code, comment] = splitComment(line, lang)
     const codeHtml = spans.length ? markLine(code, pos, spans) : esc(code)
-    const sev = bad.get(i + 1)
-    const cls = "l" + (sev ? " " + (sev === "warn" ? "w" : "e") : "")
+    const lint = bad.get(i + 1)
+    const cls = "l" + (lint ? " " + (lint.sev === "warn" ? "w" : "e") : "")
     pos += line.length + 1
     return `<div class="${cls}" style="--i:${indent}"><span class="ln" contenteditable="false">${i + 1}</span>` +
-      `<span class="code">${codeHtml || "<br>"}</span>` + (comment ? `<span class="c">${esc(comment)}</span>` : "") + `</div>`
+      `<span class="code">${codeHtml || "<br>"}</span>` + (comment ? `<span class="c">${esc(comment)}</span>` : "") +
+      (lint ? `<span class="c lint" contenteditable="false" title="${esc(lint.msg)}">⚠ ${esc(lint.msg)}</span>` : "") + `</div>`
   }).join("")
 }
 
@@ -123,13 +124,15 @@ export default {
     this.el.setAttribute("spellcheck", "false")
     render(this.el, this.text, this.marks, this.lints, this.lang)
 
+    this.seq = 0
     this.el.addEventListener("input", () => {
       clearTimeout(this.timer)
       this.timer = setTimeout(() => {
         const text = read(this.el)
         if (text === this.text) return
         this.text = text
-        this.pushEvent("edit", {buffer: this.buffer, text, caret: caretOf(this.el)})
+        this.seq += 1
+        this.pushEvent("edit", {buffer: this.buffer, text, caret: caretOf(this.el), seq: this.seq})
       }, DEBOUNCE_MS)
     })
 
@@ -138,9 +141,13 @@ export default {
       document.execCommand("insertText", false, (e.clipboardData || window.clipboardData).getData("text/plain"))
     })
 
-    this.handleEvent("buffer", ({buffer, text, marks, lints}) => {
+    this.handleEvent("buffer", ({buffer, text, marks, lints, seq}) => {
       if (buffer !== this.buffer) return
-      const caret = document.activeElement === this.el ? caretOf(this.el) : null
+      // A reply to one of our edits: only the newest edit's reply may touch the text the author is typing.
+      if (seq != null && seq !== this.seq) return
+      const typing = document.activeElement === this.el
+      const caret = typing ? caretOf(this.el) : null
+      if (text == null) text = typing ? read(this.el) : this.text
       this.text = text
       this.marks = marks || []
       this.lints = lints || []

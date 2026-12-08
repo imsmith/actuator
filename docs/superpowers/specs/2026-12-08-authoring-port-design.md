@@ -130,8 +130,10 @@ YANG module in `catalog/terms/`. `namespace`, `inbound`, `field` and
 
 The bundle gains `author.tcl`, `policies.cr` and `rule.anemos`.
 `Actuator.Artifacts.load/1` reads them back; `Version` gains three text
-columns `author_record`, `policies`, `rule` for them. These are the only
-data-plane changes.
+columns `author_record`, `policies`, `rule` for them. Two small data-plane
+changes ride along: `Template.fill/3` treats a quoted slot binding (`state {"on"}`)
+as a literal, and the simulator caps a run at 200 firings. Nothing else in
+the data plane changes.
 
 ### Modules, all under `Actuator.Authoring`
 

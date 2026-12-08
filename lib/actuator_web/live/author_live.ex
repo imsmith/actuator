@@ -53,12 +53,18 @@ defmodule ActuatorWeb.AuthorLive do
         File.read!(Path.join([:code.priv_dir(:actuator), "authoring", "demo", demo <> ".tcl"]))
       )
 
-  defp record(%{"load" => name}) do
-    file = Path.join([artifacts_dir(), name, "author.tcl"])
+  @name ~r/^[a-z0-9][a-z0-9-]*$/
 
-    case File.read(file) do
-      {:ok, text} -> decode(text)
-      {:error, _} -> {%Record{name: name}, ["no #{file}"]}
+  defp record(%{"load" => name}) do
+    if Regex.match?(@name, name) do
+      file = Path.join([artifacts_dir(), name, "author.tcl"])
+
+      case File.read(file) do
+        {:ok, text} -> decode(text)
+        {:error, _} -> {%Record{name: name}, ["no #{file}"]}
+      end
+    else
+      {%Record{}, ["load: not a package name (lowercase letters, digits and -)"]}
     end
   end
 
@@ -78,8 +84,14 @@ defmodule ActuatorWeb.AuthorLive do
   def handle_event("say", %{"text" => text}, socket),
     do: {:noreply, step(socket, &Loop.say(&1, text))}
 
-  def handle_event("edit", %{"buffer" => buffer, "text" => text}, socket),
-    do: {:noreply, step(socket, &Loop.edited(&1, buffer, text), except: buffer)}
+  def handle_event("edit", %{"buffer" => buffer, "text" => text} = params, socket),
+    do:
+      {:noreply,
+       step(socket, &Loop.edited(&1, buffer, text),
+         except: buffer,
+         seq: params["seq"],
+         sent: text
+       )}
 
   def handle_event("prompt", %{"pane" => pane, "line" => line}, socket),
     do: {:noreply, step(socket, &Loop.prompt(&1, pane, line))}
@@ -90,10 +102,25 @@ defmodule ActuatorWeb.AuthorLive do
   def handle_event("save", _params, socket) do
     loop = socket.assigns.loop
     name = loop.record.name || "untitled"
-    dir = Path.join(artifacts_dir(), name)
-    File.mkdir_p!(dir)
-    File.write!(Path.join(dir, "author.tcl"), Record.encode(loop.record))
-    {:noreply, assign(socket, :loop, Loop.bus(loop, "save", Path.join(dir, "author.tcl")))}
+
+    if Regex.match?(@name, name) do
+      dir = Path.join(artifacts_dir(), name)
+      file = Path.join(dir, "author.tcl")
+
+      with :ok <- File.mkdir_p(dir), :ok <- File.write(file, Record.encode(loop.record)) do
+        {:noreply, assign(socket, :loop, Loop.bus(loop, "save", file))}
+      else
+        {:error, posix} ->
+          {:noreply,
+           assign(
+             socket,
+             :loop,
+             Loop.bus(loop, "save", "cannot write #{file}: #{:file.format_error(posix)}")
+           )}
+      end
+    else
+      {:noreply, assign(socket, :loop, Loop.bus(loop, "save", "#{name}: not a package name"))}
+    end
   end
 
   def handle_event("accept", %{"accept" => accept}, socket) do
@@ -149,16 +176,29 @@ defmodule ActuatorWeb.AuthorLive do
 
     socket =
       Enum.reduce(loop.buffers, socket, fn {key, text}, socket ->
-        if text != before.buffers[key] or key == except or lints(loop, key) != lints(before, key) or
-             (key == "rule" and loop.marks != before.marks),
-           do:
-             push_event(socket, "buffer", %{
-               buffer: key,
-               text: text,
-               marks: marks(loop, key),
-               lints: lints(loop, key)
-             }),
-           else: socket
+        cond do
+          key == except ->
+            # The edited buffer gets its text back only when the loop changed it; marks and lints always, with the edit's sequence number.
+            push_event(socket, "buffer", %{
+              buffer: key,
+              text: if(text == opts[:sent], do: nil, else: text),
+              marks: marks(loop, key),
+              lints: lints(loop, key),
+              seq: opts[:seq]
+            })
+
+          text != before.buffers[key] or lints(loop, key) != lints(before, key) or
+              (key == "rule" and loop.marks != before.marks) ->
+            push_event(socket, "buffer", %{
+              buffer: key,
+              text: text,
+              marks: marks(loop, key),
+              lints: lints(loop, key)
+            })
+
+          true ->
+            socket
+        end
       end)
 
     tabs =

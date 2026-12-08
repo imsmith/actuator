@@ -204,22 +204,52 @@ defmodule Actuator.Authoring.Reverse do
   defp rows(text) do
     case ExCpn.Tcl.commands(text) do
       {:ok, cmds} ->
-        rows =
-          for %{words: [t, spec, op, effect, snap, timeout, slots | _]} <- cmds do
-            {:ok, ws} = ExCpn.Tcl.words(slots)
+        cmds
+        |> Enum.reduce_while({:ok, []}, fn
+          %{words: [t, spec, op, effect, snap, timeout, slots | _], line: n}, {:ok, rows} ->
+            with {:ok, ws} <- ExCpn.Tcl.words(slots),
+                 {ms, ""} <- Integer.parse(timeout) do
+              row = %{
+                transition: t,
+                spec: spec,
+                operation_id: op,
+                effect: effect,
+                snapshot_operation_id: if(snap == "-", do: nil, else: snap),
+                timeout_ms: ms,
+                slots: ws |> Enum.chunk_every(2, 2, :discard) |> Enum.map(fn [s, f] -> {s, f} end)
+              }
 
-            %{
-              transition: t,
-              spec: spec,
-              operation_id: op,
-              effect: effect,
-              snapshot_operation_id: if(snap == "-", do: nil, else: snap),
-              timeout_ms: String.to_integer(timeout),
-              slots: ws |> Enum.chunk_every(2, 2, :discard) |> Enum.map(fn [s, f] -> {s, f} end)
-            }
-          end
+              {:cont, {:ok, [row | rows]}}
+            else
+              _ ->
+                {:halt,
+                 {:error,
+                  [
+                    %{
+                      line: n,
+                      msg:
+                        "bindings row #{t}: timeout_ms must be an integer and slots a Tcl list",
+                      sev: :err
+                    }
+                  ]}}
+            end
 
-        {:ok, rows}
+          %{words: words, line: n}, _ ->
+            {:halt,
+             {:error,
+              [
+                %{
+                  line: n,
+                  msg:
+                    "bindings row #{List.first(words)}: TRANSITION SPEC OPERATION EFFECT SNAPSHOT|- TIMEOUT_MS {slot field …}",
+                  sev: :err
+                }
+              ]}}
+        end)
+        |> case do
+          {:ok, rows} -> {:ok, Enum.reverse(rows)}
+          err -> err
+        end
 
       {:error, {line, msg}} ->
         {:error, [%{line: line, msg: "bindings: #{msg}", sev: :err}]}
@@ -433,7 +463,7 @@ defmodule Actuator.Authoring.Reverse do
   @spec apply_inbound_spec(String.t(), %{pkg: String.t(), fields: [Derive2.field()]}) ::
           {:ok, %{pkg: String.t(), path: String.t(), new_fields: [{String.t(), String.t()}]}}
           | {:error, lint}
-  def apply_inbound_spec(text, %{pkg: pkg, fields: fields}) do
+  def apply_inbound_spec(text, %{fields: fields}) do
     case Jason.decode(text) do
       {:error, %Jason.DecodeError{position: pos}} ->
         line = text |> binary_part(0, min(pos, byte_size(text))) |> String.split("\n") |> length()
@@ -463,7 +493,6 @@ defmodule Actuator.Authoring.Reverse do
                 {k, type}
               end
 
-            _ = pkg
             {:ok, %{pkg: name, path: path, new_fields: new_fields}}
         end
     end
