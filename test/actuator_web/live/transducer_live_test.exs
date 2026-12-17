@@ -55,10 +55,11 @@ defmodule ActuatorWeb.TransducerLiveTest do
                ])
                |> render_upload("Lights 2.tcl")
 
-      assert %{name: "lights-2", entry_place: "inbox", enabled: true} =
+      # Created at once, but activation is explicit: it starts disabled.
+      assert %{name: "lights-2", entry_place: "inbox", enabled: false} =
                Transducers.get_by_name("lights-2")
 
-      assert path == ~p"/admin/transducers"
+      assert path == ~p"/admin/transducers/#{Transducers.get_by_name("lights-2")}"
     end
 
     test "dropping a file that does not validate fills the form instead", %{conn: conn} do
@@ -72,6 +73,42 @@ defmodule ActuatorWeb.TransducerLiveTest do
       assert has_element?(form_live, "#transducer_name[value=broken]")
       assert render(form_live) =~ "missing -type"
       assert Transducers.get_by_name("broken") == nil
+    end
+
+    test "reviews source, saves disabled by default, and enables explicitly", %{conn: conn} do
+      {:ok, editor, _} = live(conn, ~p"/admin/transducers/new")
+      refute has_element?(editor, "#transducer_enabled[checked]")
+      assert has_element?(editor, "#save-transducer", "Save disabled")
+
+      attrs = Map.delete(@create_attrs, :enabled)
+      editor |> form("#transducer-form", transducer: attrs) |> render_change()
+      assert has_element?(editor, "#source-preview-place-inbox", "ENTRY")
+      assert has_element?(editor, "#listener-preview", "POST /t/new-one")
+      refute Transducers.get_by_name("new-one")
+
+      {:ok, detail, _} =
+        editor
+        |> form("#transducer-form", transducer: attrs)
+        |> render_submit()
+        |> follow_redirect(conn)
+
+      refute has_element?(detail, "#inject-form")
+      refute Transducers.get_by_name("new-one").enabled
+
+      {:ok, editor, _} =
+        detail |> element("#edit-workflow") |> render_click() |> follow_redirect(conn)
+
+      editor |> form("#transducer-form", transducer: %{enabled: true}) |> render_change()
+      assert has_element?(editor, "#save-transducer", "Save and enable")
+
+      {:ok, detail, _} =
+        editor
+        |> form("#transducer-form", transducer: %{enabled: true})
+        |> render_submit()
+        |> follow_redirect(conn)
+
+      assert Transducers.get_by_name("new-one").enabled
+      assert has_element?(detail, "#inject-form")
     end
 
     test "updates and deletes", %{conn: conn, transducer: transducer} do

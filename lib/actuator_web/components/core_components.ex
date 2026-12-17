@@ -79,7 +79,7 @@ defmodule ActuatorWeb.CoreComponents do
   attr :options, :list, default: [], doc: "options for `Form.options_for_select/2`"
 
   attr :rest, :global,
-    include: ~w(autocomplete disabled placeholder readonly required rows spellcheck)
+    include: ~w(autocomplete disabled list placeholder readonly required rows spellcheck)
 
   def input(%{field: %Phoenix.HTML.FormField{} = field} = assigns) do
     errors = if Phoenix.Component.used_input?(field), do: field.errors, else: []

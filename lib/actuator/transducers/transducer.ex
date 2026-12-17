@@ -35,6 +35,13 @@ defmodule Actuator.Transducers.Transducer do
   """
   @spec changeset(t, map) :: Ecto.Changeset.t()
   def changeset(transducer, attrs) do
+    {changeset, _net} = review(transducer, attrs)
+    changeset
+  end
+
+  @doc "Builds the changeset and returns the validated source net for inspection."
+  @spec review(t, map) :: {Ecto.Changeset.t(), ExCpn.Net.t() | nil}
+  def review(transducer, attrs) do
     transducer
     |> cast(attrs, [
       :name,
@@ -54,8 +61,8 @@ defmodule Actuator.Transducers.Transducer do
       message: "must be lowercase letters, digits, and dashes"
     )
     |> validate_length(:name, max: 64)
-    |> validate_net()
     |> unique_constraint(:name)
+    |> review_net()
   end
 
   @doc """
@@ -96,23 +103,30 @@ defmodule Actuator.Transducers.Transducer do
 
   @doc false
   def validate_net(changeset) do
+    {changeset, _net} = review_net(changeset)
+    changeset
+  end
+
+  @doc "`validate_net/1` that also returns the parsed net, `nil` when the source does not pass."
+  @spec review_net(Ecto.Changeset.t()) :: {Ecto.Changeset.t(), ExCpn.Net.t() | nil}
+  def review_net(changeset) do
     with source when is_binary(source) <- get_field(changeset, :source),
          {:ok, net} <- ExCpn.parse(source),
          {:ok, net} <- ExCpn.validate(net),
          [] <- Actuator.YangModules.resolve(net) do
-      validate_entry_place(changeset, net)
+      {validate_entry_place(changeset, net), net}
     else
       nil ->
-        changeset
+        {changeset, nil}
 
       {:error, {line, msg}} ->
-        add_error(changeset, :source, "line #{line}: #{msg}")
+        {add_error(changeset, :source, "line #{line}: #{msg}"), nil}
 
       {:error, problems} ->
-        Enum.reduce(problems, changeset, &add_problem/2)
+        {Enum.reduce(problems, changeset, &add_problem/2), nil}
 
       unresolved when is_list(unresolved) ->
-        Enum.reduce(unresolved, changeset, &add_error(&2, :source, &1))
+        {Enum.reduce(unresolved, changeset, &add_error(&2, :source, &1)), nil}
     end
   end
 

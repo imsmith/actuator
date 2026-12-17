@@ -1,6 +1,7 @@
 defmodule Actuator.TransducersTest do
   use Actuator.DataCase, async: true
 
+  import Actuator.ApiSpecsFixtures
   import Actuator.TransducersFixtures
   alias Actuator.Transducers
   alias Actuator.Transducers.Transducer
@@ -154,6 +155,17 @@ defmodule Actuator.TransducersTest do
 
       assert %{time_budget_ms: [_]} = errors_on(changeset)
     end
+  end
+
+  test "an update cannot remove a transition that still has an API binding" do
+    t = transducer_fixture()
+    assert {:ok, _} = Transducers.bind(t, "handle", api_spec_fixture(), "setState")
+    source = String.replace(valid_source(), "transition handle", "transition changed")
+
+    assert {:error, changeset} = Transducers.update_transducer(t, %{source: source})
+    assert %{source: [message]} = errors_on(changeset)
+    assert message =~ "Transition handle has a binding."
+    assert Transducers.get_transducer!(t.id).source == t.source
   end
 
   test "a snapshot operation must be a read" do

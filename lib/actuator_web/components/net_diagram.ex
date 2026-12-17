@@ -12,6 +12,12 @@ defmodule ActuatorWeb.NetDiagram do
   attr :id, :string, required: true
   attr :net, ExCpn.Net, required: true
   attr :marking, :map, default: %{}
+
+  attr :live, :boolean,
+    default: true,
+    doc: "false draws the definition: no counts, the entry place marked"
+
+  attr :entry_place, :string, default: nil
   attr :enabled, :list, default: [], doc: "names of transitions enabled under the marking"
   attr :bindings, :map, default: %{}, doc: "transition name => label of the bound operation"
 
@@ -35,7 +41,7 @@ defmodule ActuatorWeb.NetDiagram do
       class="w-full max-w-4xl"
       style={"max-height: #{@layout.height + 16}px; font-family: var(--font-mono)"}
       role="img"
-      aria-label="Petri net"
+      aria-label={if @entry_place, do: "Petri net, entry at #{@entry_place}", else: "Petri net"}
     >
       <defs>
         <marker
@@ -69,15 +75,20 @@ defmodule ActuatorWeb.NetDiagram do
         id={"#{@id}-place-#{p.name}"}
         transform={"translate(#{pos.x},#{pos.y})"}
       >
-        <circle r="22" stroke-width="2" style={place_style(tokens(@marking, p.name))} />
+        <circle
+          r="22"
+          stroke-width="2"
+          style={place_style(tokens(@marking, p.name), p.name == @entry_place)}
+        />
         <text
+          :if={@live || p.name == @entry_place}
           text-anchor="middle"
           dominant-baseline="central"
-          font-size="16"
+          font-size={if @live, do: "16", else: "9"}
           font-weight="700"
           style={count_style(tokens(@marking, p.name))}
         >
-          {tokens(@marking, p.name)}
+          {if @live, do: tokens(@marking, p.name), else: "ENTRY"}
         </text>
         <text y="36" text-anchor="middle" font-size="11" style="fill:var(--text)">{p.name}</text>
         <title>{p.name} : {p.type}</title>
@@ -115,8 +126,9 @@ defmodule ActuatorWeb.NetDiagram do
 
   defp tokens(marking, place), do: length(Map.get(marking, place, []))
 
-  defp place_style(0), do: "fill:var(--surface);stroke:var(--border)"
-  defp place_style(_), do: "fill:var(--surface-raised);stroke:var(--text)"
+  defp place_style(_, true), do: "fill:var(--surface-raised);stroke:var(--accent)"
+  defp place_style(0, false), do: "fill:var(--surface);stroke:var(--border)"
+  defp place_style(_, false), do: "fill:var(--surface-raised);stroke:var(--text)"
 
   defp count_style(0), do: "fill:var(--muted)"
   defp count_style(_), do: "fill:var(--accent)"

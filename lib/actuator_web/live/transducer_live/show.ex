@@ -18,7 +18,11 @@ defmodule ActuatorWeb.TransducerLive.Show do
       <.header>
         {@transducer.name}
         <:actions>
-          <.button icon="m-edit" navigate={~p"/admin/transducers/#{@transducer}/edit?return_to=show"}>
+          <.button
+            id="edit-workflow"
+            icon="m-edit"
+            navigate={~p"/admin/transducers/#{@transducer}/edit?return_to=show"}
+          >
             Edit
           </.button>
         </:actions>
