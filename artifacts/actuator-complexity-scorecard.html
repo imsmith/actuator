@@ -1,0 +1,45 @@
+<div id="actuator-scorecard">
+  <style>
+    #actuator-scorecard {
+      --series: var(--viz-series-1, var(--chart-1, var(--primary)));
+      --secondary-text: var(--muted-foreground, var(--foreground));
+      display: grid;
+      gap: 9px;
+      color: var(--foreground);
+    }
+    #actuator-scorecard h2, #actuator-scorecard p { margin: 0; }
+    #actuator-scorecard h2 { font-weight: 500; }
+    #actuator-scorecard p { color: var(--secondary-text); }
+    #actuator-scorecard .plot {
+      display: grid;
+      grid-template-columns: minmax(7.75rem, max-content) minmax(3rem, 1fr) auto;
+      align-items: center;
+      gap: 6px 10px;
+    }
+    #actuator-scorecard .track {
+      position: relative;
+      height: 13px;
+      background: linear-gradient(to right, transparent calc(20% - .5px), var(--secondary-text) calc(20% - .5px), var(--secondary-text) calc(20% + .5px), transparent calc(20% + .5px));
+    }
+    #actuator-scorecard .bar {
+      position: absolute;
+      inset: 2px auto 2px var(--start, 20%);
+      width: var(--length);
+      background: var(--series);
+    }
+    #actuator-scorecard .value {
+      text-align: right;
+      font-variant-numeric: tabular-nums;
+    }
+  </style>
+  <h2>Complexity change from <code>1a4306c</code> to <code>9cbd8c1</code></h2>
+  <p class="text-small">Percent change from the pre-YANG revision. Vertical line marks zero.</p>
+  <div class="plot" role="img" aria-label="Admin routes up 44.4 percent. Total Credo complexity increments up 21.3 percent. Library lines up 5.3 percent. Mean internal fan-out up 3.9 percent. Credo complexity increments per 100 clauses down 7.1 percent. Lifecycle benchmark unchanged.">
+    <span>Admin routes</span><div class="track"><span class="bar" style="--length:71.04%"></span></div><span class="value">+44.4%</span>
+    <span>Complexity increments</span><div class="track"><span class="bar" style="--length:34.08%"></span></div><span class="value">+21.3%</span>
+    <span>Library lines</span><div class="track"><span class="bar" style="--length:8.48%"></span></div><span class="value">+5.3%</span>
+    <span>Internal fan-out</span><div class="track"><span class="bar" style="--length:6.24%"></span></div><span class="value">+3.9%</span>
+    <span>Increments per 100 clauses</span><div class="track"><span class="bar" style="--start:8.64%;--length:11.36%"></span></div><span class="value">−7.1%</span>
+    <span>Lifecycle benchmark</span><div class="track"></div><span class="value">0%</span>
+  </div>
+</div>
