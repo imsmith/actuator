@@ -31,11 +31,14 @@ defmodule Actuator.Application do
     if Actuator.role() in [:runtime, :both], do: children, else: []
   end
 
-  # Tests start the announcement themselves, inside the SQL sandbox.
+  # Tests start the announcement themselves, inside the SQL sandbox. A boot
+  # with no server (`mix run`, seeds) has no port to announce and must not
+  # overwrite a running instance's channel file.
   defp announce do
-    if Keyword.get(Actuator.Channel.config(), :announce, true),
-      do: [Actuator.Channel.Announce],
-      else: []
+    if Keyword.get(Actuator.Channel.config(), :announce, true) and
+         Phoenix.Endpoint.server?(:actuator, ActuatorWeb.Endpoint),
+       do: [Actuator.Channel.Announce],
+       else: []
   end
 
   # busybody_client is a dev-only dep; prod and test boot without it.

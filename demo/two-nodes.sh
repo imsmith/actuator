@@ -10,6 +10,7 @@
 set -eu
 cd "$(dirname "$0")/.."
 mkdir -p tmp
+rm -f tmp/runtime.db* tmp/authoring.db* tmp/channel   # a fresh demo every run
 for db in runtime authoring; do
   DATABASE_PATH="$PWD/tmp/$db.db" mix ecto.migrate --quiet
   DATABASE_PATH="$PWD/tmp/$db.db" mix run priv/repo/seeds.exs

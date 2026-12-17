@@ -4,6 +4,11 @@
     "title": "Home",
     "version": "1"
   },
+  "servers": [
+    {
+      "url": "http://localhost:4100"
+    }
+  ],
   "paths": {
     "/sensors/{id}": {
       "get": {

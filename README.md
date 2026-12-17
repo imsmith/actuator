@@ -670,9 +670,35 @@ with a dotted underline; everything else is frame, and a frame edit goes to
 the hidden code template so every handler takes it at once.
 
 ```sh
-# the Home demo: a presence sensor and the lights
+sh demo/two-nodes.sh                 # runtime :4001, authoring :4002, the lamp :4100, fresh databases
 open http://localhost:4002/author?demo=home
 ```
+
+The lamp serves the Home spec as well as its own (`catalog/specs/home.json`
+names it as the server): `/lights/{id}/state` is a lamp, `/sensors/{id}` a
+presence sensor. Press **Accept**; on Deployments act as `bob`, **Approve**,
+then **Deploy**. The version's label is in the table. Scope (PR-06) sends a
+change only to a target that carries that label, so tell the lamp:
+
+```sh
+curl -X PUT localhost:4100/labels -d '{"labels": ["p-<the label>"]}'
+```
+
+On the runtime's transducer page, `http://localhost:4001/admin/transducers/1`,
+issue a credential for `sensor` (shown once), then report presence:
+
+```sh
+curl -X POST http://localhost:4001/t/home -H "authorization: Bearer $TOKEN" \
+  -H 'content-type: application/json' \
+  -d '{"sensor":"hall","presence":true,"light":"lamp-1"}'
+# {"status":"queued","job":1,"href":"/t/home/jobs/1",...}             202
+# lamp terminal:  10:58:06  lamp-1: off -> on
+```
+
+The run reads the lamp (`prior_light`, observe), takes the snapshot, puts
+`state: "on"` from the rule's literal, and lands on `done`; the Runs page
+and the journal at `/t/home/jobs/1` show every step. `presence: false`
+runs the second policy and turns it off again.
 
 ```text
 you    when the presence sensor detects someone is there, turn on the lights.

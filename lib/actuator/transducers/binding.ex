@@ -57,10 +57,18 @@ defmodule Actuator.Transducers.Binding do
     end
   end
 
-  @doc "Serializes a slots map as the Tcl word list `slots_map/1` reads."
+  @doc """
+  Serializes a slots map as the Tcl word list `slots_map/1` reads. A literal
+  binding (`"on"`) is braced so the word reader keeps its quotes.
+
+      iex> Actuator.Transducers.Binding.encode_slots(%{"id" => "light", "state" => ~s("on")})
+      ~s(id light state {"on"})
+  """
   @spec encode_slots(%{String.t() => String.t()}) :: String.t()
   def encode_slots(map),
-    do: map |> Enum.sort() |> Enum.map_join(" ", fn {s, f} -> "#{s} #{f}" end)
+    do: map |> Enum.sort() |> Enum.map_join(" ", fn {s, f} -> "#{s} #{word(f)}" end)
+
+  defp word(f), do: if(f =~ ~r/^[\w.:-]+$/, do: f, else: "{#{f}}")
 
   @doc "Validates that `transition` is in the version's net and `operation_id` is in the spec."
   @spec changeset(t, map, Actuator.Versions.Version.t(), ApiSpec.t()) :: Ecto.Changeset.t()

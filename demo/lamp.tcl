@@ -9,6 +9,11 @@
 #                                 a lamp whose id ends in -stuck refuses with 409
 #                                 a lamp whose id ends in -slow answers after 8 seconds
 #   GET  /openapi.json            the spec to paste into Actuator
+#   GET  /lights/{id}/state       the same lamps under the Home spec (catalog/specs/home.json)
+#   PUT  /lights/{id}/state       body {"state": "on"|"off"}
+#   GET  /sensors/{id}            a presence sensor; always {"presence": true}
+#   PUT  /labels                  body {"labels": ["p-..."]}; the policy labels every lamp carries
+#                                 from then on (or start with LAMP_LABELS="p-... p-..." in the environment)
 #
 #   LAMP_LABELS="p-... p-..." in the environment: every device read answers
 #   "labels": [...] with those, so a policy's label (Actuator PR-06) is found
@@ -20,12 +25,12 @@
 set port [expr {[llength $argv] ? [lindex $argv 0] : 4100}]
 array set lamps {lamp-1 off lamp-2 off lamp-stuck off lamp-slow off}
 
+set labels [expr {[info exists env(LAMP_LABELS)] ? $env(LAMP_LABELS) : {}}]
+
 proc json_labels {} {
-    global env
+    global labels
     set items {}
-    if {[info exists env(LAMP_LABELS)]} {
-        foreach l $env(LAMP_LABELS) { lappend items "\"$l\"" }
-    }
+    foreach l $labels { lappend items "\"$l\"" }
     return "\[[join $items ,]\]"
 }
 
@@ -83,6 +88,21 @@ proc handle {sock} {
     switch -regexp -matchvar m -- "$method $path" {
         {^GET /openapi\.json$}            { reply $sock "200 OK" [openapi] }
         {^GET /devices$}                  { reply $sock "200 OK" [json_lamps] }
+        {^PUT /labels$} {
+            global labels
+            set labels [regexp -all -inline {[^"\[\],\s{}:]+} [regsub {^.*"labels"\s*:} $body {}]]
+            puts "[clock format [clock seconds] -format %H:%M:%S]  labels: [join $labels { }]"
+            reply $sock "200 OK" [format {{"labels": %s}} [json_labels]]
+        }
+        {^GET /sensors/([^/]+)$}          { reply $sock "200 OK" {{"presence": true}} }
+        {^GET /lights/([^/]+)/state$} {
+            set id [lindex $m 1]
+            if {[info exists lamps($id)]} {
+                reply $sock "200 OK" [format {{"state": "%s", "labels": %s}} $lamps($id) [json_labels]]
+            } else {
+                reply $sock "404 Not Found" {{"error": "no such lamp"}}
+            }
+        }
         {^GET /devices/([^/]+)$} {
             set id [lindex $m 1]
             if {[info exists lamps($id)]} {
@@ -91,7 +111,7 @@ proc handle {sock} {
                 reply $sock "404 Not Found" {{"error": "no such lamp"}}
             }
         }
-        {^PUT /devices/([^/]+)/state$} {
+        {^PUT /(?:devices|lights)/([^/]+)/state$} {
             set id [lindex $m 1]
             if {[string match {*-stuck} $id]} {
                 puts "[clock format [clock seconds] -format %H:%M:%S]  $id: refused (stuck)"
