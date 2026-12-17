@@ -1,0 +1,119 @@
+<div id="actuator-complexity">
+  <style>
+    #actuator-complexity {
+      --series: var(--viz-series-1, var(--chart-1, var(--primary)));
+      --series-b: var(--viz-series-2, var(--chart-2, var(--accent)));
+      --series-c: var(--viz-series-3, var(--chart-3, var(--info)));
+      --series-d: var(--viz-series-4, var(--chart-4, var(--warning)));
+      --secondary-text: var(--muted-foreground, var(--foreground));
+      display: grid;
+      gap: 16px;
+      color: var(--foreground);
+    }
+    #actuator-complexity h2,
+    #actuator-complexity p { margin: 0; }
+    #actuator-complexity h2 { font-weight: 500; }
+    #actuator-complexity .sub { color: var(--secondary-text); }
+    #actuator-complexity .section { display: grid; gap: 8px; min-width: 0; }
+    #actuator-complexity .flow {
+      list-style: none;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: baseline;
+      gap: 4px 8px;
+      padding: 0;
+      margin: 0;
+    }
+    #actuator-complexity .flow li + li::before { content: "→"; margin-right: 8px; color: var(--secondary-text); }
+    #actuator-complexity .track { display: flex; height: 12px; overflow: hidden; gap: 1px; }
+    #actuator-complexity .track span { flex: var(--n) 1 0; }
+    #actuator-complexity .a { background: var(--series); }
+    #actuator-complexity .b { background: var(--series-b); }
+    #actuator-complexity .c { background: var(--series-c); }
+    #actuator-complexity .d { background: var(--series-d); }
+    #actuator-complexity .e { background: color-mix(in srgb, var(--foreground) 38%, var(--background)); }
+    #actuator-complexity .legend {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 4px 14px;
+      padding: 0;
+      margin: 0;
+      list-style: none;
+    }
+    #actuator-complexity .legend span { display: inline-block; width: 9px; height: 9px; margin-right: 4px; }
+    #actuator-complexity .paired { display: grid; grid-template-columns: 1fr auto; gap: 3px 12px; }
+    #actuator-complexity .paired .track { grid-column: 1 / -1; }
+    #actuator-complexity .hist { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 3px 10px; align-items: center; }
+    #actuator-complexity .bar { height: 9px; background: var(--muted); }
+    #actuator-complexity .bar span { display: block; height: 100%; width: var(--w); background: var(--series); }
+    #actuator-complexity .num { font-variant-numeric: tabular-nums; text-align: right; }
+    #actuator-complexity .rule { border: 0; border-top: 1px solid var(--border); margin: 0; }
+  </style>
+
+  <section class="section" aria-labelledby="actuator-workflow-title">
+    <h2 id="actuator-workflow-title">From setup to confirmation</h2>
+    <p class="sub text-small">One bound transition, target API already running</p>
+    <ol class="flow">
+      <li>Fetch OpenAPI</li>
+      <li>Store API spec</li>
+      <li>Save CPN net</li>
+      <li>Bind operation</li>
+      <li>POST token</li>
+      <li>Verify target</li>
+    </ol>
+    <p class="sub text-small">Repeat use starts at POST. An imported place type adds a YANG upload before saving the net.</p>
+  </section>
+
+  <hr class="rule">
+
+  <section class="section" aria-labelledby="actuator-ops-title">
+    <h2 id="actuator-ops-title">What changes in a running instance</h2>
+    <ol class="flow" aria-label="Editing an enabled transducer restarts its instance and resets the marking">
+      <li>Edit enabled transducer</li>
+      <li>Write definition</li>
+      <li>Restart instance</li>
+      <li>Reset marking</li>
+    </ol>
+    <ol class="flow" aria-label="Editing an API spec writes the spec while the running action keeps its previous configuration">
+      <li>Edit API spec</li>
+      <li>Write spec</li>
+      <li>Running action retains prior spec</li>
+    </ol>
+  </section>
+
+  <hr class="rule">
+
+  <section class="section" aria-labelledby="actuator-churn-title">
+    <h2 id="actuator-churn-title">Where the code and changes are</h2>
+    <div class="paired" role="img" aria-label="Current library lines. Domain 1,019, admin LiveViews 1,214, components 715, other web 516, total 3,464.">
+      <span>Current library size</span><span class="num">3,464 lines</span>
+      <div class="track" aria-hidden="true">
+        <span class="a" style="--n:1019"></span><span class="b" style="--n:1214"></span><span class="c" style="--n:715"></span><span class="d" style="--n:516"></span>
+      </div>
+    </div>
+    <div class="paired" role="img" aria-label="Historical library churn. Domain 1,111, admin LiveViews 2,042, components 1,821, other web 532, deleted paths 418, total 5,924 added and deleted lines.">
+      <span>Library churn · 31 commits</span><span class="num">5,924 line changes</span>
+      <div class="track" aria-hidden="true">
+        <span class="a" style="--n:1111"></span><span class="b" style="--n:2042"></span><span class="c" style="--n:1821"></span><span class="d" style="--n:532"></span><span class="e" style="--n:418"></span>
+      </div>
+    </div>
+    <ul class="legend text-small">
+      <li><span class="a"></span>Domain</li><li><span class="b"></span>Admin LiveViews</li><li><span class="c"></span>Components</li><li><span class="d"></span>Other web</li><li><span class="e"></span>Deleted paths</li>
+    </ul>
+  </section>
+
+  <hr class="rule">
+
+  <section class="section" aria-labelledby="actuator-cc-title">
+    <h2 id="actuator-cc-title">Cyclomatic complexity by Elixir clause</h2>
+    <p class="sub text-small">Credo score · count of clauses · 239 total</p>
+    <div class="hist" role="img" aria-label="Cyclomatic score 1: 196 clauses, 2: 16, 3: 16, 4: 3, 5: 7, 7: 1. No other scores.">
+      <span>1</span><div class="bar"><span style="--w:100%"></span></div><span class="num">196</span>
+      <span>2</span><div class="bar"><span style="--w:8.16%"></span></div><span class="num">16</span>
+      <span>3</span><div class="bar"><span style="--w:8.16%"></span></div><span class="num">16</span>
+      <span>4</span><div class="bar"><span style="--w:1.53%"></span></div><span class="num">3</span>
+      <span>5</span><div class="bar"><span style="--w:3.57%"></span></div><span class="num">7</span>
+      <span>7</span><div class="bar"><span style="--w:0.51%"></span></div><span class="num">1</span>
+    </div>
+  </section>
+</div>
