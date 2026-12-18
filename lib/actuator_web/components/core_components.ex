@@ -476,6 +476,259 @@ defmodule ActuatorWeb.CoreComponents do
   end
 
   @doc """
+  An OpenAPI 3 document the way Swagger UI reads it: one row per operation —
+  method badge, path, summary — each opening onto its description, parameters,
+  request schema and responses. `$ref`s resolve against the document's own
+  components. `raw` optionally keeps the document's JSON one click away.
+  """
+  attr :doc, :map, required: true
+  attr :raw, :string, default: nil, doc: "the document encoded, under a collapsed Raw toggle"
+  attr :id, :string, default: nil
+
+  def api_doc(assigns) do
+    paths = if is_map(assigns.doc), do: assigns.doc["paths"] || %{}, else: %{}
+    assigns = assign(assigns, paths: paths)
+
+    ~H"""
+    <div class="ad" id={@id}>
+      <%= for {path, item} <- Enum.sort(@paths),
+              {method, op} <- Enum.sort(item),
+              method in ~w(get put post delete options head patch trace),
+              is_map(op) do %>
+        <.ad_operation doc={@doc} method={method} path={path} op={op} />
+      <% end %>
+      <details :if={@raw} class="ad-raw">
+        <summary>Raw document</summary>
+        <pre>{@raw}</pre>
+      </details>
+    </div>
+    """
+  end
+
+  defp ad_operation(assigns) do
+    ~H"""
+    <details class="ad-op">
+      <summary>
+        <span class={["ad-method", "ad-method-#{@method}"]}>{String.upcase(@method)}</span>
+        <code class="ad-path">{@path}</code>
+        <span class="ad-summary">{@op["summary"] || ""}</span>
+        <code :if={@op["operationId"]} class="ad-opid">{@op["operationId"]}</code>
+      </summary>
+      <div class="ad-op-body">
+        <p :if={@op["description"]} class="ad-desc">{@op["description"]}</p>
+        <.ad_security :if={ad_present?(@op["security"])} security={@op["security"]} doc={@doc} />
+        <.ad_params :if={ad_present?(@op["parameters"])} params={@op["parameters"]} doc={@doc} />
+        <.ad_request :if={ad_present?(@op["requestBody"])} body={@op["requestBody"]} doc={@doc} />
+        <.ad_responses :if={ad_present?(@op["responses"])} responses={@op["responses"]} doc={@doc} />
+      </div>
+    </details>
+    """
+  end
+
+  defp ad_security(assigns) do
+    schemes =
+      for req <- assigns.security,
+          {name, _scopes} <- req,
+          scheme = get_in(assigns.doc, ["components", "securitySchemes", name]),
+          is_map(scheme) do
+        %{name: name, scheme: scheme}
+      end
+
+    assigns = assign(assigns, schemes: schemes)
+
+    ~H"""
+    <p :if={@schemes != []} class="ad-security">
+      Authorization:
+      <span :for={s <- @schemes}>
+        <code>{s.scheme["scheme"] || s.name}</code>
+        · {s.name}<span :if={s.scheme["description"]}> — {s.scheme["description"]}</span>
+      </span>
+    </p>
+    """
+  end
+
+  defp ad_params(assigns) do
+    ~H"""
+    <div class="ad-section">
+      <p class="ad-label">Parameters</p>
+      <table class="ad-table">
+        <thead>
+          <tr>
+            <th>Name</th>
+            <th>In</th>
+            <th>Type</th>
+            <th>Required</th>
+            <th>Description</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr :for={param <- @params}>
+            <td><code>{param["name"]}</code></td>
+            <td>{param["in"]}</td>
+            <td>
+              {ad_type_text(param["schema"] || %{})}
+              <span :for={value <- (param["schema"] || %{})["enum"] || []} class="ad-enum">{value}</span>
+            </td>
+            <td class={param["required"] && "ad-req"}>
+              {if param["required"], do: "required", else: "—"}
+            </td>
+            <td>{param["description"] || ""}</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+    """
+  end
+
+  defp ad_request(assigns) do
+    ~H"""
+    <div class="ad-section">
+      <p class="ad-label">
+        Request body <span :if={@body["required"]} class="ad-req">required</span>
+      </p>
+      <%= for {ctype, media} <- @body["content"] || %{} do %>
+        <p class="ad-ctype">{ctype}</p>
+        <.ad_schema :if={media["schema"]} schema={media["schema"]} doc={@doc} depth={0} />
+        <details :if={media["example"]} class="ad-example">
+          <summary>Example value</summary>
+          <pre>{Jason.encode!(media["example"], pretty: true)}</pre>
+        </details>
+      <% end %>
+    </div>
+    """
+  end
+
+  defp ad_responses(assigns) do
+    ~H"""
+    <div class="ad-section">
+      <p class="ad-label">Responses</p>
+      <%= for {status, resp} <- Enum.sort(@responses) do %>
+        <% resolved = ad_resolve(@doc, resp) %>
+        <div class="ad-response">
+          <span class={["ad-status", "ad-status-#{ad_family(status)}"]}>{status}</span>
+          <div class="ad-response-body">
+            <p :if={resolved["description"]}>{resolved["description"]}</p>
+            <%= for {_ctype, media} <- resolved["content"] || %{} do %>
+              <.ad_schema :if={media["schema"]} schema={media["schema"]} doc={@doc} depth={0} />
+            <% end %>
+          </div>
+        </div>
+      <% end %>
+    </div>
+    """
+  end
+
+  @ad_max_depth 3
+
+  defp ad_schema(assigns) do
+    assigns = assign(assigns, :max_depth, @ad_max_depth)
+
+    ~H"""
+    <%= if @depth > @max_depth do %>
+      <p class="ad-muted">(nested schema)</p>
+    <% else %>
+      <%= case ad_schema_kind(@schema) do %>
+        <% {:ref, ref} -> %>
+          <%= case ad_ref_target(@doc, ref) do %>
+            <% nil -> %>
+              <code class="ad-ref">{ad_ref_name(ref)}</code>
+            <% target -> %>
+              <.ad_schema schema={target} doc={@doc} depth={@depth + 1} />
+          <% end %>
+        <% {:anyof, variants} -> %>
+          <div class="ad-anyof">
+            <p class="ad-label">one of</p>
+            <div :for={variant <- variants} class="ad-variant">
+              <p class="ad-variant-title">{variant["title"] || ad_type_text(variant)}</p>
+              <.ad_schema
+                schema={Map.delete(variant, "title")}
+                doc={@doc}
+                depth={@depth + 1}
+              />
+            </div>
+          </div>
+        <% {:object, schema} -> %>
+          <table class="ad-table">
+            <thead>
+              <tr>
+                <th>Name</th>
+                <th>Type</th>
+                <th>Description</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr :for={{name, prop} <- Enum.sort(schema["properties"] || %{})}>
+                <td>
+                  <code>{name}</code>
+                  <span :if={name in (schema["required"] || [])} class="ad-req">required</span>
+                </td>
+                <td>
+                  {ad_type_text(prop)}
+                  <span :for={value <- prop["enum"] || []} class="ad-enum">{value}</span>
+                </td>
+                <td>{prop["description"] || ""}</td>
+              </tr>
+            </tbody>
+          </table>
+        <% :primitive -> %>
+          <p class="ad-muted">{ad_type_text(@schema)}</p>
+      <% end %>
+    <% end %>
+    """
+  end
+
+  defp ad_present?(nil), do: false
+  defp ad_present?([]), do: false
+  defp ad_present?(%{} = map), do: map_size(map) > 0
+  defp ad_present?(_), do: true
+
+  defp ad_schema_kind(%{"$ref" => ref}) when is_binary(ref), do: {:ref, ref}
+
+  defp ad_schema_kind(%{"anyOf" => variants}) when is_list(variants) and variants != [],
+    do: {:anyof, variants}
+
+  defp ad_schema_kind(%{"type" => "object"} = schema), do: {:object, schema}
+
+  defp ad_schema_kind(%{"properties" => props}) when map_size(props) > 0,
+    do: {:object, %{"type" => "object", "properties" => props, "required" => []}}
+
+  defp ad_schema_kind(_), do: :primitive
+
+  defp ad_type_text(%{"$ref" => ref}), do: ad_ref_name(ref)
+
+  defp ad_type_text(%{"anyOf" => variants}) when is_list(variants),
+    do:
+      "one of (" <>
+        Enum.map_join(variants, ", ", &(&1["title"] || ad_type_text(Map.delete(&1, "title")))) <>
+        ")"
+
+  defp ad_type_text(%{"type" => "array"} = schema),
+    do: "array[" <> ad_type_text(schema["items"] || %{"type" => "any"}) <> "]"
+
+  defp ad_type_text(%{"type" => type} = schema) do
+    if format = schema["format"], do: type <> " (" <> format <> ")", else: type
+  end
+
+  defp ad_type_text(_), do: "any"
+
+  defp ad_resolve(doc, %{"$ref" => ref}) when is_binary(ref), do: ad_ref_target(doc, ref) || %{}
+  defp ad_resolve(_doc, resp) when is_map(resp), do: resp
+  defp ad_resolve(_, _), do: %{}
+
+  defp ad_ref_target(doc, "#" <> rest) when is_map(doc),
+    do: get_in(doc, String.split(rest, "/", trim: true))
+
+  defp ad_ref_target(_, _), do: nil
+
+  defp ad_ref_name(ref) when is_binary(ref), do: ref |> String.split("/") |> List.last()
+
+  defp ad_family("2" <> _), do: "s2"
+  defp ad_family("3" <> _), do: "s3"
+  defp ad_family("4" <> _), do: "s4"
+  defp ad_family("5" <> _), do: "s5"
+  defp ad_family(_), do: "sx"
+
+  @doc """
   Translates an error message using gettext.
   """
   def translate_error({msg, opts}) do

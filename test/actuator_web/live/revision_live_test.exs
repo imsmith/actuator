@@ -38,6 +38,61 @@ defmodule ActuatorWeb.RevisionLiveTest do
     %{version: Versions.get!(draft.id) |> Repo.preload(:transducer)}
   end
 
+  test "the runtime links to the exact deployed policy by label and keeps direct editing", %{
+    conn: conn,
+    version: v
+  } do
+    {:ok, detail, _} = live(conn, ~p"/admin/transducers/#{v.transducer}")
+
+    assert has_element?(
+             detail,
+             "#edit-workflow[href='/admin/transducers/#{v.transducer.id}/edit?return_to=show']"
+           )
+
+    {:ok, _} =
+      Versions.create_draft(
+        v.transducer,
+        %{source: v.source, entry_place: v.entry_place, label: v.label},
+        "alice"
+      )
+
+    path = ~p"/admin/authoring?label=#{v.label}&revision=#{v.number}"
+    assert has_element?(detail, "#edit-policy[href='#{path}']")
+    {:ok, view, _} = live(conn, path)
+    assert has_element?(view, "#authoring-name[value=hall]")
+    assert has_element?(view, "#version-origin", "deployed v1")
+  end
+
+  test "live warehouse proof belongs only to the unchanged deployment", %{conn: conn, version: v} do
+    Req.Test.stub(Actuator.Channel.Client, fn conn ->
+      conn |> Plug.Conn.put_resp_header("x-actuator-cursor", "0") |> Req.Test.json([])
+    end)
+
+    on_exit(fn ->
+      Application.delete_env(:actuator, :warehouse_demo)
+      Application.delete_env(:actuator, :warehouse_caller)
+    end)
+
+    Application.put_env(:actuator, :warehouse_demo, %{version: v.id, endpoint: "hall"})
+
+    Application.put_env(:actuator, :warehouse_caller, fn "locked" ->
+      %{
+        id: 42,
+        result: "A-17 restored",
+        backup: "D-LOCKED",
+        bins: %{"A-17" => "available", "D-LOCKED" => "available"},
+        trace: ["409 PUT D-LOCKED"]
+      }
+    end)
+
+    {:ok, view, _} = live(conn, ~p"/admin/authoring?version=#{v.id}")
+    view |> element("#warehouse-locked") |> render_click()
+    render_async(view)
+    assert has_element?(view, "#warehouse-result", "A-17 restored")
+    view |> form("#repl-form", console: %{line: "rename device room"}) |> render_submit()
+    refute has_element?(view, "#warehouse-proof")
+  end
+
   test "reopen a deployment, rename an input, and reopen the new draft", %{conn: conn, version: v} do
     assert v.workbench_source == @source
 

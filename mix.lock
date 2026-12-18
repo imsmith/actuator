@@ -5,7 +5,7 @@
   "busybody_client": {:git, "https://github.com/imsmith/busybody-client.git", "7452099c2a3d1c389c2689c5983b644ed56bf0c7", []},
   "cc_precompiler": {:hex, :cc_precompiler, "0.1.11", "8c844d0b9fb98a3edea067f94f616b3f6b29b959b6b3bf25fee94ffe34364768", [:mix], [{:elixir_make, "~> 0.7", [hex: :elixir_make, repo: "hexpm", optional: false]}], "hexpm", "3427232caf0835f94680e5bcf082408a70b48ad68a5f5c0b02a3bea9f3a075b9"},
   "chacha20": {:hex, :chacha20, "1.0.4", "0359d8f9a32269271044c1b471d5cf69660c362a7c61a98f73a05ef0b5d9eb9e", [:mix], [], "hexpm", "2027f5d321ae9903f1f0da7f51b0635ad6b8819bc7fe397837930a2011bc2349"},
-  "comn": {:git, "https://github.com/imsmith/comn.git", "c702fd1a3a83f620ff9ac5f7910f7df3f8cdc10f", []},
+  "comn": {:git, "https://github.com/imsmith/comn.git", "0df35e15e8cfc2782fec72d97b06f3b5e634a4e7", []},
   "credo": {:hex, :credo, "1.7.19", "cc52129665fc7c15143d47838fda0f9cd6dac9ceced7bf4da6f85fcbfe64b12a", [:mix], [{:bunt, "~> 0.2.1 or ~> 1.0", [hex: :bunt, repo: "hexpm", optional: false]}, {:file_system, "~> 0.2 or ~> 1.0", [hex: :file_system, repo: "hexpm", optional: false]}, {:jason, "~> 1.0", [hex: :jason, repo: "hexpm", optional: false]}], "hexpm", "2d8bc95d5a7bb99dd2613621d4f08c6a3575c3fd4b62e6a2b48a100352a557b8"},
   "curve25519": {:hex, :curve25519, "1.0.6", "e1381598b4d16691cd569709fda6f54d7f87918ed2c19a051714a338e7e56279", [:mix], [], "hexpm", "dd714c2da20cdddca81f0b659236c8fb2119e58697326da50785b5c1bc64af9d"},
   "db_connection": {:hex, :db_connection, "2.10.3", "9d641d9cb56ed7cd03d0f5520b64f023f8c9a2531944991c952aa38e8afd5405", [:mix], [{:telemetry, "~> 0.4 or ~> 1.0", [hex: :telemetry, repo: "hexpm", optional: false]}], "hexpm", "ff441940bfd9ef5cced632e0e36d4ac823abeb9cae2767203fb9b4ccd1bd83cb"},

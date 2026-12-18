@@ -223,7 +223,21 @@ defmodule Actuator.Authoring.Session do
         {:ok, net} = ExCpn.parse(source)
 
         finish(
-          %{p | net_source: source, net: net, yang_source: Derive.yang(doc, p.terms)},
+          %{
+            p
+            | net_source: source,
+              net: net,
+              yang_source:
+                if(p.markdown,
+                  do: Derive.yang(doc, p.terms),
+                  else:
+                    Regex.replace(
+                      ~r/^(\s*module\s+)#{Regex.escape(name)}(?=\s*\{)/m,
+                      p.yang_source,
+                      fn _, prefix -> prefix <> internal end
+                    )
+                )
+          },
           catalog
         )
 

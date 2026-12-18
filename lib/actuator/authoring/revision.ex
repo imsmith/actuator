@@ -9,7 +9,8 @@ defmodule Actuator.Authoring.Revision do
   def open(id, catalog) do
     with {n, ""} when n > 0 and n <= 9_223_372_036_854_775_807 <- Integer.parse(id),
          %Version{} = v <- Repo.get(Version, n) |> Repo.preload(:transducer),
-         source when is_binary(source) <- v.workbench_source || recover(v, catalog) do
+         source when is_binary(source) <-
+           v.author_record || v.workbench_source || recover(v, catalog) do
       {:ok, %{version: v, source: source, name: v.transducer.name}}
     else
       _ -> :error

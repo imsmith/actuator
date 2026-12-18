@@ -211,7 +211,7 @@ defmodule ActuatorWeb.DeploymentsLive do
         <:col :let={%{v: v}} label="Approved by">{v.approved_by}</:col>
         <:action :let={%{v: v}}>
           <.link
-            :if={v.workbench_source || String.contains?(v.source, "yang import ")}
+            :if={v.author_record || v.workbench_source || String.contains?(v.source, "yang import ")}
             id={"open-version-#{v.id}"}
             navigate={~p"/admin/authoring?version=#{v.id}"}
             class="text-sky-400 hover:underline"

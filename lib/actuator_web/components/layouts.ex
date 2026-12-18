@@ -64,9 +64,14 @@ defmodule ActuatorWeb.Layouts do
   defp nav_items do
     role = Actuator.role()
 
+    peer = Application.get_env(:actuator, :peer_admin_url)
+
     for {id, label, icon, path} <- @sections,
-        role == :both or id in [:authoring, :deployments] == (role == :authoring),
-        do: %{id: id, label: label, icon: icon, navigate: path}
+        local <- [role == :both or id in [:authoring, :deployments] == (role == :authoring)],
+        local || peer do
+      item = %{id: id, label: label, icon: icon}
+      if local, do: Map.put(item, :navigate, path), else: Map.put(item, :href, peer <> path)
+    end
   end
 
   defp section_label(section) do

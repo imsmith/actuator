@@ -112,6 +112,39 @@ defmodule Actuator.Authoring.Loop do
     %{loop | projection: projection(loop)}
   end
 
+  @doc "Change a CommonRule modality at the vocabulary line that owns it."
+  def modality(loop, ref, mode) when mode in ~w(obligatory permitted forbidden necessary) do
+    case Enum.find(loop.policies, &(&1["ref"] == ref)) do
+      nil ->
+        loop
+
+      policy ->
+        lines =
+          List.update_at(loop.lines, policy["line"] - 1, fn line ->
+            code = Rule.code(line)
+            rest = String.replace_prefix(line, code, "")
+
+            updated =
+              cond do
+                code =~ ~r/modality=[\w-]+/ ->
+                  Regex.replace(~r/modality=[\w-]+/, code, "modality=" <> mode)
+
+                String.ends_with?(String.trim(code), "]") ->
+                  Regex.replace(~r/\]\s*$/, code, ",modality=" <> mode <> "]")
+
+                true ->
+                  String.trim_trailing(code) <> " [modality=" <> mode <> "]"
+              end
+
+            updated <> rest
+          end)
+
+        %{loop | lines: lines} |> pin() |> derive() |> bus("policy", "#{ref} → #{mode}")
+    end
+  end
+
+  def modality(loop, _, _), do: loop
+
   @doc "A prompt line under a pane."
   @spec prompt(t, String.t(), String.t()) :: t
   def prompt(%__MODULE__{} = loop, pane, line), do: Actuator.Authoring.Repl.eval(loop, pane, line)
@@ -719,7 +752,8 @@ defmodule Actuator.Authoring.Loop do
           (f.enums && hd(f.enums)) ||
           if(f.type == "boolean", do: "true", else: "example-#{f.name}")
 
-      {f.name, value}
+      {f.name,
+       if(f.type == "boolean" and value in ["true", "false"], do: value == "true", else: value)}
     end)
   end
 

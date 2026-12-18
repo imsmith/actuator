@@ -61,7 +61,7 @@ defmodule ActuatorWeb.AuthorLive do
      )}
   end
 
-  defp record(%{"demo" => demo}) when demo in ~w(home two-lamps),
+  def record(%{"demo" => demo}) when demo in ~w(home two-lamps),
     do:
       decode(
         File.read!(Path.join([:code.priv_dir(:actuator), "authoring", "demo", demo <> ".tcl"]))
@@ -69,7 +69,7 @@ defmodule ActuatorWeb.AuthorLive do
 
   @name ~r/^[a-z0-9][a-z0-9-]*$/
 
-  defp record(%{"load" => name}) do
+  def record(%{"load" => name}) do
     if Regex.match?(@name, name) do
       file = Path.join([artifacts_dir(), name, "author.tcl"])
 
@@ -82,7 +82,7 @@ defmodule ActuatorWeb.AuthorLive do
     end
   end
 
-  defp record(_), do: {%Record{}, []}
+  def record(_), do: {%Record{}, []}
 
   defp decode(text) do
     {:ok, record, diags} = Record.decode(text)
@@ -240,7 +240,7 @@ defmodule ActuatorWeb.AuthorLive do
 
   # One loop step: run it, push every buffer that changed to its hook. A
   # module the loop created or edited is stored next to the admin's modules.
-  defp step(socket, f, opts \\ []) do
+  def step(socket, f, opts \\ []) do
     before = socket.assigns.loop
     loop = f.(before)
     except = opts[:except]
@@ -466,7 +466,7 @@ defmodule ActuatorWeb.AuthorLive do
   attr :lang, :string, default: "text"
   attr :readonly, :boolean, default: false
 
-  defp buffer(assigns) do
+  def buffer(assigns) do
     loop = assigns.loop
     id = assigns.id
 

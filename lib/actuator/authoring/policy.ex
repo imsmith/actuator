@@ -345,7 +345,7 @@ defmodule Actuator.Authoring.Policy do
   def event_name(pkg), do: pkg |> String.upcase() |> String.replace(~r/[^A-Z0-9]+/, "_")
 
   # A deterministic uuid of the statement, version 4 nibble and variant 8 as the prototype wrote.
-  defp uuid(statement) do
+  def uuid(statement) do
     <<a::binary-8, b::binary-4, _::binary-1, c::binary-3, _::binary-1, d::binary-3, e::binary-12,
       _::binary>> =
       :crypto.hash(:sha256, statement) |> Base.encode16(case: :lower)

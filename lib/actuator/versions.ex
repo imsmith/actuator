@@ -38,6 +38,13 @@ defmodule Actuator.Versions do
   @spec by_label(String.t()) :: Version.t() | nil
   def by_label(label) when is_binary(label), do: Repo.get_by(Version, label: label)
 
+  def by_revision(label, number) do
+    case Repo.all(from v in Version, where: v.label == ^label and v.number == ^number, limit: 2) do
+      [version] -> version
+      _ -> nil
+    end
+  end
+
   @doc "Fetches by id; raises when missing."
   @spec get!(integer) :: Version.t()
   def get!(id), do: Repo.get!(Version, id)

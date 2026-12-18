@@ -6,7 +6,12 @@ defmodule ActuatorWeb.AuthoringLive do
   use ActuatorWeb, :live_view
 
   alias Actuator.Channel.EventStream
+  alias ActuatorWeb.AuthorLive
+  alias Actuator.Authoring.{Formal, Loop, Record, Policy}
   alias Actuator.Authoring.{Catalog, Composer, Session, Simulate, Workbench}
+
+  @external_resource "demo/pve-quarantine.md"
+  @pve_quarantine File.read!(@external_resource)
 
   @views %{
     "caller" => [{"repl", "REPL"}, {"api", "Served API"}, {"telemetry", "Telemetry"}],
@@ -21,7 +26,7 @@ defmodule ActuatorWeb.AuthoringLive do
   }
 
   defp pane_tabs(assigns) do
-    assigns = assign(assigns, :views, Map.fetch!(@views, assigns.pane))
+    assigns = assign(assigns, :views, assigns[:choices] || Map.fetch!(@views, assigns.pane))
 
     ~H"""
     <header class="pane-tabs">
@@ -99,8 +104,23 @@ defmodule ActuatorWeb.AuthoringLive do
   def mount(params, _session, socket) do
     catalog = Catalog.load(Catalog.default_path()) |> Catalog.with_stored()
 
+    params =
+      case params do
+        %{"label" => label, "revision" => revision}
+        when is_binary(label) and is_binary(revision) ->
+          with {number, ""} when number in 1..9_223_372_036_854_775_807 <- Integer.parse(revision),
+               %{} = v <- Actuator.Versions.by_revision(label, number) do
+            %{"version" => to_string(v.id)}
+          else
+            _ -> %{"version" => ""}
+          end
+
+        other ->
+          other
+      end
+
     case params do
-      %{"version" => id} ->
+      %{"version" => id} when is_binary(id) ->
         case Actuator.Authoring.Revision.open(id, catalog) do
           {:ok, revision} ->
             studio(socket, %{}, catalog, revision)
@@ -118,11 +138,25 @@ defmodule ActuatorWeb.AuthoringLive do
   end
 
   defp studio(socket, params, catalog, revision) do
+    loop =
+      cond do
+        revision && revision.version.author_record ->
+          {:ok, record, notes} = Record.decode(revision.version.author_record)
+          open_loop(%{record | name: record.name || revision.name}, notes, catalog)
+
+        params["demo"] == "home" or params["mode"] == "author" ->
+          {record, notes} = AuthorLive.record(params)
+          open_loop(%{record | name: record.name || "untitled"}, notes, catalog)
+
+        true ->
+          nil
+      end
+
     demo = params["demo"] == "two-lamps"
-    building = Map.has_key?(params, "spec") || revision != nil
+    building = is_nil(loop) and (Map.has_key?(params, "spec") || revision != nil)
 
     {spec, op} =
-      if revision do
+      if revision && !loop do
         case Actuator.Authoring.Document.parse(revision.source).actions do
           [%{source: {:fire, spec, op}} | _] -> {spec, op}
           _ -> {nil, nil}
@@ -135,14 +169,17 @@ defmodule ActuatorWeb.AuthoringLive do
 
     socket =
       socket
+      |> assign(loop: loop, tabs: %{}, say_form: to_form(%{"text" => ""}, as: :desire))
       |> assign(revision: revision, building: building, material: material, compose_error: nil)
       |> assign(:page_title, "Authoring")
       |> assign(:catalog, catalog)
       |> assign(
         :source,
         cond do
+          loop -> Record.encode(loop.record)
           revision -> revision.source
           building -> ""
+          params["demo"] == "pve-quarantine" -> @pve_quarantine
           demo -> @two_lamps
           true -> @starting_document
         end
@@ -153,7 +190,12 @@ defmodule ActuatorWeb.AuthoringLive do
       |> assign(
         views: %{
           "caller" => if(revision, do: "telemetry", else: "repl"),
-          "author" => "code",
+          "author" =>
+            cond do
+              loop -> "transcript"
+              params["demo"] == "pve-quarantine" -> "rule"
+              true -> "code"
+            end,
           "client" => "model",
           "action" => "graph"
         },
@@ -161,6 +203,7 @@ defmodule ActuatorWeb.AuthoringLive do
         telemetry_name: nil,
         telemetry_status: "",
         event_ids: [],
+        warehouse_result: nil,
         event_feed: nil
       )
       |> assign(:fail, "none")
@@ -169,23 +212,107 @@ defmodule ActuatorWeb.AuthoringLive do
         :accept,
         to_form(
           %{
-            "name" => if(revision, do: revision.name, else: ""),
+            "name" =>
+              cond do
+                revision -> revision.name
+                loop -> loop.record.name
+                true -> ""
+              end,
             "author" => "",
-            "artifacts_dir" => if(revision, do: "", else: default_artifacts_dir())
+            "artifacts_dir" => if(revision || loop, do: "", else: default_artifacts_dir())
           },
           as: :accept
         )
       )
       |> evaluate()
 
-    {:ok, socket}
+    {:ok, assign(socket, :initial_source, socket.assigns.source)}
   end
 
+  defp open_loop(record, notes, catalog) do
+    Enum.reduce(notes, Loop.new(record, catalog), &Loop.bus(&2, "author.tcl", &1))
+  end
+
+  defp sync_loop(socket) do
+    loop = socket.assigns.loop
+    accept = to_form(Map.put(socket.assigns.accept.params, "name", loop.record.name), as: :accept)
+
+    socket
+    |> assign(source: Record.encode(loop.record), catalog: loop.catalog, accept: accept)
+    |> evaluate()
+  end
+
+  defp author_tabs(nil), do: @views["author"] ++ [{"records", "CommonRule"}, {"rule", "Anemos"}]
+
+  defp author_tabs(_),
+    do: [{"transcript", "Policy"}, {"records", "CommonRule"}, {"rule", "Anemos"}]
+
   @impl true
+  def handle_event(
+        "modality",
+        %{"ref" => ref, "mode" => mode},
+        %{assigns: %{loop: %Loop{}}} = socket
+      ) do
+    {:noreply, socket |> AuthorLive.step(&Loop.modality(&1, ref, mode)) |> sync_loop()}
+  end
+
+  def handle_event("say", %{"desire" => %{"text" => text}}, %{assigns: %{loop: %Loop{}}} = socket) do
+    {:noreply,
+     socket
+     |> AuthorLive.step(&Loop.say(&1, text))
+     |> sync_loop()
+     |> update(:prompt_id, &(&1 + 1))}
+  end
+
+  def handle_event(
+        "edit",
+        %{"buffer" => key, "text" => text} = params,
+        %{assigns: %{loop: %Loop{} = loop}} = socket
+      ) do
+    if key in ["rule", "transcript", "inbound-spec", "cpn", "model:" <> loop.record.name] do
+      {:noreply,
+       socket
+       |> AuthorLive.step(&Loop.edited(&1, key, text),
+         except: key,
+         seq: params["seq"],
+         sent: text
+       )
+       |> sync_loop()}
+    else
+      {:noreply, socket}
+    end
+  end
+
+  def handle_event(event, _, %{assigns: %{loop: %Loop{}}} = socket)
+      when event in ~w(evaluate edit-intent edit-step move-step compose derive-net model-edit) do
+    {:noreply, socket}
+  end
+
   def handle_event("view", %{"pane" => pane, "view" => view}, socket) do
-    if List.keymember?(Map.get(@views, pane, []), view, 0) do
+    choices =
+      if pane == "author", do: author_tabs(socket.assigns.loop), else: Map.get(@views, pane, [])
+
+    if List.keymember?(choices, view, 0) do
       socket = update(socket, :views, &Map.put(&1, pane, view))
       {:noreply, sync_feed(socket)}
+    else
+      {:noreply, socket}
+    end
+  end
+
+  def handle_event("warehouse-run", %{"case" => choice}, socket)
+      when choice in ["locked", "available"] do
+    if warehouse_enabled?(
+         socket.assigns.revision,
+         socket.assigns.source,
+         endpoint_name(socket.assigns)
+       ) and socket.assigns.warehouse_result != :running do
+      run = Application.fetch_env!(:actuator, :warehouse_caller)
+
+      {:noreply,
+       socket
+       |> assign(warehouse_result: :running)
+       |> start_async(:warehouse, fn -> run.(choice) end)}
     else
       {:noreply, socket}
     end
@@ -290,6 +417,7 @@ defmodule ActuatorWeb.AuthoringLive do
     result =
       case kind do
         "yang" -> Workbench.apply_yang(a.source, a.projection, text, a.catalog)
+        "anemos" -> Formal.apply_rule(a.projection, endpoint_name(a), text, a.catalog)
         "net" -> Workbench.apply_net(a.source, text, a.catalog)
         _ -> {:error, "Unknown model."}
       end
@@ -335,6 +463,15 @@ defmodule ActuatorWeb.AuthoringLive do
             log_reply(socket, "Choose a change: " <> Enum.join(change_actions(p), ", "))
           end
 
+        ["/t/" <> _] when not is_nil(a.loop) ->
+          socket
+          |> AuthorLive.step(&Loop.prompt(&1, "api", line))
+          |> sync_loop()
+          |> log_reply("Updated endpoint")
+
+        ["rename", _] when not is_nil(a.loop) ->
+          log_reply(socket, "Edit the heard line or the Anemos rule to change a binding.")
+
         ["rename", args] ->
           case String.split(args) do
             [old, new] -> apply_change(socket, Workbench.rename(a.source, p, old, new))
@@ -353,6 +490,25 @@ defmodule ActuatorWeb.AuthoringLive do
         ["clear"] ->
           stream(socket, :history, [], reset: true)
 
+        [cmd | _]
+        when not is_nil(a.loop) and cmd in ~w(target import field drop transition guard) ->
+          pane = if cmd in ~w(transition guard), do: "action", else: "api"
+          socket = socket |> AuthorLive.step(&Loop.prompt(&1, pane, line)) |> sync_loop()
+
+          log_reply(
+            socket,
+            case socket.assigns.loop.bus do
+              [msg | _] -> msg.text
+              [] -> "Updated"
+            end
+          )
+
+        ["help"] when not is_nil(a.loop) ->
+          log_reply(
+            socket,
+            "target SPEC · import MODULE · field NAME TYPE · drop NAME · transition NAME · guard STEP {EXPR} · run · fail STEP · fields · steps"
+          )
+
         _ ->
           log_reply(socket, "run [JSON] · fail STEP · rename OLD NEW · fields · steps · clear")
       end
@@ -362,6 +518,11 @@ defmodule ActuatorWeb.AuthoringLive do
 
   def handle_event("dry_run", %{"dry_run" => %{"fail" => fail}}, socket),
     do: {:noreply, assign(socket, fail: fail, result: nil)}
+
+  def handle_event("reload", _, %{assigns: %{loop: %Loop{}}} = socket) do
+    catalog = Catalog.load(socket.assigns.catalog.path) |> Catalog.with_stored()
+    {:noreply, socket |> AuthorLive.step(&Loop.derive(%{&1 | catalog: catalog})) |> sync_loop()}
+  end
 
   def handle_event("reload", _params, socket) do
     catalog = Catalog.load(socket.assigns.catalog.path) |> Catalog.with_stored()
@@ -388,7 +549,19 @@ defmodule ActuatorWeb.AuthoringLive do
 
     opts = Keyword.put(opts, :revision, socket.assigns.revision != nil)
 
-    case Session.accept(socket.assigns.projection, name, socket.assigns.catalog, opts) do
+    opts =
+      if socket.assigns.loop,
+        do: Keyword.put(opts, :extra, Loop.extra(socket.assigns.loop)),
+        else: Keyword.put(opts, :extra, Formal.project(socket.assigns.projection, name) || %{})
+
+    result =
+      if socket.assigns.loop && name != socket.assigns.loop.record.name do
+        {:error, ["The package name must match the Anemos rule."]}
+      else
+        Session.accept(socket.assigns.projection, name, socket.assigns.catalog, opts)
+      end
+
+    case result do
       {:ok, version} ->
         {:noreply,
          socket
@@ -410,7 +583,11 @@ defmodule ActuatorWeb.AuthoringLive do
   end
 
   defp evaluate(socket) do
-    projection = Session.evaluate(socket.assigns.source, socket.assigns.catalog)
+    projection =
+      if socket.assigns.loop,
+        do: socket.assigns.loop.projection,
+        else: Session.evaluate(socket.assigns.source, socket.assigns.catalog)
+
     fail = socket.assigns.fail
 
     assign(socket,
@@ -437,11 +614,12 @@ defmodule ActuatorWeb.AuthoringLive do
     remote_names = for {_, t, _, _} <- p.templates, t != nil, do: t.spec
     remotes = Enum.uniq(remote_names) |> Enum.map(&{&1, assigns.catalog.specs[&1]})
 
-    contract =
+    contract_doc =
       if p.net && blockers(p) == [] && Regex.match?(~r/^[a-z0-9][a-z0-9-]*$/, endpoint) do
         Actuator.Transducers.ListenerSpec.draft(endpoint, p.net_source, p.yang_source, p.sample)
-        |> Jason.encode!(pretty: true)
       end
+
+    contract = contract_doc && Jason.encode!(contract_doc, pretty: true)
 
     assigns =
       assign(assigns,
@@ -462,8 +640,10 @@ defmodule ActuatorWeb.AuthoringLive do
             as: :step
           ),
         build: to_form(%{}, as: :build),
+        formal: if(!assigns.loop, do: Formal.project(p, endpoint)),
         endpoint: endpoint,
         contract: contract,
+        contract_doc: contract_doc,
         visible_run:
           case assigns.result do
             {:ok, run} -> run
@@ -473,7 +653,7 @@ defmodule ActuatorWeb.AuthoringLive do
         edited?:
           if(assigns.revision,
             do: assigns.source != assigns.revision.source,
-            else: assigns.source not in ["", @starting_document, @two_lamps]
+            else: assigns.source != assigns.initial_source
           ),
         issues: blockers(assigns.projection)
       )
@@ -490,8 +670,10 @@ defmodule ActuatorWeb.AuthoringLive do
               class="text-xs text-sky-300"
               title="Editing a copy. Saving creates a new draft and leaves the deployed version running."
             >
-              {@revision.version.status} v{@revision.version.number}{if !@revision.version.workbench_source,
-                do: " · recovered"}{if @edited?, do: " · unsaved changes"}
+              {@revision.version.status} v{@revision.version.number}{if !@revision.version.workbench_source &&
+                                                                          !@loop,
+                                                                        do: " · recovered"}{if @edited?,
+                do: " · unsaved changes"}
             </span>
           </div>
           <nav aria-label="Examples">
@@ -512,6 +694,7 @@ defmodule ActuatorWeb.AuthoringLive do
                   <.input
                     field={@accept[:name]}
                     id="authoring-name"
+                    readonly={@loop != nil}
                     type="text"
                     label="Transducer name"
                     placeholder="lights"
@@ -550,6 +733,21 @@ defmodule ActuatorWeb.AuthoringLive do
               navigate={~p"/admin/authoring?spec=lamp&op=setState"}
               data-confirm={@edited? && "Leave your edits to start a new policy?"}
             >Start from OpenAPI</.link>
+            <.link
+              id="open-author-loop"
+              href={~p"/admin/authoring?demo=home"}
+              data-confirm={@edited? && "Leave your edits to open Home?"}
+            >Home policy</.link>
+            <.link
+              id="new-author-loop"
+              href={~p"/admin/authoring?mode=author"}
+              data-confirm={@edited? && "Leave your edits to start a policy?"}
+            >New policy</.link>
+            <.link
+              id="open-pve"
+              href={~p"/admin/authoring?demo=pve-quarantine"}
+              data-confirm={@edited? && "Leave your edits to open PVE?"}
+            >PVE quarantine</.link>
             <.link
               id="two-lamp-demo"
               href={~p"/admin/authoring?demo=two-lamps"}
@@ -737,6 +935,10 @@ defmodule ActuatorWeb.AuthoringLive do
               </.form>
             </div>
             <div class="pane-scroll" hidden={@views["caller"] != "api"}>
+              <details :if={@loop} id="inbound-rule">
+                <summary>Edit trigger fields · OpenAPI</summary>
+                <AuthorLive.buffer id="inbound-spec" loop={@loop} lang="json" />
+              </details>
               <section id="authoring-trigger">
                 <%= if @contract do %>
                   <h2>POST /t/{@endpoint}</h2>
@@ -766,9 +968,10 @@ defmodule ActuatorWeb.AuthoringLive do
                       <% nil -> %>
                     <% end %>
                   </div>
-                  <details open>
-                    <summary>Generated OpenAPI document</summary><pre>{@contract}</pre>
-                  </details>
+                  <section class="ad-doc">
+                    <h3>Generated OpenAPI document</h3>
+                    <.api_doc doc={@contract_doc} raw={@contract} />
+                  </section>
                 <% else %>
                   <p>{List.first(@issues) || "Enter a valid transducer name under Save as draft."}</p>
                 <% end %>
@@ -784,6 +987,38 @@ defmodule ActuatorWeb.AuthoringLive do
                   do: @telemetry_status,
                   else: "Refresh for this endpoint."}
               </p>
+              <section :if={warehouse_enabled?(@revision, @source, @endpoint)} id="warehouse-proof">
+                <strong>Live warehouse mock</strong>
+                <p>Each run starts with available bins.</p>
+                <div class="flex flex-wrap gap-2 my-2">
+                  <button
+                    :for={
+                      {key, label} <- [{"locked", "Refuse second bin"}, {"available", "Accept both"}]
+                    }
+                    id={"warehouse-#{key}"}
+                    phx-click="warehouse-run"
+                    phx-value-case={key}
+                    disabled={@warehouse_result == :running}
+                    class="rounded border px-2 py-1 text-xs hover:bg-sky-500/20 disabled:opacity-50"
+                  >{label}</button>
+                </div>
+                <div id="warehouse-result" aria-live="polite">
+                  <%= case @warehouse_result do %>
+                    <% :running -> %>
+                      Waiting for warehouse evidence…
+                    <% :failed -> %>
+                      Could not verify this run. Check the runtime journal.
+                    <% nil -> %>
+                    <% proof -> %>
+                      <b>#{proof.id} · {proof.result}</b>
+                      <p>A-17 {proof.bins["A-17"]} · {proof.backup} {proof.bins[proof.backup]}</p>
+                      <details>
+                        <summary>Warehouse request log</summary>
+                        <pre class="text-xs whitespace-pre-wrap">{Enum.join(proof.trace, "\n")}</pre>
+                      </details>
+                  <% end %>
+                </div>
+              </section>
               <div id="listener-runs" phx-update="stream" hidden={@telemetry_name != @endpoint}>
                 <details :for={{id, event} <- @streams.events} id={id} class="comn-event">
                   <summary>
@@ -803,67 +1038,179 @@ defmodule ActuatorWeb.AuthoringLive do
             <.pane_tabs
               pane="author"
               active={@views["author"]}
+              choices={author_tabs(@loop)}
               label="Author"
-              meta={if @views["author"] == "code", do: "Markdown", else: "Intent"}
+              meta={if @loop, do: @loop.record.target || "No target", else: ""}
             />
-            <div class="pane-view" hidden={@views["author"] != "code"}>
-              <form
-                id="authoring-source-form"
-                phx-change="evaluate"
-                class="code-surface"
-                phx-hook="WorkbenchEditor"
-              >
-                <pre aria-hidden="true" id="policy-ink" phx-update="ignore"></pre>
-                <textarea
-                  id="authoring-source"
-                  name="source"
-                  class="ds-input ds-textarea"
-                  rows="26"
-                  aria-label="Policy document"
-                  spellcheck="false"
-                  phx-debounce="150"
-                >{@source}</textarea>
-              </form>
-              <p id="authoring-elapsed" class="ds-label mt-2">
-                Evaluated in {@projection.elapsed_ms} ms · {action_count(@projection.templates)}
-                <span :if={@catalog.skipped != []}> · {length(@catalog.skipped)} catalog files skipped</span>
-              </p>
-            </div>
-            <div class="pane-scroll" hidden={@views["author"] != "policy"}>
-              <.form for={@intent} id="edit-intent" phx-submit="edit-intent">
-                <.input field={@intent[:text]} type="textarea" label="Policy intent" rows="4" />
-                <button id="apply-intent">Update intent</button>
-              </.form>
-              <p class="subtle">Edit the steps below to change what runs.</p>
-              <div class="policy-steps">
-                <button
-                  :for={{action, t, _, _} <- @projection.templates}
-                  type="button"
-                  phx-click="inspect-action"
-                  phx-value-step={action.name}
-                >
-                  {action.name} → {if t, do: t.operation, else: "unresolved"}
-                </button>
-              </div>
-              <section id="authoring-statement">
-                <h3>Policy statement</h3>
-                <p style="white-space: pre-wrap">{@projection.statement}</p>
-              </section>
-              <section id="authoring-diagnostics">
-                <h3>Diagnostics</h3>
-                <p :if={@projection.diagnostics == []} style="color:var(--muted)">
-                  Nothing to report.
+            <%= if @loop do %>
+              <AuthorLive.buffer
+                id="transcript"
+                loop={@loop}
+                hidden={@views["author"] != "transcript"}
+              />
+              <AuthorLive.buffer
+                id="rule"
+                loop={@loop}
+                lang="rule"
+                hidden={@views["author"] != "rule"}
+              />
+              <div id="commonrule-records" class="pane-scroll" hidden={@views["author"] != "records"}>
+                <article :for={p <- @loop.policies} id={"proposition-#{p["i"]}"}>
+                  <b>{p["sym"]} · {p["statement"]}</b>
+                  <small>{p["ref"]}</small>
+                  <button
+                    :for={mode <- ~w(obligatory permitted forbidden necessary)}
+                    type="button"
+                    phx-click="modality"
+                    phx-value-ref={p["ref"]}
+                    phx-value-mode={mode}
+                    aria-pressed={to_string(mode == p["modality"])}
+                  >{mode}</button>
+                  <details>
+                    <summary>Record and justification</summary><pre>{Policy.records([p])}</pre>
+                  </details>
+                </article>
+                <p :if={@loop.policies == []}>
+                  No recognized statements. Edit a heard line in Policy.
                 </p>
-                <ul :if={@projection.diagnostics != []}>
-                  <li :for={d <- @projection.diagnostics}>{d}</li>
-                </ul>
-              </section>
-            </div>
+              </div>
+              <div id="loop-feedback" aria-live="polite">
+                <%= if @projection.diagnostics != [] do %>
+                  {hd(@projection.diagnostics)}
+                <% else %>
+                  {case @loop.bus do
+                    [m | _] -> m.text
+                    [] -> "Edit a heard line or the Anemos rule."
+                  end}
+                <% end %>
+              </div>
+              <.form
+                :if={@views["author"] == "transcript"}
+                for={@say_form}
+                id="workbench-say"
+                phx-submit="say"
+              >
+                <.input
+                  field={@say_form[:text]}
+                  id={"desire-#{@prompt_id}"}
+                  aria-label="Add intent"
+                  placeholder={
+                    if @loop.record.target,
+                      do: "Say what should happen…",
+                      else: "Choose a target in the REPL · target home"
+                  }
+                  autocomplete="off"
+                />
+                <button type="submit">Add</button>
+              </.form>
+            <% else %>
+              <div
+                class="pane-scroll"
+                id="workbench-formal"
+                hidden={@views["author"] not in ["records", "rule"]}
+              >
+                <%= if @formal do %>
+                  <p class="subtle">
+                    {if @views["author"] == "records",
+                      do: "Known bindings · K",
+                      else: "Edit call arguments · CPN controls execution"}
+                  </p>
+                  <pre
+                    class="formal-source"
+                    id="formal-records"
+                    hidden={@views["author"] != "records"}
+                  >{@formal.policies}</pre>
+                  <div class="formal-edit" hidden={@views["author"] != "rule"}>
+                    <.model_editor
+                      kind="anemos"
+                      label="Anemos"
+                      text={@formal.rule}
+                      error={@model_error}
+                      pending={@pending}
+                    />
+                  </div>
+                  <div class="policy-steps">
+                    <button
+                      :for={{action, _, _, _} <- @projection.templates}
+                      type="button"
+                      phx-click="inspect-action"
+                      phx-value-step={action.name}
+                    >Edit {action.name}</button>
+                  </div>
+                <% else %>
+                  <p>
+                    {if @projection.document.cpn,
+                      do: "Custom nets may branch. Inspect the action model for control flow.",
+                      else: "A complete chain with supported API bindings is required."}
+                  </p>
+                <% end %>
+              </div>
+              <div class="pane-view" hidden={@views["author"] != "code"}>
+                <form
+                  id="authoring-source-form"
+                  phx-change="evaluate"
+                  class="code-surface"
+                  phx-hook="WorkbenchEditor"
+                >
+                  <pre aria-hidden="true" id="policy-ink" phx-update="ignore"></pre>
+                  <textarea
+                    id="authoring-source"
+                    name="source"
+                    class="ds-input ds-textarea"
+                    rows="26"
+                    aria-label="Policy document"
+                    spellcheck="false"
+                    phx-debounce="150"
+                  >{@source}</textarea>
+                </form>
+                <p id="authoring-elapsed" class="ds-label mt-2">
+                  Evaluated in {@projection.elapsed_ms} ms · {action_count(@projection.templates)}
+                  <span :if={@catalog.skipped != []}> · {length(@catalog.skipped)} catalog files skipped</span>
+                </p>
+              </div>
+              <div class="pane-scroll" hidden={@views["author"] != "policy"}>
+                <.form for={@intent} id="edit-intent" phx-submit="edit-intent">
+                  <.input field={@intent[:text]} type="textarea" label="Policy intent" rows="4" />
+                  <button id="apply-intent">Update intent</button>
+                </.form>
+                <p class="subtle">Edit the steps below to change what runs.</p>
+                <div class="policy-steps">
+                  <button
+                    :for={{action, t, _, _} <- @projection.templates}
+                    type="button"
+                    phx-click="inspect-action"
+                    phx-value-step={action.name}
+                  >
+                    {action.name} → {if t, do: t.operation, else: "unresolved"}
+                  </button>
+                </div>
+                <section id="authoring-statement">
+                  <h3>Policy statement</h3>
+                  <p style="white-space: pre-wrap">{@projection.statement}</p>
+                </section>
+                <section id="authoring-diagnostics">
+                  <h3>Diagnostics</h3>
+                  <p :if={@projection.diagnostics == []} style="color:var(--muted)">
+                    Nothing to report.
+                  </p>
+                  <ul :if={@projection.diagnostics != []}>
+                    <li :for={d <- @projection.diagnostics}>{d}</li>
+                  </ul>
+                </section>
+              </div>
+            <% end %>
           </section>
           <section id="authoring-yang" class="xm-pane">
             <.pane_tabs pane="client" active={@views["client"]} label="Remote API" meta="" />
             <div class="pane-view" hidden={@views["client"] != "model"}>
+              <AuthorLive.buffer
+                :if={@loop}
+                id={"model:" <> @loop.record.name}
+                loop={@loop}
+                lang="yang"
+              />
               <.model_editor
+                :if={!@loop}
                 kind="yang"
                 label="YANG"
                 text={@projection.yang_source}
@@ -873,12 +1220,10 @@ defmodule ActuatorWeb.AuthoringLive do
             </div>
             <div id="remote-api" class="pane-scroll" hidden={@views["client"] != "remote"}>
               <p :if={@remotes == []}>Bind an operation to inspect its OpenAPI document.</p>
-              <details :for={{name, spec} <- @remotes} open>
-                <summary>
-                  {name} · {length(Actuator.ApiSpecs.ApiSpec.operations(spec))} operations
-                </summary>
-                <pre>{Jason.encode!(spec,pretty: true)}</pre>
-              </details>
+              <section :for={{name, spec} <- @remotes}>
+                <h3>{name} · {length(Actuator.ApiSpecs.ApiSpec.operations(spec))} operations</h3>
+                <.api_doc doc={spec} raw={Jason.encode!(spec, pretty: true)} />
+              </section>
             </div>
             <div class="pane-scroll" hidden={@views["client"] != "calls"}>
               <section id="authoring-simulation">
@@ -957,10 +1302,10 @@ defmodule ActuatorWeb.AuthoringLive do
                 />
                 <p :if={!@projection.net}>Check the action model and diagnostics.</p>
                 <div :if={@visible_run} class="graph-outcome" data-outcome={@visible_run.outcome}>
-                  <span>{outcome_title(@visible_run)}</span>
+                  <span>Simulation · {outcome_title(@visible_run)}</span>
                   <span :if={@visible_run.failed}> · {@visible_run.failed} failed</span>
                 </div>
-                <div :if={!@projection.document.cpn} id="step-order">
+                <div :if={!@loop && !@projection.document.cpn} id="step-order">
                   <div :for={{{step, _, _, _}, index} <- Enum.with_index(@projection.templates)}>
                     <button
                       type="button"
@@ -992,7 +1337,23 @@ defmodule ActuatorWeb.AuthoringLive do
               </div>
 
               <aside id="step-inspector">
-                <.form :if={@selected_step} for={@step_form} id="edit-step" phx-submit="edit-step">
+                <div :if={@loop} id="loop-step">
+                  <b>{@selected_step}</b>
+                  <pre :for={row <- @loop.rows} :if={row.transition == @selected_step}>{row.spec} · {row.operation_id}
+    {Enum.map_join(row.slots, "\n", fn {slot, field} -> "#{slot} ← #{binding_text(field)}" end)}</pre>
+                  <button phx-click="view" phx-value-pane="author" phx-value-view="rule">Edit Anemos</button>
+                  <button
+                    :if={@selected_step in change_actions(@projection)}
+                    phx-click="repl"
+                    phx-value-cmd={"fail " <> @selected_step}
+                  >Simulate refusal</button>
+                </div>
+                <.form
+                  :if={!@loop && @selected_step}
+                  for={@step_form}
+                  id="edit-step"
+                  phx-submit="edit-step"
+                >
                   <.input field={@step_form[:name]} type="hidden" />
                   <.input
                     field={@step_form[:body]}
@@ -1023,7 +1384,9 @@ defmodule ActuatorWeb.AuthoringLive do
                 id="derive-net"
               >Restore derived chain</button>
               <div id="authoring-net-source">
+                <AuthorLive.buffer :if={@loop} id="cpn" loop={@loop} lang="cpn" />
                 <.model_editor
+                  :if={!@loop}
                   kind="net"
                   label="CPN"
                   text={@projection.net_source}
@@ -1162,6 +1525,22 @@ defmodule ActuatorWeb.AuthoringLive do
         v
     end
   end
+
+  defp warehouse_enabled?(revision, source, endpoint) do
+    config = Application.get_env(:actuator, :warehouse_demo)
+
+    is_function(Application.get_env(:actuator, :warehouse_caller), 1) and
+      match?(%{version: _, endpoint: _}, config) and revision != nil and
+      revision.version.id == config.version and
+      source == revision.source and endpoint == config.endpoint
+  end
+
+  @impl true
+  def handle_async(:warehouse, {:ok, result}, socket),
+    do: {:noreply, assign(socket, warehouse_result: result)}
+
+  def handle_async(:warehouse, {:exit, _}, socket),
+    do: {:noreply, assign(socket, warehouse_result: :failed)}
 
   defp close_feed(socket) do
     EventStream.close(socket.assigns.event_feed)

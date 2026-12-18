@@ -18,12 +18,15 @@ defmodule ActuatorWeb.TransducerLive.Show do
       <.header>
         {@transducer.name}
         <:actions>
+          <.button :if={@workbench_url} id="edit-policy" icon="m-edit" href={@workbench_url}>
+            Edit in workbench
+          </.button>
           <.button
             id="edit-workflow"
             icon="m-edit"
             navigate={~p"/admin/transducers/#{@transducer}/edit?return_to=show"}
           >
-            Edit
+            Edit transducer
           </.button>
         </:actions>
       </.header>
@@ -204,6 +207,8 @@ defmodule ActuatorWeb.TransducerLive.Show do
   def mount(%{"id" => id}, _session, socket) do
     transducer = Transducers.get_transducer!(id)
 
+    version = Actuator.Versions.current(transducer)
+
     if connected?(socket),
       do: Phoenix.PubSub.subscribe(Actuator.PubSub, Jobs.topic(transducer.name))
 
@@ -211,7 +216,8 @@ defmodule ActuatorWeb.TransducerLive.Show do
      socket
      |> assign(:page_title, transducer.name)
      |> assign(:transducer, transducer)
-     |> assign(:version, Actuator.Versions.current(transducer))
+     |> assign(:version, version)
+     |> assign(:workbench_url, workbench_url(version))
      |> assign(:jobs, Jobs.recent(transducer))
      |> assign(:mttc, Jobs.Mttc.report(transducer))
      |> assign(:inject, to_form(%{"json" => ""}, as: :inject))
@@ -221,6 +227,19 @@ defmodule ActuatorWeb.TransducerLive.Show do
      |> assign(:net, Transducers.Transducer.net(transducer))
      |> assign(:transitions, Transducers.Transducer.net(transducer).transitions)
      |> assign_bindings(transducer)}
+  end
+
+  defp workbench_url(nil), do: nil
+
+  defp workbench_url(version) do
+    base =
+      if Actuator.role() == :both, do: "", else: Application.get_env(:actuator, :peer_admin_url)
+
+    if base &&
+         (version.author_record || version.workbench_source ||
+            String.contains?(version.source, "yang import ")) do
+      base <> ~p"/admin/authoring?label=#{version.label}&revision=#{version.number}"
+    end
   end
 
   defp entry_type(net, place) do

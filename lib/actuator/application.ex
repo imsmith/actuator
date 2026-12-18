@@ -45,8 +45,17 @@ defmodule Actuator.Application do
   # busybody_client is a dev-only dep; prod and test boot without it.
   defp busybody do
     if Code.ensure_loaded?(Busybody.Client),
-      do: [{Busybody.Client, name: "actuator", endpoint: ActuatorWeb.Endpoint}],
+      do: [
+        {Busybody.Client, name: busybody_name(), endpoint: ActuatorWeb.Endpoint}
+      ],
       else: []
+  end
+
+  defp busybody_name do
+    case Actuator.role() do
+      :both -> "actuator"
+      role -> "actuator-#{role}"
+    end
   end
 
   # Tell Phoenix to update the endpoint configuration

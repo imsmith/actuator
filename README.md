@@ -3,6 +3,45 @@
 Actuator is a project to make it easy to control a system remotely, using a generic
 transducer that converts HTTPS requests into changes to an API endpoint.  This permits building systems that can have a relatively simple API that abstracts away the complexity of the system or systems being controlled.
 
+## Persistent development workbench
+
+Use `demo/workbench.sh` to start both roles. Find `actuator-authoring` and
+`actuator-runtime` in [Busybody](http://localhost:5150/). On the configured demo
+machine, use `systemctl --user start actuator-workbench` to start both and
+`systemctl --user stop actuator-workbench` to stop both. The service runs until
+stopped or the user session ends. The demo launchers share a lock.
+
+The runtime keeps `actuator_dev.db`. The first launch copies its SQLite state to
+`actuator_authoring.db` using the backup API. Later launches reuse both files.
+The nodes share `tmp/channel` and stream events over loopback Erlang distribution.
+When the local warehouse policy is deployed, the mock listens on 4188.
+Open the active version from `/admin/deployments` on the authoring node.
+The PVE example and Home policy are available in the same workbench.
+
+## Isolated warehouse rehearsal (alternative to the persistent pair)
+
+Run `demo/warehouse.sh` from a configured development checkout with Python 3.
+It starts two BEAM nodes on OS-assigned ports and a loopback mock warehouse on
+port 4198. Each launch keeps separate databases and logs under `tmp/warehouse.*`.
+Ctrl+C stops the rehearsal.
+
+The launcher imports [the warehouse OpenAPI document](demo/warehouse.openapi.json),
+uses `readBin` and `updateBin` to compose two reversible actions, then approves
+and deploys the policy using demo identities. It exercises both outcomes before
+printing the workbench link. The first two jobs are those checks.
+
+1. Open the printed link. Compare the remote operations with the served
+   `POST /t/quarantine-pair`. The caller supplies only `primary` and `backup`.
+   The policy chooses the status and handles recovery.
+2. In **Telemetry**, click **Refuse second bin**. Expand **Warehouse request log**.
+   A-17 changes, D-LOCKED returns 409, and the final PUT restores A-17.
+3. Click **Accept both**. Both bins remain quarantined. Compare the streamed
+   Comn.Events with the [warehouse state](http://127.0.0.1:4198/).
+
+Each button resets the mock before calling the deployed version. Use one
+presenter at a time. Editing the policy hides those controls. The graph
+simulation is independent of the live requests.
+
 ## What exists today
 
 The prototype is a Phoenix 1.8 app on SQLite with one admin user. The action
@@ -347,16 +386,16 @@ each on its own SQLite file:
 
 ```sh
 sh demo/two-nodes.sh
-# runtime   http://localhost:4001   authoring   http://localhost:4002   lamp :4100
+# Find both Actuator nodes in Busybody. The lamp listens on port 4100.
 ```
 
 The runtime writes `tmp/channel`, one line, `url credential`, mode 600. The
-authoring node reads it, so `/admin/deployments` on 4002 shows
-`Channel: http://radon:4001 (from file)` with nothing configured. A remote
+authoring node reads it, so `/admin/deployments` shows the runtime URL
+with its assigned port. A remote
 instance is configured instead with `ACTUATOR_CHANNEL_URL` and the secret
 name of its credential, and must be `https`.
 
-Author the two-lamp policy on 4002 as `alice`, name it `two-lamps`, and give
+Author the two-lamp policy on the authoring node as `alice`, name it `two-lamps`, and give
 an artifacts directory. Accepting writes a draft version, never a deployment,
 and the version's files, ready for the author's own version control:
 
@@ -687,8 +726,8 @@ with a dotted underline; everything else is frame, and a frame edit goes to
 the hidden code template so every handler takes it at once.
 
 ```sh
-sh demo/two-nodes.sh                 # runtime :4001, authoring :4002, the lamp :4100, fresh databases
-open http://localhost:4002/author?demo=home
+sh demo/two-nodes.sh
+# Open /author?demo=home on actuator-authoring via Busybody.
 ```
 
 The lamp serves the Home spec as well as its own (`catalog/specs/home.json`
@@ -701,11 +740,12 @@ change only to a target that carries that label, so tell the lamp:
 curl -X PUT localhost:4100/labels -d '{"labels": ["p-<the label>"]}'
 ```
 
-On the runtime's transducer page, `http://localhost:4001/admin/transducers/1`,
+On the runtime's transducer page, `/admin/transducers/1`,
 issue a credential for `sensor` (shown once), then report presence:
 
 ```sh
-curl -X POST http://localhost:4001/t/home -H "authorization: Bearer $TOKEN" \
+RUNTIME=$(cut -d' ' -f1 tmp/channel)
+curl -X POST "$RUNTIME/t/home" -H "authorization: Bearer $TOKEN" \
   -H 'content-type: application/json' \
   -d '{"sensor":"hall","presence":true,"light":"lamp-1"}'
 # {"status":"queued","job":1,"href":"/t/home/jobs/1",...}             202
@@ -774,7 +814,8 @@ model ends at readiness to create a label and makes no HTTP calls.
 The endpoint binds every interface on a port the OS assigns; nothing in the
 app or its config pins an interface, host, or port. In dev,
 [busybody-client](https://github.com/imsmith/busybody-client) reads the bound
-port and registers `actuator` with the Busybody directory on `localhost:5150`,
+port and registers `actuator` for combined mode or `actuator-authoring` and
+`actuator-runtime` for separate roles with Busybody on `localhost:5150`,
 so look it up there rather than guessing. `PORT=4000 mix phx.server` pins a
 port on purpose; `PHX_HOST` overrides the hostname in generated URLs.
 

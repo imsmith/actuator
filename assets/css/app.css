@@ -29,18 +29,18 @@ html, body { height: 100% }
 #author .pane { background: var(--color-surface, var(--color-bg, #0a1014)); display: flex; flex-direction: column; min-height: 0; min-width: 0 }
 #author #pane-action { grid-column: 1 / -1 }
 #author .pane > .body { flex: 1; min-height: 0; display: flex; flex-direction: column; position: relative }
-#author .buf { flex: 1; min-height: 0; overflow-y: auto; overflow-x: hidden; margin: 0; padding: 10px 14px 10px 46px;
+:is(#author, #policy-studio) .buf { flex: 1; min-height: 0; overflow-y: auto; overflow-x: hidden; margin: 0; padding: 10px 14px 10px 46px;
   font: 13px/1.6 var(--font-mono, monospace); white-space: pre-wrap; overflow-wrap: anywhere; word-break: break-word;
   tab-size: 2; outline: 0; caret-color: var(--color-accent, #00e5ff) }
-#author .bufwrap { flex: 1; min-height: 0; display: flex; flex-direction: column }
-#author .bufwrap[hidden] { display: none }
-#author .l { display: flex; flex-wrap: wrap; align-items: baseline; padding-left: calc(var(--i, 0) * 1ch); position: relative }
-#author .l > .code { flex: 0 0 auto; max-width: 100%; min-width: 0; text-indent: calc(var(--i, 0) * -1ch); white-space: pre-wrap }
-#author .l > .c { flex: 1 1 14ch; min-width: 14ch; text-indent: 0; white-space: pre-wrap; color: var(--color-text-muted, #6d8288); font-style: italic }
-#author .l > .ln { position: absolute; left: -32px; top: 0; width: 26px; text-align: right; color: var(--color-text-muted, #6d8288); opacity: .6; user-select: none; text-indent: 0 }
-#author .l.e { text-decoration: underline wavy var(--color-danger, #ff5370); text-decoration-skip-ink: none }
-#author .l.w { text-decoration: underline wavy var(--color-warning, #ffcb6b); text-decoration-skip-ink: none }
-#author .tx { text-decoration: underline dotted var(--color-accent, #00e5ff); text-decoration-skip-ink: none }
+:is(#author, #policy-studio) .bufwrap { flex: 1; min-height: 0; display: flex; flex-direction: column }
+:is(#author, #policy-studio) .bufwrap[hidden] { display: none }
+:is(#author, #policy-studio) .l { display: flex; flex-wrap: wrap; align-items: baseline; padding-left: calc(var(--i, 0) * 1ch); position: relative }
+:is(#author, #policy-studio) .l > .code { flex: 0 0 auto; max-width: 100%; min-width: 0; text-indent: calc(var(--i, 0) * -1ch); white-space: pre-wrap }
+:is(#author, #policy-studio) .l > .c { flex: 1 1 14ch; min-width: 14ch; text-indent: 0; white-space: pre-wrap; color: var(--color-text-muted, #6d8288); font-style: italic }
+:is(#author, #policy-studio) .l > .ln { position: absolute; left: -32px; top: 0; width: 26px; text-align: right; color: var(--color-text-muted, #6d8288); opacity: .6; user-select: none; text-indent: 0 }
+:is(#author, #policy-studio) .l.e { text-decoration: underline wavy var(--color-danger, #ff5370); text-decoration-skip-ink: none }
+:is(#author, #policy-studio) .l.w { text-decoration: underline wavy var(--color-warning, #ffcb6b); text-decoration-skip-ink: none }
+:is(#author, #policy-studio) .tx { text-decoration: underline dotted var(--color-accent, #00e5ff); text-decoration-skip-ink: none }
 #author .prompt { display: flex; gap: 8px; align-items: center; padding: 4px 14px; border-top: 1px solid var(--color-border, #2b3f48) }
 #author .prompt .mark { color: var(--color-accent, #00e5ff); user-select: none }
 #author .prompt input { flex: 1; font: 12px var(--font-mono, monospace); background: transparent; color: inherit; border: 0; outline: 0; padding: 2px 0 }
@@ -562,7 +562,7 @@ html[data-mode="light"] #main:has(#policy-studio) { color-scheme: light }
   #policy-studio #authoring-dry-run { display: block }
   #policy-studio #run-trace { display: block }
 }
-#policy-studio .code-surface:has(pre:not(:empty)) :is(#yang-editor,#net-editor) { color: transparent }
+#policy-studio .code-surface:has(pre:not(:empty)) :is(#yang-editor,#net-editor,#anemos-editor) { color: transparent }
 #policy-studio #repl-scroll { padding: 8px 14px }
 #policy-studio #repl-scroll .sample { font-size: 13px; margin-bottom: 9px }
 #policy-studio .console-call { margin-bottom: 4px }
@@ -596,3 +596,110 @@ html[data-mode="light"] #main:has(#policy-studio) { color-scheme: light }
 #api-telemetry .comn-event time, #api-telemetry .comn-event small { color: var(--muted); font-size: 11px }
 #api-telemetry .comn-event b { color: var(--mint); font-weight: 500 }
 #api-telemetry .comn-event pre { white-space: pre-wrap; overflow-wrap: anywhere; padding: 8px; font-size: 12px }
+
+/* OpenAPI documents the way Swagger UI reads them: one row per operation —
+   method badge, path, summary — opening onto parameters, request and response
+   schemas. The method palette is the Swagger UI one; the status colors are the
+   design system's semantics, with fallbacks so the component reads the same
+   outside #policy-studio. */
+.ad { display: grid; gap: 6px }
+.ad-op { border: 1px solid var(--line, #2b3f48); border-radius: 6px }
+.ad-op > summary {
+  display: flex; align-items: center; gap: 10px; padding: 7px 10px; cursor: pointer;
+  list-style: none; font: 13px system-ui
+}
+.ad-op > summary::-webkit-details-marker { display: none }
+.ad-op > summary:hover { background: color-mix(in srgb, var(--accent, #6dc0ff) 7%, transparent) }
+.ad-op[open] > summary { border-bottom: 1px solid var(--line, #2b3f48) }
+.ad-method {
+  flex: none; min-width: 56px; text-align: center; border-radius: 4px; padding: 4px 0;
+  font: 700 10.5px/1 var(--font-mono, monospace); letter-spacing: .05em; color: #fff
+}
+.ad-method-get { background: #61affe }
+.ad-method-post { background: #49cc90 }
+.ad-method-put { background: #fca130 }
+.ad-method-delete { background: #f93e3e }
+.ad-method-patch { background: #50e3c2; color: #0a1014 }
+.ad-method-head { background: #9012fe }
+.ad-method-options { background: #0d5aa7 }
+.ad-method-trace { background: var(--quiet, #6d8288) }
+.ad-path { font: 13px var(--font-mono, monospace); color: var(--text); overflow-wrap: anywhere }
+.ad-summary {
+  flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  color: var(--quiet, #6d8288)
+}
+.ad-opid { flex: none; font: 11px var(--font-mono, monospace); color: var(--quiet, #6d8288) }
+.ad-op-body { display: grid; gap: 4px; padding: 6px 12px 12px; font: 13px/1.5 system-ui }
+.ad-desc { margin: 6px 0 2px; color: var(--text); white-space: pre-wrap }
+.ad-label {
+  margin: 10px 0 4px; font: 600 10.5px var(--font-mono, monospace); letter-spacing: .07em;
+  text-transform: uppercase; color: var(--quiet, #6d8288)
+}
+.ad-security { margin: 6px 0 0; font: 12.5px system-ui; color: var(--quiet, #6d8288) }
+.ad-security code { color: var(--text) }
+.ad-ctype { margin: 6px 0 2px; font: 11px var(--font-mono, monospace); color: var(--quiet, #6d8288) }
+.ad-table { width: 100%; border-collapse: collapse; font: 12.5px/1.45 system-ui; margin: 2px 0 6px }
+.ad-table th {
+  text-align: left; padding: 4px 8px; border-bottom: 1px solid var(--line, #2b3f48);
+  font: 600 10.5px var(--font-mono, monospace); letter-spacing: .05em; text-transform: uppercase;
+  color: var(--quiet, #6d8288)
+}
+.ad-table td {
+  padding: 5px 8px; vertical-align: top;
+  border-bottom: 1px solid color-mix(in srgb, var(--line, #2b3f48) 55%, transparent)
+}
+.ad-table tr:last-child td { border-bottom: 0 }
+.ad-table code { font: 12px var(--font-mono, monospace); color: var(--text) }
+.ad-req { margin-left: 6px; font: 600 10.5px var(--font-mono, monospace); color: var(--coral, #ff5370) }
+td.ad-req { margin: 0 }
+.ad-enum {
+  display: inline-block; margin: 2px 4px 0 0; padding: 1px 5px; border-radius: 4px;
+  border: 1px solid var(--line, #2b3f48); font: 11px var(--font-mono, monospace); color: var(--text)
+}
+.ad-anyof { display: grid; gap: 6px }
+.ad-variant { border-left: 2px solid var(--line, #2b3f48); padding-left: 10px }
+.ad-variant-title { margin: 2px 0; font: 600 12px var(--font-mono, monospace); color: var(--blue, var(--accent, #6dc0ff)) }
+.ad-response { display: flex; gap: 10px; align-items: baseline; padding: 5px 0 }
+.ad-response + .ad-response { border-top: 1px solid color-mix(in srgb, var(--line, #2b3f48) 55%, transparent) }
+.ad-status { flex: none; min-width: 34px; font: 700 12px var(--font-mono, monospace) }
+.ad-status-s2 { color: var(--mint, #006348) }
+.ad-status-s3 { color: var(--blue, #6dc0ff) }
+.ad-status-s4 { color: var(--gold, #835200) }
+.ad-status-s5 { color: var(--coral, #a02c1c) }
+.ad-status-sx { color: var(--quiet, #6d8288) }
+.ad-response-body { min-width: 0 }
+.ad-response-body p { margin: 0 0 4px; color: var(--text) }
+.ad-example > summary, .ad-raw > summary {
+  cursor: pointer; font: 600 10.5px var(--font-mono, monospace); letter-spacing: .07em;
+  text-transform: uppercase; color: var(--quiet, #6d8288)
+}
+.ad-example pre, .ad-raw pre {
+  margin: 6px 0; padding: 8px 10px; border-radius: 6px; overflow-wrap: anywhere; white-space: pre-wrap;
+  font: 12px/1.55 var(--font-mono, monospace); color: var(--text);
+  background: color-mix(in srgb, var(--text, #d7e8fb) 5%, transparent)
+}
+.ad-raw { margin-top: 10px }
+.ad-muted { color: var(--quiet, #6d8288) }
+.ad-ref { font: 12px var(--font-mono, monospace); color: var(--quiet, #6d8288) }
+
+#policy-studio .bufwrap { min-width: 0 }
+#policy-studio .buf { color: var(--text); font: 13px/1.65 ui-monospace, monospace }
+#policy-studio .buf .tx { color: var(--blue) }
+#policy-studio .buf .ln, #policy-studio .buf .c { color: var(--muted) }
+#policy-studio .buf .lint { color: var(--amber, #e7ae57) }
+#loop-feedback, #workbench-say { border-top: 1px solid var(--line); padding: 6px 12px; font-size: 12px; color: var(--muted) }
+#workbench-say { display: flex; align-items: center; gap: 8px }
+#workbench-say > div { flex: 1; min-width: 0 }
+#workbench-say input { width: 100%; color: var(--text); font: 13px ui-monospace, monospace }
+#commonrule-records pre, #loop-step pre, .formal-source { font: 13px/1.65 ui-monospace, monospace; white-space: pre-wrap; overflow-wrap: anywhere }
+#commonrule-records article { padding: 10px 0; border-bottom: 1px solid var(--line) }
+#commonrule-records article b { color: var(--mint) }
+#commonrule-records article small { display: block; color: var(--muted); margin: 4px 0 }
+#loop-step { padding: 10px; overflow: auto }
+#policy-studio #commonrule-records button[aria-pressed=true] { color: var(--mint); box-shadow: inset 0 -2px var(--mint) }
+#policy-studio #commonrule-records button { margin: 2px 4px 6px 0 }
+#policy-studio #inbound-rule .buf { max-height: 26rem }
+#policy-studio #workbench-formal .formal-source { margin-block: 10px; color: var(--blue) }
+#policy-studio .formal-edit { display: flex; min-height: 290px; height: calc(100% - 75px) }
+#policy-studio .formal-edit .model-editor { width: 100%; min-width: 0 }
+#policy-studio .formal-edit .code-surface pre { margin: 0; color: var(--text) }

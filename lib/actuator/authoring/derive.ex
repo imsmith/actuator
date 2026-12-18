@@ -135,18 +135,36 @@ defmodule Actuator.Authoring.Derive do
   @doc "One sample trigger token: first enum, an example address, or `example-FIELD`."
   @spec sample(Document.t(), %{String.t() => String.t()}) :: map()
   def sample(%Document{} = doc, terms) do
-    for {field, term} <- doc.trigger || [], into: %{} do
+    for {{field, term}, index} <- Enum.with_index(doc.trigger || []), into: %{} do
       body = Map.get(terms, term, "")
 
       value =
         cond do
-          m = Regex.run(~r/enum\s+"?([\w-]+)"?/, body) -> Enum.at(m, 1)
-          body =~ "type boolean;" -> true
-          Regex.match?(~r/type u?int(8|16|32|64);/, body) -> 1
-          body =~ "inet:ipv4-address" -> "192.0.2.1"
-          body =~ "inet:ipv6-address" -> "2001:db8::1"
-          body =~ "ip-prefix" -> "10.0.0.1/32"
-          true -> "example-#{field}"
+          m = Regex.run(~r/enum\s+"?([\w-]+)"?/, body) ->
+            Enum.at(m, 1)
+
+          body =~ "type boolean;" ->
+            true
+
+          bounds =
+              Regex.run(~r/type\s+u?int(?:8|16|32|64)\s*\{\s*range\s+"?(-?\d+)\.\.(-?\d+)"/, body) ->
+            [_, low, high] = bounds
+            min(String.to_integer(low) + index, String.to_integer(high))
+
+          Regex.match?(~r/type u?int(8|16|32|64);/, body) ->
+            1
+
+          body =~ "inet:ipv4-address" ->
+            "192.0.2.1"
+
+          body =~ "inet:ipv6-address" ->
+            "2001:db8::1"
+
+          body =~ "ip-prefix" ->
+            "10.0.0.1/32"
+
+          true ->
+            "example-#{field}"
         end
 
       {field, value}

@@ -10,6 +10,38 @@ defmodule ActuatorWeb.AuthoringLiveTest do
     refute has_element?(view, "#authoring-diagnostics li")
   end
 
+  test "PVE rehearsal opens the existing policy with distinct numeric guest IDs", %{conn: conn} do
+    original = Application.fetch_env!(:actuator, Actuator.Authoring)
+    on_exit(fn -> Application.put_env(:actuator, Actuator.Authoring, original) end)
+
+    Application.put_env(
+      :actuator,
+      Actuator.Authoring,
+      Keyword.put(original, :catalog_path, Path.expand("catalog"))
+    )
+
+    {:ok, view, _} = live(conn, ~p"/admin/authoring?demo=pve-quarantine")
+    assert has_element?(view, "#formal-records", "pve.stopLxc")
+
+    rule =
+      view |> element("#anemos-editor") |> render() |> LazyHTML.from_fragment() |> LazyHTML.text()
+
+    edited = String.replace(rule, "actuator-repl", "restored-guest")
+    view |> form("#edit-anemos", model: %{text: edited}) |> render_submit()
+    assert has_element?(view, "#authoring-source", "restored-guest")
+    assert has_element?(view, "#authoring-simulation", "restored-guest")
+
+    view
+    |> form("#edit-anemos", model: %{text: String.replace(edited, "stopLxc", "otherCall")})
+    |> render_submit()
+
+    assert has_element?(view, "#edit-anemos [role=alert]")
+    assert has_element?(view, "#authoring-simulation", "/lxc/102/status/stop")
+    assert has_element?(view, "#authoring-simulation", "/lxc/102/snapshot")
+    assert has_element?(view, "#authoring-repl .sample", ~s("repl": 103))
+    refute has_element?(view, "#authoring-diagnostics li")
+  end
+
   test "an edit re-derives the projection", %{conn: conn} do
     {:ok, view, _} = live(conn, ~p"/admin/authoring")
     view |> element("#authoring-source-form") |> render_change(%{"source" => "# Nothing\n"})

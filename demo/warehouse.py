@@ -9,6 +9,7 @@ from http.server import BaseHTTPRequestHandler, HTTPServer
 
 bins = dict.fromkeys(["A-17", "B-42", "C-03", "D-LOCKED"], "available")
 events = []
+initial = bins.copy()
 
 
 class Warehouse(BaseHTTPRequestHandler):
@@ -20,6 +21,14 @@ class Warehouse(BaseHTTPRequestHandler):
         self.send_header("Content-Length", str(len(data)))
         self.end_headers()
         self.wfile.write(data)
+
+    def do_POST(self):
+        secret = os.getenv("WAREHOUSE_RESET_TOKEN")
+        if self.path != "/reset" or not secret or self.headers.get("Authorization") != "Bearer " + secret:
+            return self.reply(403, {"error": "reset disabled"})
+        bins.update(initial)
+        events.clear()
+        self.reply(200, bins)
 
     def handle_bin(self):
         if self.path == "/" and self.command == "GET":
@@ -57,4 +66,4 @@ if __name__ == "__main__":
         with open(path, encoding="utf-8") as snapshot:
             saved = json.load(snapshot)
         bins, events = saved["bins"], saved["recent"]
-    HTTPServer(("127.0.0.1", 4188), Warehouse).serve_forever()
+    HTTPServer(("127.0.0.1", int(os.getenv("WAREHOUSE_PORT", "4188"))), Warehouse).serve_forever()

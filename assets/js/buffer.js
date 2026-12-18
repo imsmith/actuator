@@ -51,11 +51,11 @@ function render(el, text, marks, lints, lang) {
     pos += line.length + 1
     return `<div class="${cls}" style="--i:${indent}"><span class="ln" contenteditable="false">${i + 1}</span>` +
       `<span class="code">${codeHtml || "<br>"}</span>` + (comment ? `<span class="c">${esc(comment)}</span>` : "") +
-      (lint ? `<span class="c lint" contenteditable="false" title="${esc(lint.msg)}">⚠ ${esc(lint.msg)}</span>` : "") + `</div>`
+      (lint ? `<span class="c lint" contenteditable="false" title="${esc(lint.msg).replaceAll('"', "&quot;")}">⚠ ${esc(lint.msg)}</span>` : "") + `</div>`
   }).join("")
 }
 
-const isLn = n => n.nodeType === 1 && n.classList.contains("ln")
+const isLn = n => n.nodeType === 1 && (n.classList.contains("ln") || n.classList.contains("lint"))
 
 function textOf(n) {
   let t = ""
@@ -125,16 +125,19 @@ export default {
     render(this.el, this.text, this.marks, this.lints, this.lang)
 
     this.seq = 0
+    const sendEdit = () => {
+      clearTimeout(this.timer)
+      const text = read(this.el)
+      if (text === this.text) return
+      this.text = text
+      this.seq += 1
+      this.pushEvent("edit", {buffer: this.buffer, text, caret: caretOf(this.el), seq: this.seq})
+    }
     this.el.addEventListener("input", () => {
       clearTimeout(this.timer)
-      this.timer = setTimeout(() => {
-        const text = read(this.el)
-        if (text === this.text) return
-        this.text = text
-        this.seq += 1
-        this.pushEvent("edit", {buffer: this.buffer, text, caret: caretOf(this.el), seq: this.seq})
-      }, DEBOUNCE_MS)
+      this.timer = setTimeout(sendEdit, DEBOUNCE_MS)
     })
+    this.el.addEventListener("blur", sendEdit)
 
     this.el.addEventListener("paste", e => {
       e.preventDefault()

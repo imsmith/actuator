@@ -1,6 +1,6 @@
 // Native textareas retain selection, undo, IME and assistive technology.
 // Paint a noninteractive syntax layer without intercepting edits.
-const tokens = /(^# [^\n]*|^```[^\n]*)|("(?:[^"\\\n]|\\.)*")|(\$[\w-]+)|\b(module|namespace|prefix|typedef|type|container|leaf|description|pattern|enum|fire|snapshot|effect|transition|place|in|out|guard|yang|import|cpn-spec)\b/gm
+const tokens = /(^# [^\n]*|^```[^\n]*)|("(?:[^"\\\n]|\\.)*")|([?$][\w-]+)|\b(rule|context|when|set|module|namespace|prefix|typedef|type|container|leaf|description|pattern|enum|fire|snapshot|effect|transition|place|in|out|guard|yang|import|cpn-spec)\b/gm
 
 export default {
   mounted() {
