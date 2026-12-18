@@ -17,9 +17,12 @@ defmodule ActuatorWeb.AuthoringLiveTest do
     refute has_element?(view, "#authoring-simulation", "/devices")
   end
 
-  test "tabs switch the visible pane", %{conn: conn} do
+  test "model editors share the workbench with the console and policy", %{conn: conn} do
     {:ok, view, _} = live(conn, ~p"/admin/authoring")
-    view |> element("#authoring-tabs button[phx-value-id=yang]") |> render_click()
+    refute has_element?(view, "#authoring-tabs")
+    assert has_element?(view, "#authoring-repl #repl-form")
+    assert has_element?(view, "#authoring-net #net-editor")
+    assert has_element?(view, "#authoring-document #authoring-source")
     assert has_element?(view, "#authoring-yang:not([hidden])", "container trigger")
   end
 
@@ -77,5 +80,31 @@ defmodule ActuatorWeb.AuthoringLiveTest do
     assert has_element?(view, "#authoring-scenarios", "failed")
     assert has_element?(view, "#authoring-accept[disabled]")
     assert has_element?(view, "#authoring-accept[title*='scenario Never']")
+  end
+
+  test "the two-lamp example reverses only completed changes and clears stale failures", %{
+    conn: conn
+  } do
+    {:ok, view, _} = live(conn, ~p"/admin/authoring?demo=two-lamps")
+
+    assert has_element?(
+             view,
+             "#authoring-dry-run:not([hidden]) #run-trace[data-outcome=contained]"
+           )
+
+    assert has_element?(view, "#run-trace li", "example-other")
+    refute has_element?(view, "#authoring-accept[disabled]")
+
+    view |> form("#dry-run-form", dry_run: %{fail: "second"}) |> render_change()
+    assert has_element?(view, "#run-trace[data-outcome=reversed] li[data-state=failed]", "409")
+    assert has_element?(view, "#run-trace li[data-state=restored]", "Restore first")
+    refute has_element?(view, "#run-trace li[data-state=restored]", "Restore second")
+
+    view |> form("#dry-run-form", dry_run: %{fail: "first"}) |> render_change()
+    assert has_element?(view, "#run-trace[data-outcome=failed]")
+    refute has_element?(view, "#run-trace li[data-state=restored]")
+    view |> element("#authoring-source-form") |> render_change(%{"source" => "# Empty"})
+    assert has_element?(view, "#studio-issue")
+    refute has_element?(view, "#run-trace li[data-state=failed]")
   end
 end

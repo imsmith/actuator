@@ -101,6 +101,12 @@ defmodule Actuator.Channel.Client do
     end
   end
 
+  def events(name) do
+    with {:ok, c} <- config() do
+      request(c, :get, "/channel/events", params: [transducer: name])
+    end
+  end
+
   @doc "The instance's versions, newest first."
   @spec versions() :: {:ok, [map]} | {:error, String.t()}
   def versions do

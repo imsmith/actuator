@@ -88,6 +88,19 @@ cannot route on the response yet. Upgrade: `local` guards on downstream
 transitions already can read `$tok(status)`; a per-arc expression language in
 `cpn-spec 1.1` would let the transition itself choose.
 
+### A scope refusal is a definite refusal but answers 500
+
+The scope gate (`Action.in_scope/3`, PRD PR-06) refuses a tighten whose
+before-state does not carry the policy label: nothing is sent, and the
+journal records `action.refused` with reason `scope`. But `Jobs.outcome/2`
+maps `{:scope, label}` to **500** — a definite refusal (the target is out of
+scope, the change never left) wearing a server-error code, next to genuine
+failures like transport errors (502/504) and the no-deadline gate bug (500,
+also wrong: that one is a 500 by construction, this is not). Upgrade: map
+scope refusal to a 4xx class (403 reads closest — the caller's detection
+names a target the version may not touch), and re-check the other `outcome/2`
+clauses for the same mismatch while there.
+
 ### CSP allows inline styles
 
 The browser pipeline sends a Content-Security-Policy with `style-src

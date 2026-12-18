@@ -208,3 +208,391 @@ html, body { height: 100% }
   padding-block: var(--space-2);
   font-size: var(--text-h2);
 }
+
+/* The policy and its simulated consequences share one work surface. */
+#policy-studio {
+  --line: color-mix(in srgb, var(--text) 18%, var(--bg));
+  --quiet: color-mix(in srgb, var(--text) 72%, var(--bg));
+  --mint: light-dark(#006348, #65e6bf);
+  --coral: light-dark(#a02c1c, #ff927f);
+  --gold: light-dark(#835200, #ffcf80);
+  color-scheme: dark;
+  max-width: 1600px; margin: auto;
+  font: 15px/1.45 system-ui, sans-serif;
+  container-type: inline-size;
+}
+html[data-mode="light"] #policy-studio { color-scheme: light }
+#policy-studio .studio-head, #policy-studio nav {
+  display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 14px;
+}
+#policy-studio .studio-head { margin: 0 0 20px }
+#policy-studio h1, #run-trace h2 {
+  font: 650 clamp(25px, 3cqi, 38px)/1.12 system-ui, sans-serif;
+  letter-spacing: -.035em; margin: 5px 0; color: var(--text);
+}
+#policy-studio nav a, #draft-options summary { color: var(--accent); cursor: pointer; font: 600 14px system-ui }
+#policy-studio nav a:hover, #draft-options summary:hover { text-decoration: underline }
+#policy-studio .studio-kicker, #policy-studio .ds-card__title {
+  font: 600 11px/1.5 var(--font-mono); letter-spacing: .08em; color: var(--accent); text-transform: uppercase;
+}
+#studio-issue { color: var(--coral); margin: 12px 0 }
+#dry-run-form legend { font: 600 18px/1.3 system-ui; margin: 8px 0 12px }
+#dry-run-form label {
+  display: inline-flex; gap: 7px; align-items: center; border: 1px solid var(--line);
+  border-radius: 6px; margin: 0 4px 6px 0; padding: 7px 11px; cursor: pointer;
+  font: 500 14px system-ui; transition: background .15s, border-color .15s;
+}
+#dry-run-form input { accent-color: var(--accent) }
+#dry-run-form label:hover, #dry-run-form label:has(:checked) { background: var(--accent-tint); border-color: var(--accent) }
+#lamp-circuit {
+  display: grid; grid-template-columns: 1fr 1fr; margin: 12px 0 18px; padding: 15px 0;
+  border-block: 1px solid var(--line);
+  background: radial-gradient(var(--line) .65px, transparent .9px) center / 12px 12px, var(--bg);
+}
+#lamp-circuit > div { display: flex; align-items: center; justify-content: center; gap: 12px; color: var(--mint); transition: color .2s }
+#lamp-circuit > div + div { border-left: 1px solid var(--line) }
+#lamp-circuit svg { width: clamp(54px, 7cqi, 88px); filter: drop-shadow(0 0 8px color-mix(in srgb, currentColor 35%, transparent)) }
+#lamp-circuit span { font: 12px var(--font-mono); color: var(--quiet) }
+#lamp-circuit strong { display: block; margin-top: 4px; font: 650 19px system-ui; color: var(--mint) }
+#lamp-circuit [data-lamp=Failed], #lamp-circuit [data-lamp=Failed] strong { color: var(--coral) }
+#lamp-circuit [data-lamp=Reversed], #lamp-circuit [data-lamp=Reversed] strong { color: var(--gold) }
+#lamp-circuit [data-lamp=Skipped], #lamp-circuit [data-lamp=Skipped] strong { color: var(--quiet) }
+#run-trace h2 { margin: 16px 0; font-size: 23px }
+#run-trace ol { padding: 0 0 0 7px; margin: 0; list-style: none }
+#run-trace li { --signal: var(--mint); position: relative; padding: 0 0 13px 20px; border-left: 1px solid var(--line); font: 13px/1.55 var(--font-mono) }
+#run-trace li:last-child { border-color: transparent; padding-bottom: 0 }
+#run-trace li::before { content: ""; position: absolute; top: 4px; left: -6px; width: 11px; height: 11px; border-radius: 50%; background: var(--signal); box-shadow: 0 0 0 4px var(--surface) }
+#run-trace [data-state=failed] { --signal: var(--coral) }
+#run-trace [data-state=restored] { --signal: var(--gold) }
+#run-trace li strong, #run-trace li b { color: var(--signal) }
+#run-trace li b { float: right }
+#run-trace code { display: block; font-size: 12px; color: var(--text); white-space: pre-wrap }
+#run-trace code:not(:last-child) { color: var(--quiet) }
+#authoring-accept-form { flex-wrap: wrap; margin-top: 14px }
+#authoring-accept-form > div { min-width: 0; flex: 1 1 12rem }
+@container (max-width: 470px) {
+  #lamp-circuit > div { flex-direction: column; text-align: center; gap: 4px }
+}
+@media (max-width: 760px) {
+  .ds-shell:has(#policy-studio) { grid-template-columns: 1fr; grid-template-rows: auto auto minmax(0, 1fr) }
+  .ds-shell:has(#policy-studio) .ds-shell__nav { max-height: 6rem; padding: 4px }
+  .ds-shell:has(#policy-studio) .ds-shell__head { padding: 10px }
+  #main:has(#policy-studio) { padding: 10px }
+}
+
+/* Source operations, policy bindings and the caller's contract. */
+#source-api {
+  margin-bottom: 18px; padding: clamp(14px, 2cqi, 26px); border: 1px solid var(--line);
+  border-radius: 12px; background: linear-gradient(115deg, var(--accent-tint), transparent 45%), var(--surface);
+}
+#source-api .source-title, #source-api .operation-line, #try-trigger {
+  display: flex; align-items: center; flex-wrap: wrap; gap: 14px; justify-content: space-between;
+}
+#source-api h2, #authoring-trigger h2 { font: 650 24px/1.25 system-ui; margin: 5px 0; letter-spacing: -.025em }
+#source-api h3, #trigger-result h3 { font: 650 18px/1.3 system-ui; margin: 0 0 6px }
+#source-api p, #authoring-trigger p { color: var(--quiet); font-size: 14px; margin: 6px 0 14px }
+#policy-studio [role=alert] { color: var(--coral) }
+#source-api a, #authoring-trigger a, #policy-studio summary { color: var(--accent); cursor: pointer; font: 600 14px system-ui }
+#operation-picker, #source-api .material-grid, #source-api .step-fields, #source-api .slot-row {
+  display: grid; gap: 16px; grid-template-columns: repeat(2,minmax(0,1fr));
+}
+#operation-picker { grid-template-columns: minmax(0,1fr) minmax(0,2fr); margin: 18px 0 }
+#source-api .material-grid { border-block: 1px solid var(--line); padding: 20px 0; margin-bottom: 16px; gap: 32px }
+#source-api .slot-row { grid-template-columns: minmax(0,1.4fr) repeat(2,minmax(0,1fr)); align-items: center; padding: 12px 0; font-size: 13px }
+#source-api .slot-row + .slot-row { border-top: 1px solid var(--line) }
+#source-api code, #trigger-result code { display: block; color: var(--mint); font: 12px/1.6 var(--font-mono); overflow-wrap: anywhere }
+#source-api .operation-line {
+  background: var(--bg); border-radius: 6px; padding: 13px; margin: 10px 0 16px;
+  color: var(--quiet); font: 13px var(--font-mono); overflow-wrap: anywhere;
+}
+#source-api .operation-line strong { color: var(--mint) }
+#source-api .ds-field, #source-api .ds-select__wrap { min-width: 0 }
+#source-api :is(input,select), #try-trigger textarea { width: 100%; font-size: 13px }
+#try-trigger .ds-field { width: 100% }
+#trigger-result, #authoring-trigger details { margin-top: 16px }
+#authoring-trigger pre, #source-api pre { overflow: auto; max-height: 22rem; padding: 12px; font: 12px/1.65 var(--font-mono); background: var(--bg) }
+#source-api details { margin: 14px 0 }
+@container (max-width: 920px) {
+  #source-api .material-grid, #operation-picker { grid-template-columns: minmax(0,1fr) }
+}
+@container (max-width: 540px) {
+  #source-api .slot-row, #source-api .step-fields { grid-template-columns: minmax(0,1fr) }
+}
+#policy-route {
+  display: flex; align-items: baseline; flex-wrap: wrap; gap: 12px;
+  margin: 22px 0 14px; font: 13px/1.55 var(--font-mono); overflow-wrap: anywhere;
+}
+#policy-route strong { color: var(--mint) }
+#source-api .slot-row:has(select option:checked:not([value=""])) .ds-field:has(input) { opacity: .6 }
+
+/* The workbench occupies the full canvas. Keep site navigation in the masthead. */
+.ds-shell:has(#policy-studio) {
+  grid-template-columns: auto minmax(0, 1fr); grid-template-rows: 44px minmax(0, 1fr);
+}
+.ds-shell:has(#policy-studio) .ds-shell__head { grid-area: 1 / 1; padding: 0 14px }
+.ds-shell:has(#policy-studio) .ds-shell__summary { display: none }
+.ds-shell:has(#policy-studio) .ds-shell__nav {
+  grid-area: 1 / 2; overflow-x: auto; padding: 0; display: flex; align-items: center;
+  border-right: none; border-bottom: 1px solid var(--edge);
+}
+.ds-shell:has(#policy-studio) .ds-menu { flex-direction: row; white-space: nowrap; font-size: 12px }
+.ds-shell:has(#policy-studio) .ds-menu__item { padding: 6px 10px }
+#main:has(#policy-studio) { grid-area: 2 / 1 / 3 / -1; padding: 0 14px 24px }
+#policy-studio { max-width: none; --editor: color-mix(in srgb, var(--bg) 65%, #13253d); --blue: light-dark(#165c9c,#80c5ff) }
+#policy-studio .studio-head { margin: 0; padding: 8px 2px; gap: 8px }
+#policy-studio .studio-head h1 { font-size: 19px; letter-spacing: -.02em }
+#policy-studio h1 span { font: 13px var(--font-mono); color: var(--quiet) }
+#policy-studio .studio-head nav a { font-size: 13px }
+#policy-studio > details { margin: 0 0 10px }
+#policy-studio > details > summary { padding: 7px 0 }
+#policy-studio #policy-route { margin: 8px 0 12px }
+#policy-studio .studio-grid {
+  display: grid; gap: 10px; grid-template-columns: minmax(0, 28fr) minmax(0, 37fr) minmax(0, 35fr);
+  grid-template-rows: clamp(325px, 49dvh, 740px) minmax(240px, auto);
+}
+#policy-studio .xm-pane, #policy-studio #draft-options {
+  min-width: 0; min-height: 0; border: 1px solid var(--line); border-radius: 9px;
+  background: var(--editor); overflow: hidden;
+}
+#policy-studio .xm-pane { display: flex; flex-direction: column; transition: border-color .15s }
+#policy-studio .xm-pane:focus-within { border-color: var(--blue) }
+#policy-studio .xm-pane > header {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  padding: 0 14px; min-height: 38px; border-bottom: 1px solid var(--line);
+  background: linear-gradient(105deg, color-mix(in srgb, var(--blue) 12%, var(--editor)), var(--surface));
+}
+#policy-studio .xm-pane header strong { font: 600 14px system-ui; color: var(--text) }
+#policy-studio .xm-pane header span, #policy-studio #authoring-elapsed, #repl-scroll .console-hint {
+  color: var(--quiet); font: 11px/1.45 var(--font-mono); letter-spacing: 0; text-transform: none;
+}
+#policy-studio #authoring-elapsed { margin: 0; padding: 9px 14px; border-top: 1px solid var(--line) }
+#authoring-source-form, #policy-studio .model-editor, #policy-studio .model-editor .ds-field,
+#policy-studio .model-editor .ds-field__wrap { flex: 1; display: flex; flex-direction: column; min-height: 0; gap: 0 }
+#policy-studio .xm-pane textarea.ds-input {
+  flex: 1; display: block; min-height: 0; height: 100%; width: 100%; border: 0;
+  box-shadow: none; border-radius: 0; outline: 0; background: transparent; resize: none;
+  padding: 12px 15px; font: 13px/1.55 ui-monospace, "DejaVu Sans Mono", monospace;
+  color: var(--text); caret-color: var(--accent); tab-size: 2;
+}
+#policy-studio #yang-editor { color: light-dark(#15586a, #b4e4f7) }
+#policy-studio #net-editor { color: light-dark(#524592, #d0c6ff) }
+#policy-studio .xm-pane button {
+  font: 600 12px/1.4 system-ui; padding: 4px 9px; border-radius: 5px;
+  color: var(--blue); background: color-mix(in srgb,var(--blue) 9%,transparent);
+  cursor: pointer; transition: background .12s, color .12s;
+}
+#policy-studio .xm-pane button:enabled:hover { background: var(--blue); color: var(--bg) }
+#policy-studio .xm-pane button:disabled { opacity: .35; cursor: default }
+#policy-studio .model-editor footer, #repl-form, #repl-shortcuts, #step-order, #step-order > div {
+  display: flex; align-items: center; gap: 6px; flex-wrap: wrap;
+}
+#policy-studio .model-editor footer { padding: 5px 10px; justify-content: end; border-top: 1px solid var(--line); font: 12px system-ui; overflow: auto; max-height: 90px }
+#repl-scroll { padding: 14px; overflow: auto; flex: 1; min-height: 0; overflow-wrap: anywhere }
+#repl-scroll pre, #repl-history strong { display: block; background: none; white-space: pre-wrap; padding: 0; margin: 4px 0 12px; color: var(--mint); font: 13px/1.55 ui-monospace, monospace }
+#repl-scroll .sample { color: var(--text) }
+#repl-history strong { color: var(--blue); margin-bottom: 2px }
+#repl-shortcuts { padding: 6px 12px }
+#repl-form { flex-wrap: nowrap; border-top: 1px solid var(--line); padding: 6px 10px; color: var(--accent); font-size: 20px }
+#repl-form .ds-field { flex: 1; min-width: 0 }
+#repl-form input { background: transparent; padding: 4px; font: 13px ui-monospace, monospace; border: none; box-shadow: none; width: 100% }
+#authoring-net { grid-column: 1 / -1 }
+#authoring-net .net-workspace { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); flex: 1 }
+#authoring-net-diagram {
+  display: flex; flex-direction: column; justify-content: center; overflow: auto; min-width: 0;
+  background: radial-gradient(var(--line) .7px,transparent .9px) center / 15px 15px;
+  padding: 12px; gap: 12px;
+}
+#authoring-net-diagram svg { min-width: 500px; margin: 0 auto; flex: none }
+#authoring-net-source { display: flex; min-width: 0; border-left: 1px solid var(--line); height: clamp(200px, 24dvh, 380px) }
+#step-order { justify-content: center; gap: 14px; font: 12px var(--font-mono) }
+#step-order > div { background: var(--editor); border: 1px solid var(--line); padding: 3px; border-radius: 6px }
+#policy-studio #draft-options { padding: 16px; overflow-wrap: anywhere }
+#draft-options { grid-column: 1 / -1 }
+#authoring-context-map svg { width: 100%; height: auto }
+@container (max-width: 850px) {
+  #policy-studio .studio-grid, #authoring-net .net-workspace { grid-template-columns: minmax(0,1fr); grid-template-rows: auto }
+  #policy-studio .xm-pane:not(#authoring-net) { height: 360px }
+  #policy-studio #authoring-repl { height: 270px }
+  #authoring-net-source { border-top: 1px solid var(--line); border-left: none }
+}
+
+#policy-studio .code-surface { position: relative; display: flex; flex: 1; min-height: 0; overflow: hidden }
+#policy-studio .code-surface pre {
+  position: absolute; inset: 0; margin: 0; border: none; padding: 12px 15px; box-sizing: border-box;
+  color: var(--text); pointer-events: none; background: transparent; overflow: hidden;
+  white-space: pre-wrap; overflow-wrap: break-word; font: 13px/1.55 ui-monospace, "DejaVu Sans Mono", monospace;
+  tab-size: 2; letter-spacing: normal;
+}
+#policy-studio .code-surface textarea.ds-input { font-family: ui-monospace, "DejaVu Sans Mono", monospace; letter-spacing: normal }
+
+#policy-studio .code-surface:has(pre:not(:empty)) textarea.ds-input { color: transparent }
+#policy-studio .code-surface .keyword { color: var(--blue) }
+#policy-studio .code-surface .string { color: var(--mint) }
+#policy-studio .code-surface .variable { color: var(--gold) }
+#policy-studio .code-surface .heading { color: var(--accent) }
+
+/* Embedded SVG defaults can select a different palette from the workbench. */
+#authoring-net-svg, #authoring-net-svg * {
+  --text: inherit; --muted: inherit; --accent: inherit; --surface: inherit;
+  --border: inherit; --surface-raised: inherit; --accent-tint: inherit;
+}
+#authoring-net-svg text { font-size: 13px; font-family: ui-monospace, monospace }
+#policy-studio, #policy-studio * { scrollbar-width: thin; scrollbar-color: var(--line) transparent }
+#repl-scroll:has(#repl-history > div) .live-output { display: none }
+
+/* Four persistent workbench panes. View changes keep the buffers mounted. */
+#policy-studio {
+  --blue: light-dark(#175693, #6dc0ff); --line: light-dark(#bdccdb,#283b50);
+  --editor: light-dark(#fff,#0c141f); --mint: light-dark(#076e5c,#71edb6);
+  --quiet: light-dark(#405573,#9cafc5); --accent: var(--blue);
+  --text: light-dark(#132235,#e2ecfb); color: var(--text);
+}
+#main:has(#policy-studio) { background: light-dark(#edf1f7,#060c14); padding: 0 12px 12px }
+#policy-studio [hidden] { display: none !important }
+#policy-studio .studio-head nav { gap: 16px }
+#policy-studio .studio-head h1 { font-size: 18px }
+#policy-studio .studio-head h1 span { color: var(--blue) }
+#policy-studio #draft-options { padding: 0; background: none; border: none; overflow: visible }
+#policy-studio #draft-options summary { padding: 6px 11px; background: #55d8b51c; color: var(--mint); border: 1px solid #55d8b53b; border-radius: 6px; font-size: 13px; max-width: 240px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+#authoring-accept-form { position: absolute; z-index: 5; right: 0; width: min(520px,100%); padding: 18px; background: var(--editor); border: 1px solid var(--line); box-shadow: 0 12px 40px #0008; border-radius: 10px }
+#policy-studio #authoring-reload { font: 500 12px system-ui; text-transform: none; letter-spacing: 0; padding: 5px 10px; min-height: 0; border-color: var(--line); color: var(--quiet) }
+#policy-studio .xm-pane > .pane-tabs { padding: 0 12px 0 0; min-height: 43px; background: linear-gradient(105deg,light-dark(#eff6ff,#142131),var(--editor)); flex: none }
+#policy-studio .pane-tabs > div { display: flex; min-width: 0; overflow: auto; scrollbar-width: none }
+#policy-studio .pane-tabs button {
+  padding: 0 clamp(8px, 1.1cqw, 19px); height: 42px; color: var(--quiet); background: none;
+  font: 500 14px system-ui; white-space: nowrap; border-radius: 0;
+}
+#policy-studio .pane-tabs button:enabled:hover { color: var(--text); background: #548fda13 }
+#policy-studio .pane-tabs button[aria-pressed=true] { color: var(--text); background: #598bc820; box-shadow: inset 0 -2px var(--blue) }
+#policy-studio .pane-tabs .prompt-glyph { color: var(--blue); font-size: 16px; margin-right: 7px }
+#policy-studio .pane-meta:empty { display: none }
+#policy-studio .pane-view { display: flex; flex: 1; flex-direction: column; min-width: 0; min-height: 0 }
+#policy-studio .pane-scroll { padding: 15px 17px; overflow: auto; min-height: 0; font: 14px/1.55 system-ui; overflow-wrap: anywhere }
+#policy-studio .pane-scroll pre { background: transparent; white-space: pre-wrap; color: var(--text); padding: 8px 0; font: 13px/1.6 ui-monospace, monospace }
+#policy-studio .pane-scroll h3 { font: 600 16px system-ui; margin: 2px 0 10px; color: var(--blue) }
+#policy-studio .pane-scroll section + section { border-top: 1px solid var(--line); padding-top: 14px; margin-top: 16px }
+#policy-studio .subtle { margin: 13px 0; color: var(--quiet); font-size: 13px }
+#policy-studio .request-title, #policy-studio .flow-caption { display: flex; gap: 9px; align-items: center; font: 13px/1.4 ui-monospace,monospace; padding: 12px 14px 0 }
+#policy-studio .request-title b { color: var(--mint) }
+#policy-studio .request-title span, #policy-studio .flow-caption span { margin-left: auto; font: 12px system-ui; color: var(--quiet) }
+#policy-studio .request-title span::before { content:""; display: inline-block; width: 7px; height: 7px; margin: 0 6px 1px 0; border-radius: 50%; background: var(--mint); box-shadow: 0 0 8px #71edb655 }
+#policy-studio .pane-scroll .request-title { padding: 0 0 15px }
+#policy-studio .code-surface textarea.ds-input, #policy-studio .code-surface pre {
+  padding: 12px 12px 12px 49px; font: 14px/1.55 ui-monospace, "DejaVu Sans Mono", monospace;
+  font-variant-ligatures: none; tab-size: 2; word-break: normal; overflow-wrap: break-word;
+}
+#policy-studio .code-surface pre { counter-reset: line }
+#policy-studio .code-surface .line { display: block; position: relative; min-height: 1.55em; counter-increment: line }
+#policy-studio .code-surface .line::before { content: counter(line); position: absolute; right: calc(100% + 16px); color: light-dark(#64768c,#7287a4); font-size: 12px; line-height: 21.7px }
+#policy-studio .code-surface .heading { color: var(--blue) }
+#policy-studio .code-surface .keyword { color: light-dark(#6d46a2,#b7a2ff) }
+#policy-studio .code-surface .variable { color: light-dark(#9a5014,#ffb78d) }
+#policy-studio .code-surface textarea::selection { background: #5399ef66; color: transparent }
+#policy-studio #repl-scroll { padding: 15px }
+#repl-scroll .sample { color: var(--text) }
+#policy-studio #repl-scroll pre { font-size: 14px }
+#policy-studio .xm-pane textarea.ds-input:not(.code-surface textarea) { border: 1px solid var(--line); border-radius: 6px; padding: 9px; background: #477eb408; min-height: 6rem; height: auto; resize: vertical }
+#policy-studio .xm-pane textarea.ds-input:not(.code-surface textarea):focus { border-color: var(--blue) }
+#policy-studio #authoring-net-source { height: auto; flex: 1; min-height: 0; border: none }
+#policy-studio .net-workspace { min-height: 0 }
+#step-inspector { border-left: 1px solid var(--line); padding: 12px 16px; overflow: auto }
+#step-inspector .ds-field__label { color: var(--blue); text-transform: none; font: 600 14px system-ui }
+#policy-studio #step-order button[aria-pressed=true] { background: var(--blue); color: var(--bg) }
+#policy-studio #edit-step button, #policy-studio #edit-intent button { margin-top: 8px }
+#policy-studio .workflow { display: grid; grid-template-columns: 1.3fr 1fr; gap: 20px; width: 100% }
+#policy-studio .workflow section + section { border: 0; margin: 0; padding: 0 }
+#policy-studio #authoring-dry-run { grid-row: span 2 }
+#information-flow { flex: 1; display: flex; flex-direction: column }
+#policy-studio .flow-caption { padding: 0; color: var(--blue) }
+.flow-view { min-height: 0; flex: 1 }
+#binding-sankey { display: block; width: 100%; height: 100%; min-width: 690px; min-height: 180px }
+#binding-sankey .flow-head { fill: var(--quiet); font: 12px ui-monospace,monospace; letter-spacing: 1.4px }
+#binding-sankey .flow-name { fill: var(--text); paint-order: stroke; stroke: var(--editor); stroke-width: 5px; font: 16px ui-monospace,monospace }
+#binding-sankey .ribbon { opacity: .72; transition: opacity .15s }
+#binding-sankey:has(.ribbon:hover) .ribbon:not(:hover) { opacity: .18 }
+#binding-sankey .ribbon:hover { opacity: 1 }
+#listener-runs > div { padding: 9px 0; border-bottom: 1px solid var(--line); font: 12px/1.6 ui-monospace,monospace }
+@container (min-width: 851px) {
+  #policy-studio .studio-grid { height: max(640px, calc(100dvh - 112px)); grid-template-rows: minmax(0, 3fr) minmax(0, 2fr); grid-template-columns: minmax(0, 30fr) minmax(0, 36fr) minmax(0, 34fr) }
+  #policy-studio:has(#policy-route) .studio-grid { height: max(640px, calc(100dvh - 186px)) }
+}
+@container (max-width: 850px) {
+  #policy-studio #authoring-net { height: 485px }
+  #policy-studio #authoring-repl { height: 390px }
+  #policy-studio .workflow { grid-template-columns: 1fr }
+  #step-inspector { border: 0; border-top: 1px solid var(--line) }
+  #policy-studio .pane-meta { display: none }
+}
+
+#main:has(#policy-studio) { color-scheme: dark }
+html[data-mode="light"] #main:has(#policy-studio) { color-scheme: light }
+#binding-sankey, #binding-sankey * { --text: inherit; --editor: inherit; --quiet: inherit }
+#binding-sankey .flow-head { font-size: 14px }
+#binding-sankey .flow-name { font-size: 17px; stroke-width: 6px; stroke-linejoin: round }
+#policy-studio .console-call { display: grid; grid-template-columns: auto 1fr; gap: 10px; margin-bottom: 8px; font: 13px/1.5 ui-monospace, monospace }
+.console-call b, .live-output strong, .graph-outcome { color: var(--mint) }
+.console-call[data-refused=true] b, .graph-outcome:not([data-outcome=contained]) { color: var(--coral) }
+.live-output strong, .graph-outcome { font: 500 13px/1.5 ui-monospace,monospace }
+#policy-studio #authoring-net-diagram { gap: 7px }
+.graph-outcome { text-align: center }
+#authoring-net-svg g[phx-click] { cursor: pointer }
+#authoring-net-svg g:is([data-selected=true],:hover)[phx-click] rect:last-of-type { fill: #4dafed !important; stroke: #9cdcff !important; filter: drop-shadow(0 0 6px #51c6ff66) }
+#authoring-net-svg g[phx-click][data-failed=true] rect:last-of-type { fill: #cc544c !important; stroke: #ff988b !important }
+#policy-studio #fail-step { color: var(--coral); background: #ff927f14 }
+#policy-studio #fail-step:hover { background: #ff927f32 }
+.step-submit, .policy-steps { display: flex; align-items: center; gap: 8px; flex-wrap: wrap }
+#policy-studio #authoring-net-diagram svg { max-height: 135px !important }
+#policy-studio .workflow { grid-template-columns: 1fr 1fr 1fr }
+#policy-studio #authoring-dry-run { display: contents }
+#policy-studio #authoring-dry-run > h3, #authoring-dry-run > .studio-kicker { display:none }
+#policy-studio #run-trace { display: contents }
+#policy-studio #run-trace h2 { grid-area: 1 / 2; margin: 0; font-size: 17px }
+#policy-studio #run-trace ol { grid-area: 2 / 2 }
+#policy-studio #lamp-circuit { grid-area: 2 / 1; margin: 0; padding: 5px 0 }
+#policy-studio #lamp-circuit svg { width: 50px }
+#policy-studio #lamp-circuit strong { font-size: 14px }
+#policy-studio #dry-run-form { grid-area: 1 / 1 }
+#policy-studio #dry-run-form legend { font-size: 15px; margin: 0 0 8px }
+#policy-studio #dry-run-form label { font-size: 12px; padding: 5px 7px }
+#policy-studio #authoring-scenarios { grid-area: 1 / 3 }
+#policy-studio #authoring-drawings { grid-area: 2 / 3 }
+#policy-studio .workflow { gap: 10px 20px; grid-template-rows: auto 1fr }
+@container (max-width: 850px) {
+  #policy-studio .workflow { display: flex; flex-direction: column }
+  #policy-studio #authoring-dry-run { display: block }
+  #policy-studio #run-trace { display: block }
+}
+#policy-studio .code-surface:has(pre:not(:empty)) :is(#yang-editor,#net-editor) { color: transparent }
+#policy-studio #repl-scroll { padding: 8px 14px }
+#policy-studio #repl-scroll .sample { font-size: 13px; margin-bottom: 9px }
+#policy-studio .console-call { margin-bottom: 4px }
+#policy-studio .workflow { grid-template-rows: min-content minmax(100px,1fr); align-items: start; flex: 1 }
+#policy-studio #lamp-circuit { align-self: start; min-height: 86px }
+#policy-studio #run-trace li { padding-bottom: 7px; font-size: 12px }
+#policy-studio #run-trace code { font-size: 11px }
+#policy-studio #authoring-context-map svg { --surface: var(--editor); --text: #d7e8fb; --muted: #afc4dc; --accent: #6dc0ff; --border: #466480 }
+#policy-studio #authoring-simulation pre { padding-block: 3px; font-size: 12px }
+#policy-studio #authoring-simulation li { padding-bottom: 8px }
+#policy-studio #authoring-simulation button { margin-bottom: 4px }
+
+#repl-form input:focus-visible { outline: 1px solid var(--blue); outline-offset: 1px; border-radius: 4px }
+@media (max-width: 550px) {
+  .ds-shell:has(#policy-studio) .ds-shell__head { padding: 0 8px }
+  .ds-shell:has(#policy-studio) .ds-shell__brand { font-size: 15px }
+  .ds-shell:has(#policy-studio) .ds-shell__nav { scrollbar-width: none }
+  .ds-shell:has(#policy-studio) .ds-menu__item { font-size: 11px; padding: 6px }
+  .ds-shell:has(#policy-studio) .ds-menu__item svg { display: none }
+}
+
+@container (min-width: 851px) {
+  #policy-studio:has(#version-origin) .studio-grid { height: max(560px, calc(100dvh - 171px)) }
+}
+
+#api-telemetry .comn-event { border-top: 1px solid var(--line); font: 12px/1.5 ui-monospace, monospace }
+#api-telemetry .comn-event summary { display: grid; gap: 3px; padding: 9px 5px; cursor: pointer }
+#api-telemetry .comn-event summary:hover, #api-telemetry .comn-event[open] summary { background: #639cdb18 }
+#api-telemetry .comn-event summary span { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 3px }
+#api-telemetry .comn-event strong { color: var(--blue); font-size: 13px }
+#api-telemetry .comn-event time, #api-telemetry .comn-event small { color: var(--muted); font-size: 11px }
+#api-telemetry .comn-event b { color: var(--mint); font-weight: 500 }
+#api-telemetry .comn-event pre { white-space: pre-wrap; overflow-wrap: anywhere; padding: 8px; font-size: 12px }

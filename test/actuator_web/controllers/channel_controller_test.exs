@@ -162,4 +162,19 @@ defmodule ActuatorWeb.ChannelControllerTest do
 
     assert Transducers.list_transducers() == []
   end
+
+  test "the authenticated event feed preserves the native envelope and filters by policy", %{
+    conn: conn
+  } do
+    entry = Journal.record!(%{topic: "action.request", transducer: "hall"})
+    Journal.record!(%{topic: "action.response", transducer: "other"})
+    assert json_response(get(conn, ~p"/channel/events/stream?transducer=hall"), 401)
+    assert json_response(get(authed(conn), ~p"/channel/events/stream"), 400)
+    assert json_response(get(conn, ~p"/channel/events?transducer=hall"), 401)
+    [event] = authed(conn) |> get(~p"/channel/events?transducer=hall") |> json_response(200)
+    assert event["id"] == entry.event["id"]
+    assert event["topic"] == "action.request"
+    assert event["metadata"]["transducer"] == "hall"
+    refute Map.has_key?(event, "specversion")
+  end
 end

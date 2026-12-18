@@ -1,0 +1,19 @@
+module pve-types {
+  yang-version 1.1;
+  namespace "urn:actuator:pve-types";
+  prefix pt;
+
+  typedef node-name {
+    type string {
+      pattern "[a-zA-Z][a-zA-Z0-9._-]*";
+    }
+    description "A Proxmox VE node name, as the api2 paths address it.";
+  }
+
+  typedef vm-id {
+    type uint32 {
+      range "100..999999999";
+    }
+    description "A Proxmox VE guest id (VMID); the first 99 are reserved.";
+  }
+}

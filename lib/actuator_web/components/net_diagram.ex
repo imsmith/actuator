@@ -18,6 +18,9 @@ defmodule ActuatorWeb.NetDiagram do
     doc: "false draws the definition: no counts, the entry place marked"
 
   attr :entry_place, :string, default: nil
+  attr :select, :string, default: nil
+  attr :selected, :string, default: nil
+  attr :failed, :string, default: nil
   attr :enabled, :list, default: [], doc: "names of transitions enabled under the marking"
   attr :bindings, :map, default: %{}, doc: "transition name => label of the bound operation"
 
@@ -97,8 +100,13 @@ defmodule ActuatorWeb.NetDiagram do
       <g
         :for={{t, pos} <- @transitions}
         id={"#{@id}-transition-#{t.name}"}
+        phx-click={@select}
+        phx-value-step={@select && t.name}
+        data-selected={@select && to_string(@selected == t.name)}
+        data-failed={@select && to_string(@failed == t.name)}
         transform={"translate(#{pos.x},#{pos.y})"}
       >
+        <rect :if={@select} x="-53" y="-32" width="106" height="90" fill="transparent" />
         <rect
           x="-9"
           y="-24"

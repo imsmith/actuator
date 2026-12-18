@@ -88,6 +88,8 @@ defmodule Actuator.Authoring.Derive do
   @doc "The cpn-spec 1.0 source: a chain from `inbox` through one transition per action to `done`."
   @spec net(Document.t(), [resolved]) :: String.t()
   # ponytail: chain-shaped net in document order; branching and joins when a policy needs them
+  def net(%Document{cpn: text}, _) when is_binary(text), do: text
+
   def net(%Document{} = doc, resolved) do
     name = module_name(doc)
     actions = resolved |> Enum.map(fn {a, _, _, _} -> a.name end) |> Enum.uniq()
@@ -114,7 +116,11 @@ defmodule Actuator.Authoring.Derive do
     actions =
       Enum.map_join(resolved, ", then ", fn
         {%Action{source: {:fire, spec, op}, snapshot: snap}, _, bindings, _} ->
-          slots = Enum.map_join(Enum.sort(bindings), ", ", fn {s, f} -> "#{s} = $#{f}" end)
+          slots =
+            Enum.map_join(Enum.sort(bindings), ", ", fn {s, f} ->
+              "#{s} = " <> if(String.starts_with?(f, ~s(")), do: f, else: "$#{f}")
+            end)
+
           before = if snap, do: "snapshot with #{snap}, then ", else: ""
           before <> "fire #{op} on #{spec}" <> if(slots == "", do: "", else: " with #{slots}")
 
@@ -135,6 +141,10 @@ defmodule Actuator.Authoring.Derive do
       value =
         cond do
           m = Regex.run(~r/enum\s+"?([\w-]+)"?/, body) -> Enum.at(m, 1)
+          body =~ "type boolean;" -> true
+          Regex.match?(~r/type u?int(8|16|32|64);/, body) -> 1
+          body =~ "inet:ipv4-address" -> "192.0.2.1"
+          body =~ "inet:ipv6-address" -> "2001:db8::1"
           body =~ "ip-prefix" -> "10.0.0.1/32"
           true -> "example-#{field}"
         end
@@ -400,9 +410,9 @@ defmodule Actuator.Authoring.Derive do
 
   defp trigger_fields(doc), do: Enum.map(doc.trigger || [], &elem(&1, 0))
 
-  defp module_name(%Document{name: nil}), do: "policy"
+  def module_name(%Document{name: nil}), do: "policy"
 
-  defp module_name(%Document{name: name}) do
+  def module_name(%Document{name: name}) do
     name |> String.downcase() |> String.replace(~r/[^a-z0-9]+/, "-") |> String.trim("-")
   end
 

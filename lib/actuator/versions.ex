@@ -10,7 +10,7 @@ defmodule Actuator.Versions do
 
   alias Actuator.{Journal, Principals, Repo}
   alias Actuator.Jobs.Job
-  alias Actuator.Transducers.{Telemetry, Transducer}
+  alias Actuator.Transducers.Transducer
   alias Actuator.Versions.Version
 
   @doc "Creates the next draft version of a transducer, authored by `author`."
@@ -208,8 +208,6 @@ defmodule Actuator.Versions do
             "previous" => previous && previous.number
           }
         })
-
-        Telemetry.deployed(%{transducer: t.name})
 
         if previous do
           previous |> Ecto.Changeset.change(status: "retiring") |> Repo.update!()

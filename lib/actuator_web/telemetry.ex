@@ -1,5 +1,5 @@
 defmodule ActuatorWeb.Telemetry do
-  @moduledoc "Telemetry supervisor and LiveDashboard metrics, including the transducer and listener counters."
+  @moduledoc "Telemetry supervisor and LiveDashboard metrics, for framework and VM instrumentation."
   use Supervisor
   import Telemetry.Metrics
 
@@ -52,16 +52,6 @@ defmodule ActuatorWeb.Telemetry do
         tags: [:event],
         unit: {:native, :millisecond}
       ),
-
-      # Transducer Metrics
-      counter("actuator.transducer.fired.count", tags: [:transducer, :transition]),
-      counter("actuator.transducer.failed.count", tags: [:transducer, :transition]),
-      counter("actuator.listener.accepted.count", tags: [:transducer]),
-      counter("actuator.listener.rejected.count", tags: [:transducer, :reason]),
-      counter("actuator.journal.recorded.count", tags: [:topic]),
-      counter("actuator.transducer.confirmed.count", tags: [:transducer]),
-      counter("actuator.version.deployed.count", tags: [:transducer]),
-      counter("actuator.transducer.reversed.count", tags: [:transducer]),
 
       # Database Metrics
       summary("actuator.repo.query.total_time",

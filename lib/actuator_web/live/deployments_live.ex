@@ -13,22 +13,23 @@ defmodule ActuatorWeb.DeploymentsLive do
   alias Actuator.Transducers.Transducer
   alias Actuator.Versions.Version
 
-  @refresh_ms 5_000
+  alias Actuator.Channel.EventStream
 
   @impl true
   def mount(_params, _session, socket) do
     principals = Enum.map(Principals.list(), & &1.name)
-    if connected?(socket), do: Process.send_after(self(), :refresh, @refresh_ms)
+    feed = if connected?(socket), do: EventStream.open(:runs)
 
     {:ok,
      socket
      |> assign(:principals, principals)
      |> assign(:principal, to_form(%{"name" => List.first(principals)}, as: :principal))
+     |> assign(:feed, feed)
      |> assign(:cursor, 0)
      |> assign(:runs, %{})
      |> load_versions()
      |> load_channel()
-     |> pull()}
+     |> assign(:pull_error, nil)}
   end
 
   @impl true
@@ -87,10 +88,39 @@ defmodule ActuatorWeb.DeploymentsLive do
   def handle_event("refresh", _params, socket), do: {:noreply, socket |> load_channel() |> pull()}
 
   @impl true
-  def handle_info(:refresh, socket) do
-    Process.send_after(self(), :refresh, @refresh_ms)
-    {:noreply, pull(socket)}
+  def handle_info({:feed, ref, message}, %{assigns: %{feed: {ref, _}}} = socket) do
+    case message do
+      :ready ->
+        {:noreply, socket |> load_channel() |> pull()}
+
+      :disconnected ->
+        {:noreply, assign(socket, pull_error: "Event stream disconnected · reconnecting…")}
+
+      %Comn.Events.EventStruct{} = event ->
+        {:noreply, record_run(socket, Actuator.Events.to_map(event))}
+
+      event ->
+        {:noreply, record_run(socket, event)}
+    end
   end
+
+  def handle_info({:event, {:actuator, :runs}, event}, socket) do
+    {:noreply, record_run(socket, Actuator.Events.envelope(event))}
+  end
+
+  defp record_run(socket, %{"topic" => "run." <> topic, "correlation_id" => id} = event)
+       when is_binary(id) do
+    run = %{
+      topic: topic,
+      time: event["timestamp"],
+      transducer: event["metadata"]["transducer"],
+      status: event["data"]["status"]
+    }
+
+    update(socket, :runs, &Map.put(&1, "jobs/" <> id, run))
+  end
+
+  defp record_run(socket, _), do: socket
 
   defp load_versions(socket) do
     rows =
@@ -131,7 +161,12 @@ defmodule ActuatorWeb.DeploymentsLive do
             end
           end)
 
-        socket |> assign(:runs, runs) |> assign(:cursor, cursor) |> assign(:pull_error, nil)
+        updated =
+          socket |> assign(:runs, runs) |> assign(:cursor, cursor) |> assign(:pull_error, nil)
+
+        if length(events) == 500 and cursor > socket.assigns.cursor,
+          do: pull(updated),
+          else: updated
 
       {:error, msg} ->
         assign(socket, :pull_error, msg)
@@ -175,6 +210,12 @@ defmodule ActuatorWeb.DeploymentsLive do
         <:col :let={%{v: v}} label="Author">{v.author}</:col>
         <:col :let={%{v: v}} label="Approved by">{v.approved_by}</:col>
         <:action :let={%{v: v}}>
+          <.link
+            :if={v.workbench_source || String.contains?(v.source, "yang import ")}
+            id={"open-version-#{v.id}"}
+            navigate={~p"/admin/authoring?version=#{v.id}"}
+            class="text-sky-400 hover:underline"
+          >Open in workbench</.link>
           <.button
             :if={v.status == "draft"}
             id={"approve-#{v.id}"}

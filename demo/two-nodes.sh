@@ -15,6 +15,6 @@ for db in runtime authoring; do
   DATABASE_PATH="$PWD/tmp/$db.db" mix run priv/repo/seeds.exs
 done
 timeout 1800 tclsh demo/lamp.tcl 4100 &
-ACTUATOR_ROLE=runtime DATABASE_PATH="$PWD/tmp/runtime.db" PORT=4001 timeout 1800 mix phx.server &
-ACTUATOR_ROLE=authoring DATABASE_PATH="$PWD/tmp/authoring.db" PORT=4002 timeout 1800 mix phx.server &
+ACTUATOR_ROLE=runtime DATABASE_PATH="$PWD/tmp/runtime.db" PORT=4001 timeout 1800 elixir --hidden --sname actuator_runtime@localhost --erl '-kernel inet_dist_use_interface {127,0,0,1}' -S mix phx.server &
+ACTUATOR_ROLE=authoring DATABASE_PATH="$PWD/tmp/authoring.db" PORT=4002 timeout 1800 elixir --hidden --sname actuator_authoring@localhost --erl '-kernel inet_dist_use_interface {127,0,0,1} -actuator runtime_node actuator_runtime@localhost' -S mix phx.server &
 wait

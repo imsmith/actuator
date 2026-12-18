@@ -14,6 +14,7 @@ defmodule Actuator.Application do
       [
         ActuatorWeb.Telemetry,
         Actuator.Repo,
+        Actuator.Events,
         {DNSCluster, query: Application.get_env(:actuator, :dns_cluster_query) || :ignore},
         {Phoenix.PubSub, name: Actuator.PubSub},
         Actuator.Journal.Rejections

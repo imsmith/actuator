@@ -1,0 +1,835 @@
+{
+  "openapi": "3.0.3",
+  "info": {
+    "title": "Proxmox VE — demo subset",
+    "version": "2",
+    "description": "A hand-written subset of the Proxmox VE api2 REST API for the actuator demo — the operations the demo transducers bind, no more. Guests of both kinds: QEMU VMs under /qemu and LXCs under /lxc, with the same operation names prefixed. Every response carries the api2 envelope {\"data\": ...}. The status changes answer 200 with a UPID task id; completion is read at getTaskStatus. Version 2 adds the containment writes — createLxc and createLxcSnapshot. In this subset a required body property is how an operation exposes a bindable slot, so the properties the demo policy binds are marked required even where the full API gives them defaults; the api2 coerces the numeric strings the engine sends. The servers URL is a placeholder: the deployment sets the spec's base_url to the real node (https://<host>:8006/api2/json)."
+  },
+  "servers": [
+    {
+      "url": "https://pve:8006/api2/json"
+    }
+  ],
+  "paths": {
+    "/cluster/status": {
+      "get": {
+        "operationId": "getClusterStatus",
+        "summary": "Cluster summary: members, quorum and their state",
+        "responses": {
+          "200": {
+            "description": "The cluster's members",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "type": {
+                            "type": "string",
+                            "enum": ["cluster", "node", "sdn", "replicator"]
+                          },
+                          "id": { "type": "string" },
+                          "online": { "type": "integer" },
+                          "level": { "type": "string" },
+                          "node": { "type": "string" }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/nodes": {
+      "get": {
+        "operationId": "listNodes",
+        "summary": "The cluster's nodes with their status",
+        "responses": {
+          "200": {
+            "description": "The nodes",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "node": { "type": "string" },
+                          "status": {
+                            "type": "string",
+                            "enum": ["online", "offline"]
+                          },
+                          "cpu": { "type": "number" },
+                          "maxcpu": { "type": "integer" },
+                          "mem": { "type": "integer" },
+                          "maxmem": { "type": "integer" },
+                          "uptime": { "type": "integer" }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/nodes/{node}/status": {
+      "get": {
+        "operationId": "getNodeStatus",
+        "summary": "One node's load: cpu, memory, uptime",
+        "parameters": [
+          {
+            "name": "node",
+            "in": "path",
+            "required": true,
+            "schema": { "type": "string" }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The node's status",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "cpu": { "type": "number" },
+                        "maxcpu": { "type": "integer" },
+                        "mem": { "type": "integer" },
+                        "maxmem": { "type": "integer" },
+                        "uptime": { "type": "integer" },
+                        "kversion": { "type": "string" },
+                        "pveversion": { "type": "string" }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/cluster/resources": {
+      "get": {
+        "operationId": "listResources",
+        "summary": "Every resource in the cluster: guests, storage, nodes. The type filter takes the api2's own vocabulary: vm, storage, node, sdn",
+        "parameters": [
+          {
+            "name": "type",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": ["vm", "storage", "node", "sdn"]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The resources",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "vmid": { "type": "integer" },
+                          "node": { "type": "string" },
+                          "type": {
+                            "type": "string",
+                            "enum": ["qemu", "lxc", "storage", "node"]
+                          },
+                          "status": { "type": "string" },
+                          "name": { "type": "string" },
+                          "maxmem": { "type": "integer" },
+                          "maxdisk": { "type": "number" },
+                          "cpu": { "type": "number" },
+                          "mem": { "type": "integer" },
+                          "uptime": { "type": "integer" }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/nodes/{node}/qemu/{vmid}/status/current": {
+      "get": {
+        "operationId": "getVmStatus",
+        "summary": "One VM's current status: running or stopped, and its load",
+        "parameters": [
+          {
+            "name": "node",
+            "in": "path",
+            "required": true,
+            "schema": { "type": "string" }
+          },
+          {
+            "name": "vmid",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 100,
+              "maximum": 999999999
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The VM's status",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "status": {
+                          "type": "string",
+                          "enum": ["running", "stopped", "paused", "suspended"]
+                        },
+                        "name": { "type": "string" },
+                        "cpus": { "type": "integer" },
+                        "cpu": { "type": "number" },
+                        "mem": { "type": "integer" },
+                        "maxmem": { "type": "integer" },
+                        "maxdisk": { "type": "integer" },
+                        "uptime": { "type": "integer" }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/nodes/{node}/qemu/{vmid}/config": {
+      "get": {
+        "operationId": "getVmConfig",
+        "summary": "One VM's configuration, including its tags — the snapshot read a tighten sets against",
+        "parameters": [
+          {
+            "name": "node",
+            "in": "path",
+            "required": true,
+            "schema": { "type": "string" }
+          },
+          {
+            "name": "vmid",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 100,
+              "maximum": 999999999
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The VM's configuration",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "type": "object",
+                      "description": "The configuration keys; values are strings, as the api2 returns them",
+                      "properties": {
+                        "hostname": { "type": "string" },
+                        "onboot": {
+                          "type": "string",
+                          "enum": ["0", "1"]
+                        },
+                        "tags": {
+                          "type": "string",
+                          "description": "Comma-separated tags. Scope matches a whole string, so a policy label is found only when it is a tag on its own — and on its own it is."
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/nodes/{node}/qemu/{vmid}/status/start": {
+      "post": {
+        "operationId": "startVm",
+        "summary": "Start the VM; answers 200 with the UPID task id",
+        "parameters": [
+          {
+            "name": "node",
+            "in": "path",
+            "required": true,
+            "schema": { "type": "string" }
+          },
+          {
+            "name": "vmid",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 100,
+              "maximum": 999999999
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The task id (UPID) of the start; read completion at getTaskStatus",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": { "type": "string" }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/nodes/{node}/qemu/{vmid}/status/stop": {
+      "post": {
+        "operationId": "stopVm",
+        "summary": "Stop the VM at once (power off); answers 200 with the UPID task id",
+        "parameters": [
+          {
+            "name": "node",
+            "in": "path",
+            "required": true,
+            "schema": { "type": "string" }
+          },
+          {
+            "name": "vmid",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 100,
+              "maximum": 999999999
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The task id (UPID) of the stop; read completion at getTaskStatus",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": { "type": "string" }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/nodes/{node}/qemu/{vmid}/status/shutdown": {
+      "post": {
+        "operationId": "shutdownVm",
+        "summary": "Shut the VM down gracefully (ACPI); answers 200 with the UPID task id",
+        "parameters": [
+          {
+            "name": "node",
+            "in": "path",
+            "required": true,
+            "schema": { "type": "string" }
+          },
+          {
+            "name": "vmid",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 100,
+              "maximum": 999999999
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The task id (UPID) of the shutdown; read completion at getTaskStatus",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": { "type": "string" }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/nodes/{node}/lxc/{vmid}/status/current": {
+      "get": {
+        "operationId": "getLxcStatus",
+        "summary": "One container's current status: running or stopped, and its load",
+        "parameters": [
+          {
+            "name": "node",
+            "in": "path",
+            "required": true,
+            "schema": { "type": "string" }
+          },
+          {
+            "name": "vmid",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 100,
+              "maximum": 999999999
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The container's status",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "status": {
+                          "type": "string",
+                          "enum": ["running", "stopped"]
+                        },
+                        "name": { "type": "string" },
+                        "cpus": { "type": "integer" },
+                        "cpu": { "type": "number" },
+                        "mem": { "type": "integer" },
+                        "maxmem": { "type": "integer" },
+                        "maxdisk": { "type": "integer" },
+                        "uptime": { "type": "integer" }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/nodes/{node}/lxc/{vmid}/config": {
+      "get": {
+        "operationId": "getLxcConfig",
+        "summary": "One container's configuration, including its tags — the snapshot read a tighten sets against",
+        "parameters": [
+          {
+            "name": "node",
+            "in": "path",
+            "required": true,
+            "schema": { "type": "string" }
+          },
+          {
+            "name": "vmid",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 100,
+              "maximum": 999999999
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The container's configuration",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "type": "object",
+                      "description": "The configuration keys; values are strings, as the api2 returns them",
+                      "properties": {
+                        "hostname": { "type": "string" },
+                        "onboot": {
+                          "type": "string",
+                          "enum": ["0", "1"]
+                        },
+                        "tags": {
+                          "type": "string",
+                          "description": "Comma-separated tags. Scope matches a whole string, so a policy label is found only when it is a tag on its own — and on its own it is."
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/nodes/{node}/lxc/{vmid}/status/start": {
+      "post": {
+        "operationId": "startLxc",
+        "summary": "Start the container; answers 200 with the UPID task id",
+        "parameters": [
+          {
+            "name": "node",
+            "in": "path",
+            "required": true,
+            "schema": { "type": "string" }
+          },
+          {
+            "name": "vmid",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 100,
+              "maximum": 999999999
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The task id (UPID) of the start; read completion at getTaskStatus",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": { "type": "string" }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/nodes/{node}/lxc/{vmid}/status/stop": {
+      "post": {
+        "operationId": "stopLxc",
+        "summary": "Stop the container at once (power off); answers 200 with the UPID task id",
+        "parameters": [
+          {
+            "name": "node",
+            "in": "path",
+            "required": true,
+            "schema": { "type": "string" }
+          },
+          {
+            "name": "vmid",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 100,
+              "maximum": 999999999
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The task id (UPID) of the stop; read completion at getTaskStatus",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": { "type": "string" }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/nodes/{node}/lxc/{vmid}/status/shutdown": {
+      "post": {
+        "operationId": "shutdownLxc",
+        "summary": "Shut the container down gracefully; answers 200 with the UPID task id",
+        "parameters": [
+          {
+            "name": "node",
+            "in": "path",
+            "required": true,
+            "schema": { "type": "string" }
+          },
+          {
+            "name": "vmid",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 100,
+              "maximum": 999999999
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The task id (UPID) of the shutdown; read completion at getTaskStatus",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": { "type": "string" }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/nodes/{node}/lxc": {
+      "post": {
+        "operationId": "createLxc",
+        "summary": "Create a container from a template — the clean replacement containment spins up, with the contained guest's identity projected into net0; answers 200 with the UPID task id",
+        "parameters": [
+          {
+            "name": "node",
+            "in": "path",
+            "required": true,
+            "schema": { "type": "string" }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "description": "The container's configuration. In this subset every property is required — the required properties are the bindable slots, and the demo policy binds each of them.",
+                "required": [
+                  "vmid",
+                  "hostname",
+                  "ostemplate",
+                  "rootfs",
+                  "memory",
+                  "cores",
+                  "unprivileged",
+                  "onboot",
+                  "pool",
+                  "tags",
+                  "nameserver",
+                  "net0",
+                  "start"
+                ],
+                "properties": {
+                  "vmid": {
+                    "type": "integer",
+                    "minimum": 100,
+                    "maximum": 999999999,
+                    "description": "The new container's id. It must be pre-granted on the host: PVE purges a guest's ACLs when it is destroyed, and pool grants do not cover the create-time config check."
+                  },
+                  "hostname": { "type": "string" },
+                  "ostemplate": {
+                    "type": "string",
+                    "description": "The template volume, e.g. local:vztmpl/debian-12-standard_12.7-1_amd64.tar.zst"
+                  },
+                  "rootfs": {
+                    "type": "string",
+                    "description": "The root filesystem volume and size, e.g. local-lvm:2"
+                  },
+                  "memory": { "type": "integer", "description": "MiB of memory" },
+                  "cores": { "type": "integer" },
+                  "unprivileged": { "type": "boolean" },
+                  "onboot": {
+                    "type": "integer",
+                    "enum": [0, 1]
+                  },
+                  "pool": {
+                    "type": "string",
+                    "description": "The pool the container joins — the grant boundary that covers its later management"
+                  },
+                  "tags": {
+                    "type": "string",
+                    "description": "Comma-separated tags; the policy label keeps the replacement inside the policy's scope"
+                  },
+                  "nameserver": { "type": "string" },
+                  "net0": {
+                    "type": "string",
+                    "description": "The first NIC as PVE writes it — name=eth0,bridge=vmbr0,hwaddr=…,ip=10.0.0.5/24,gw=10.0.0.1,type=veth. The projected identity of the contained guest: same address, same MAC."
+                  },
+                  "start": {
+                    "type": "boolean",
+                    "description": "Start the container once creation finished — inside the same task, so no second call races the create lock"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The task id (UPID) of the create; read completion at getTaskStatus",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": { "type": "string" }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/nodes/{node}/lxc/{vmid}/snapshot": {
+      "post": {
+        "operationId": "createLxcSnapshot",
+        "summary": "Snapshot the container's disks — the forensic copy containment preserves; answers 200 with the UPID task id",
+        "parameters": [
+          {
+            "name": "node",
+            "in": "path",
+            "required": true,
+            "schema": { "type": "string" }
+          },
+          {
+            "name": "vmid",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 100,
+              "maximum": 999999999
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "description": "The snapshot's inputs. The required property is the operation's bindable slot.",
+                "required": ["snapname"],
+                "properties": {
+                  "snapname": {
+                    "type": "string",
+                    "description": "The snapshot's name, unique per guest — the demo keys it to the detection id, so each containment run preserves its own evidence"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The task id (UPID) of the snapshot; read completion at getTaskStatus",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": { "type": "string" }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/nodes/{node}/tasks/{upid}/status": {
+      "get": {
+        "operationId": "getTaskStatus",
+        "summary": "A task's status: running or stopped, and its exit status",
+        "parameters": [
+          {
+            "name": "node",
+            "in": "path",
+            "required": true,
+            "schema": { "type": "string" }
+          },
+          {
+            "name": "upid",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "description": "The UPID a status change answered with"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The task's status",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "status": {
+                          "type": "string",
+                          "enum": ["running", "stopped"]
+                        },
+                        "exitstatus": {
+                          "type": "string",
+                          "enum": ["OK", "unknown", "error"]
+                        },
+                        "pid": { "type": "integer" },
+                        "type": { "type": "string" },
+                        "user": { "type": "string" }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

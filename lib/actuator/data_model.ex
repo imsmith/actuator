@@ -108,6 +108,37 @@ defmodule Actuator.DataModel do
     "uint64" => {0, 18_446_744_073_709_551_615}
   }
 
+  @doc "The listener contract uses the same resolved leaves as intake validation."
+  def trigger_schema(source) do
+    with {:ok, module} <- ExYang.parse(source),
+         %Container{body: body} <-
+           Enum.find(module.body, &match?(%Container{name: "trigger"}, &1)) do
+      types = Map.new(module.typedefs, &{&1.name, &1})
+
+      properties =
+        for %Leaf{name: name, type: type} <- body,
+            into: %{},
+            do: {name, json_type(resolve(type, types))}
+
+      schema = %{"type" => "object", "additionalProperties" => false, "properties" => properties}
+
+      if map_size(properties) == 0,
+        do: schema,
+        else: Map.put(schema, "required", Enum.sort(Map.keys(properties)))
+    else
+      _ -> nil
+    end
+  end
+
+  defp json_type(%Type{name: "enumeration", enum_values: values}),
+    do: %{"type" => "string", "enum" => Enum.map(values, & &1.name)}
+
+  defp json_type(%Type{name: "boolean"}), do: %{"type" => "boolean"}
+  defp json_type(%Type{name: name}) when is_map_key(@ints, name), do: %{"type" => "integer"}
+  defp json_type(%Type{name: "inet:ipv4-address"}), do: %{"type" => "string", "format" => "ipv4"}
+  defp json_type(%Type{name: "inet:ipv6-address"}), do: %{"type" => "string", "format" => "ipv6"}
+  defp json_type(_), do: %{"type" => "string"}
+
   defp fit(%Type{name: "enumeration", enum_values: enums}, value) do
     names = Enum.map(enums, & &1.name)
     if value in names, do: :ok, else: {:error, "is not one of #{Enum.join(names, ", ")}"}

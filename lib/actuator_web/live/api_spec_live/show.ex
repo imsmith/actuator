@@ -16,6 +16,11 @@ defmodule ActuatorWeb.ApiSpecLive.Show do
       <.header>
         {@api_spec.name}
         <:actions>
+          <.button
+            :if={Actuator.role() == :both}
+            id="compose-policy"
+            navigate={~p"/admin/authoring?spec=#{@api_spec.name}"}
+          >Build a policy</.button>
           <.button icon="m-edit" navigate={~p"/admin/api_specs/#{@api_spec}/edit?return_to=show"}>
             Edit
           </.button>
@@ -47,7 +52,13 @@ defmodule ActuatorWeb.ApiSpecLive.Show do
           </thead>
           <tbody>
             <tr :for={op <- @operations} id={"op-#{op.id}"} class="ds-table__row">
-              <td class="ds-table__td">{op.id}</td>
+              <td class="ds-table__td">
+                <span :if={Actuator.role() == :runtime}>{op.id}</span>
+                <.link
+                  :if={Actuator.role() == :both}
+                  navigate={~p"/admin/authoring?spec=#{@api_spec.name}&op=#{op.id}"}
+                >{op.id}</.link>
+              </td>
               <td class="ds-table__td" style="text-transform:uppercase">{op.method}</td>
               <td class="ds-table__td">{op.path}</td>
               <td class="ds-table__td" style="color:var(--muted)">{op.summary}</td>

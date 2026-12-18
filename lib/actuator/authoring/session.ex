@@ -13,6 +13,7 @@ defmodule Actuator.Authoring.Session do
   defmodule Projection do
     @moduledoc "Everything the authoring page shows for one document."
     defstruct document: nil,
+              markdown: nil,
               statement: "",
               terms: %{},
               yang_source: "",
@@ -29,6 +30,7 @@ defmodule Actuator.Authoring.Session do
 
     @type t :: %__MODULE__{
             document: Document.t(),
+            markdown: String.t() | nil,
             statement: String.t(),
             terms: %{String.t() => String.t()},
             yang_source: String.t(),
@@ -59,14 +61,21 @@ defmodule Actuator.Authoring.Session do
     net_source = Derive.net(doc, resolved)
     sample = Derive.sample(doc, terms)
 
-    {net, simulation} =
+    {net, simulation, problems} =
       case ExCpn.parse(net_source) do
-        {:ok, net} -> {net, Simulate.run(net, resolved, sample)}
-        {:error, _} -> {nil, nil}
+        {:ok, net} ->
+          case check_net(doc, net, resolved) do
+            [] -> {net, Simulate.run(net, resolved, sample), []}
+            errors -> {nil, nil, errors}
+          end
+
+        {:error, _} ->
+          {nil, nil, []}
       end
 
     projection = %Projection{
       document: doc,
+      markdown: markdown,
       statement: Derive.statement(doc, resolved),
       terms: terms,
       yang_source: Derive.yang(doc, terms),
@@ -77,10 +86,30 @@ defmodule Actuator.Authoring.Session do
       simulation: simulation,
       diagnostics:
         Enum.map(doc.problems, fn {l, m} -> "line #{l}: #{m}" end) ++
-          Derive.diagnostics(doc, catalog, resolved)
+          Derive.diagnostics(doc, catalog, resolved) ++ problems
     }
 
     finish(projection, catalog)
+  end
+
+  defp check_net(%{cpn: nil}, _, _), do: []
+
+  defp check_net(doc, net, resolved) do
+    expected = Enum.sort(Enum.map(resolved, fn {a, _, _, _} -> a.name end))
+
+    cond do
+      ExCpn.validate(net) |> elem(0) != :ok ->
+        ["Invalid action net."]
+
+      net.imports != [Derive.module_name(doc)] || !ExCpn.Net.place(net, "inbox") ->
+        ["Keep the policy module and the inbox place."]
+
+      Enum.sort(Enum.map(net.transitions, & &1.name)) != expected ->
+        ["Keep one transition for each policy action."]
+
+      true ->
+        []
+    end
   end
 
   @doc false
@@ -161,9 +190,45 @@ defmodule Actuator.Authoring.Session do
   def accept(%Projection{} = p, name, %Catalog{} = catalog, opts) do
     author = Keyword.fetch!(opts, :author)
 
+    p = if opts[:revision], do: isolate_model(p, catalog), else: p
+
     case verification(p) do
       [] -> do_accept(p, name, catalog, author, opts)
       reasons -> {:error, reasons}
+    end
+  end
+
+  # Published YANG modules are shared by running jobs. Give changed schemas a
+  # stable internal name, keeping the editor heading and HTTP route untouched.
+  defp isolate_model(p, catalog) do
+    name = Derive.module_name(p.document)
+
+    case YangModules.get_by_name(name) do
+      %{source: old} when old != p.yang_source ->
+        digest =
+          :crypto.hash(:sha256, p.yang_source)
+          |> Base.encode16(case: :lower)
+          |> binary_part(0, 12)
+
+        internal = name <> "-" <> digest
+        doc = %{p.document | name: internal}
+
+        source =
+          Regex.replace(
+            ~r/(^\s*yang\s+import\s+|-type\s+)#{Regex.escape(name)}(?=\s|:|$)/m,
+            p.net_source,
+            fn _, prefix -> prefix <> internal end
+          )
+
+        {:ok, net} = ExCpn.parse(source)
+
+        finish(
+          %{p | net_source: source, net: net, yang_source: Derive.yang(doc, p.terms)},
+          catalog
+        )
+
+      _ ->
+        p
     end
   end
 
@@ -238,6 +303,7 @@ defmodule Actuator.Authoring.Session do
       entry_place: "inbox",
       detection_id_field: detection_id_field(p.document),
       statement: p.statement,
+      workbench_source: p.markdown,
       net_svg: Actuator.Drawings.net_svg(p.net, labels),
       context_svg: p.context_map,
       dry_run: Actuator.Authoring.DryRun.encode(p.dry_run),

@@ -78,9 +78,26 @@ HTTPS request ──▶ POST /t/<name> ──▶ job row (queued) ──▶ 202 
   with `mix actuator.verify`. `Actuator.Journal`.
 * **MTTC**: a typed containment confirmation on the listener ends the clock;
   mean, p50 and p95 per transducer from the journal. `Actuator.Jobs.Mttc`.
-* **Telemetry** events for fired, failed, reversed, confirmed, accepted,
-  rejected, duplicate and every journal entry, with counters on LiveDashboard.
-  `Actuator.Transducers.Telemetry`.
+* **Telemetry** displays individual `Comn.Events.EventStruct` events. Subscribe
+  with `Actuator.Events.subscribe/0` for local delivery. The authenticated
+  `/channel/events?transducer=NAME` feed returns the latest 100 events for a
+  policy, combining journal history with the runtime’s last 500 operational
+  signals across policies. The workbench subscribes before replaying this
+  window, deduplicates by event ID, and reconnects on disconnect. Deployments
+  subscribes to run events and catches up from its journal cursor.
+* **Event transport** uses local Comn subscriptions on a combined node. On
+  trusted distributed BEAM nodes, configure the authoring node with
+  `config :actuator, Actuator.Channel, runtime_node: :"runtime@host"`.
+  Both nodes need compatible distribution names and the same Erlang cookie.
+  The channel credential is also checked. Erlang distribution grants broad
+  trust between nodes. Keep it on a trusted network with protected distribution
+  or use the authenticated HTTPS stream across trust boundaries.
+  `demo/two-nodes.sh` binds distribution to loopback and sets the peer via
+  `-actuator runtime_node actuator_runtime@localhost`.
+  Without a configured BEAM peer, the authoring node opens one authenticated
+  `GET /channel/events/stream?transducer=NAME` request. The NDJSON response
+  starts with a history frame, then one event per line. Blank lines keep
+  idle connections alive. Disable response buffering on reverse proxies.
 * **Callers**: a bearer credential per caller per transducer, issued once on
   the transducer page and stored as a hash; `POST /t/<name>` without one is
   `401`, journaled as `run.rejected`. The caller's name travels on the job

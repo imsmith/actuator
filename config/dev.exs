@@ -75,5 +75,13 @@ config :swoosh, :api_client, false
 # A fixed, non-secret seed for locking stored credentials in development.
 config :actuator, Actuator.Secrets, seed: "ZGV2LXNlZWQtZGV2LXNlZWQtZGV2LXNlZWQtZGV2MTI="
 
+# An extra CA bundle for outbound TLS — a self-signed enforcement point, for
+# example a Proxmox node (demo/pve.md). This extends trust; it never relaxes
+# verification (NFR-05). Point ACTUATOR_EXTRA_CA at a PEM bundle.
+if path = System.get_env("ACTUATOR_EXTRA_CA") do
+  config :actuator, :req_options,
+    connect_options: [transport_opts: [cacertfile: Path.expand(path)]]
+end
+
 # The channel file a colocated authoring environment reads; plain http is fine in dev.
 config :actuator, Actuator.Channel, file: Path.expand("../tmp/channel", __DIR__), insecure: true

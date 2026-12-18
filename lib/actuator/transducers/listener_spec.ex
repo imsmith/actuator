@@ -4,8 +4,7 @@ defmodule Actuator.Transducers.ListenerSpec do
   transducer, `POST /t/{name}` queues a job and `GET /t/{name}/jobs/{id}`
   reports it, so callers can see how to structure requests.
 
-  The request body schema is a free-form object titled with the entry place's
-  YANG type. Enforcing that type is tracked in ISSUES.md.
+  The entry schema follows the deployed trigger model when available.
   """
 
   alias Actuator.Jobs.Job
@@ -83,6 +82,32 @@ defmodule Actuator.Transducers.ListenerSpec do
     ~s|curl -X POST #{base_url}/t/#{name} \\\n  -H "Content-Type: application/json" \\\n  -d '{"example": "value"}'|
   end
 
+  @doc "Generate the caller-facing POST contract before deployment."
+  def draft(name, source, yang, sample) do
+    t = %Transducer{name: name, source: source, entry_place: "inbox"}
+    path = "/t/#{name}"
+    doc = document([t], "/") |> Map.delete("servers")
+    schema = Actuator.DataModel.trigger_schema(yang)
+
+    post =
+      put_in(doc["paths"][path]["post"]["requestBody"]["content"]["application/json"], %{
+        "schema" => schema,
+        "example" => sample
+      })
+
+    Map.put(post, "paths", Map.take(post["paths"], [path]))
+  end
+
+  defp token_schema(t, place) do
+    model =
+      with %{} = version <- Actuator.Versions.current(t),
+           source when is_binary(source) <- Actuator.DataModel.for_version(version) do
+        Actuator.DataModel.trigger_schema(source)
+      end
+
+    Map.put(model || %{"type" => "object", "additionalProperties" => true}, "title", place.type)
+  end
+
   defp path_item(%Transducer{} = t) do
     place = ExCpn.Net.place(Transducer.net(t), t.entry_place)
 
@@ -100,13 +125,7 @@ defmodule Actuator.Transducers.ListenerSpec do
             "application/json" => %{
               "schema" => %{
                 "anyOf" => [
-                  %{
-                    "type" => "object",
-                    "title" => place.type,
-                    "description" =>
-                      "Token for place #{t.entry_place}. Keys are read by `local` guards and bound actions.",
-                    "additionalProperties" => true
-                  },
+                  token_schema(t, place),
                   %{
                     "type" => "object",
                     "title" => "corroboration",

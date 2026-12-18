@@ -11,9 +11,12 @@ defmodule ActuatorWeb.ApiSpecLive.Form do
   @impl true
   def render(assigns) do
     ~H"""
-    <Layouts.app flash={@flash} section={:api_specs}>
+    <Layouts.app flash={@flash} section={if @live_action == :import, do: :authoring, else: :api_specs}>
       <.breadcrumb items={[
-        %{label: "API specs", navigate: ~p"/admin/api_specs"},
+        if(@live_action == :import,
+          do: %{label: "Authoring", navigate: ~p"/admin/authoring?spec=lamp"},
+          else: %{label: "API specs", navigate: ~p"/admin/api_specs"}
+        ),
         %{label: @page_title}
       ]} />
       <.header>{@page_title}</.header>
@@ -53,6 +56,7 @@ defmodule ActuatorWeb.ApiSpecLive.Form do
           </p>
         </.fieldset>
         <.fieldset
+          :if={@live_action != :import}
           legend="Calls"
           hint="The secret is unlocked per call and sent as Authorization. Its value is locked on save and never shown again."
         >
@@ -84,7 +88,7 @@ defmodule ActuatorWeb.ApiSpecLive.Form do
             phx-disable-with="Saving"
             disabled={@reading != nil}
           >
-            Save
+            {if @live_action == :import, do: "Import and choose operation", else: "Save"}
           </.button>
         </footer>
       </.form>
@@ -110,6 +114,12 @@ defmodule ActuatorWeb.ApiSpecLive.Form do
 
   defp return_to("show"), do: "show"
   defp return_to(_), do: "index"
+
+  defp apply_action(socket, :import, params) do
+    socket
+    |> apply_action(:new, params)
+    |> assign(return_to: "compose", page_title: "Import OpenAPI")
+  end
 
   defp apply_action(socket, :edit, %{"id" => id}) do
     api_spec = ApiSpecs.get_api_spec!(id)
@@ -227,6 +237,9 @@ defmodule ActuatorWeb.ApiSpecLive.Form do
     end
   end
 
+  defp save_api_spec(socket, :import, params),
+    do: save_api_spec(socket, :new, Map.take(params, ["source", "name"]))
+
   defp save_api_spec(socket, :new, api_spec_params) do
     case ApiSpecs.create_api_spec(api_spec_params) do
       {:ok, api_spec} ->
@@ -240,6 +253,8 @@ defmodule ActuatorWeb.ApiSpecLive.Form do
     end
   end
 
+  defp return_path("compose", %{id: nil}), do: ~p"/admin/authoring?spec=lamp"
+  defp return_path("compose", spec), do: ~p"/admin/authoring?spec=#{spec.name}"
   defp return_path("index", _api_spec), do: ~p"/admin/api_specs"
   defp return_path("show", api_spec), do: ~p"/admin/api_specs/#{api_spec}"
 end

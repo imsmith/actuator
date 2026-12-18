@@ -21,6 +21,7 @@ defmodule Actuator.Versions.Version do
     field :number, :integer
     field :status, :string, default: "draft"
     field :source, :string
+    field :workbench_source, :string
     field :entry_place, :string
     field :time_budget_ms, :integer, default: 60_000
     field :label, :string
@@ -55,6 +56,7 @@ defmodule Actuator.Versions.Version do
     version
     |> cast(attrs, [
       :source,
+      :workbench_source,
       :entry_place,
       :time_budget_ms,
       :label,

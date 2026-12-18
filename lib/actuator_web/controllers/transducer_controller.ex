@@ -49,7 +49,7 @@ defmodule ActuatorWeb.TransducerController do
         with :ok <- validate(t, body),
              :ok <- room(t),
              {:ok, job} <- Jobs.enqueue_detection(t, body, caller: caller) do
-          Telemetry.listener(:accepted, %{transducer: name, place: place})
+          Telemetry.listener(:accepted, %{transducer: name, place: place, job_id: job.id})
           href = ~p"/t/#{name}/jobs/#{job.id}"
 
           conn
@@ -77,7 +77,7 @@ defmodule ActuatorWeb.TransducerController do
               data: %{"detection_id" => job.detection_id, "caller" => caller}
             })
 
-            Telemetry.listener(:duplicate, %{transducer: name, place: place})
+            Telemetry.listener(:duplicate, %{transducer: name, place: place, job_id: job.id})
             href = ~p"/t/#{name}/jobs/#{job.id}"
 
             conn

@@ -49,6 +49,7 @@ defmodule ActuatorWeb.Router do
 
     live_session :authoring_pages, on_mount: {ActuatorWeb.Plugs.Role, :authoring} do
       live "/authoring", AuthoringLive, :index
+      live "/authoring/import", ApiSpecLive.Form, :import
       live "/deployments", DeploymentsLive, :index
     end
   end
@@ -135,6 +136,8 @@ defmodule ActuatorWeb.Router do
 
     post "/deploy", ChannelController, :deploy
     get "/journal", ChannelController, :journal
+    get "/events", ChannelController, :events
+    get "/events/stream", ChannelController, :stream_events
     get "/versions", ChannelController, :versions
   end
 

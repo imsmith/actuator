@@ -30,6 +30,7 @@ defmodule Actuator.Journal do
 
   @event_keys ~w(id timestamp type topic source data correlation_id schema version)
   @lock_key {__MODULE__, :locked}
+  @pending {__MODULE__, :pending_events}
 
   @doc """
   Appends one event. `attrs`: `:topic` (required), `:data` (map), `:job_id`,
@@ -46,9 +47,20 @@ defmodule Actuator.Journal do
       EventStruct.new(:domain, topic, Map.get(attrs, :data, %{}), :actuator)
       |> Map.put(:timestamp, DateTime.to_iso8601(at))
       |> Map.put(:correlation_id, job_id && to_string(job_id))
-      |> event_map()
+      |> Map.put(:metadata, %{transducer: attrs[:transducer]})
 
-    serialized(fn -> append(event, topic, job_id, Map.get(attrs, :transducer), at, 5) end)
+    entry =
+      serialized(fn -> append(event_map(event), topic, job_id, attrs[:transducer], at, 5) end)
+
+    # The enclosing serialized transaction must commit before a remote
+    # subscriber can read the job and resolve its version.
+    if Process.get(@lock_key) && Repo.in_transaction?() do
+      Process.put(@pending, [event | Process.get(@pending, [])])
+    else
+      Actuator.Events.publish(event)
+    end
+
+    entry
   end
 
   @doc """
@@ -70,8 +82,15 @@ defmodule Actuator.Journal do
           Process.put(@lock_key, true)
 
           try do
-            {:done, fun.()}
+            result = fun.()
+
+            unless match?({:error, _}, result) do
+              Process.get(@pending, []) |> Enum.reverse() |> Enum.each(&Actuator.Events.publish/1)
+            end
+
+            {:done, result}
           after
+            Process.delete(@pending)
             Process.delete(@lock_key)
           end
         end,
@@ -102,11 +121,6 @@ defmodule Actuator.Journal do
 
     case Repo.insert(entry) do
       {:ok, entry} ->
-        :telemetry.execute([:actuator, :journal, :recorded], %{count: 1}, %{
-          topic: topic,
-          event: event
-        })
-
         entry
 
       {:error, _changeset} when attempts_left > 0 ->

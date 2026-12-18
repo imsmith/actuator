@@ -62,7 +62,10 @@ defmodule ActuatorWeb.Layouts do
   end
 
   defp nav_items do
+    role = Actuator.role()
+
     for {id, label, icon, path} <- @sections,
+        role == :both or id in [:authoring, :deployments] == (role == :authoring),
         do: %{id: id, label: label, icon: icon, navigate: path}
   end
 

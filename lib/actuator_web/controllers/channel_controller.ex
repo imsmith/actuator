@@ -71,6 +71,52 @@ defmodule ActuatorWeb.ChannelController do
       |> put_status(:unprocessable_entity)
       |> json(%{error: "a deploy carries a bundle and approved_by"})
 
+  def stream_events(conn, %{"runs" => "true"}), do: stream(conn, :runs)
+
+  def stream_events(conn, %{"transducer" => name}) when is_binary(name) and name != "",
+    do: stream(conn, name)
+
+  def stream_events(conn, _), do: conn |> put_status(400) |> json(%{error: "transducer required"})
+
+  defp stream(conn, scope) do
+    {:ok, _} = Actuator.Events.watch(scope)
+
+    try do
+      conn =
+        conn
+        |> put_resp_header("cache-control", "no-store")
+        |> put_resp_header("x-accel-buffering", "no")
+        |> put_resp_content_type("application/x-ndjson")
+        |> send_chunked(200)
+
+      initial = if scope == :runs, do: "ready", else: %{history: Actuator.Events.recent(scope)}
+      write_event(conn, scope, [Jason.encode!(initial), "\n"])
+    after
+      Actuator.Events.unwatch(scope)
+    end
+  end
+
+  defp write_event(conn, scope, line) do
+    case chunk(conn, line) do
+      {:ok, conn} ->
+        receive do
+          {:event, {:actuator, ^scope}, event} ->
+            write_event(conn, scope, [Jason.encode!(Actuator.Events.envelope(event)), "\n"])
+        after
+          15_000 -> write_event(conn, scope, "\n")
+        end
+
+      {:error, _} ->
+        conn
+    end
+  end
+
+  def events(conn, %{"transducer" => name}) when is_binary(name) and name != "" do
+    conn |> put_resp_header("cache-control", "no-store") |> json(Actuator.Events.recent(name))
+  end
+
+  def events(conn, _), do: conn |> put_status(400) |> json(%{error: "transducer required"})
+
   @doc "GET /channel/journal?after=ID&limit=N — entries with id > after as a CloudEvents batch; `x-actuator-cursor` is the last id."
   def journal(conn, params) do
     after_id = int(params["after"], 0)

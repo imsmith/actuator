@@ -50,14 +50,26 @@ defmodule Actuator.Authoring.Template do
 
     path_slots =
       for [_, n] <- Regex.scan(~r/\{([^}]+)\}/, path),
-          do: %Slot{name: n, in: :path, required: true, schema: Map.get(declared, n, %{})}
+          do: %Slot{
+            name: n,
+            in: :path,
+            required: true,
+            schema: resolve(Map.get(declared, n, %{}), document)
+          }
 
     query_slots =
       for %{"name" => n, "in" => "query", "required" => true} = p <- params,
-          do: %Slot{name: n, in: :query, required: true, schema: p["schema"] || %{}}
+          do: %Slot{
+            name: n,
+            in: :query,
+            required: true,
+            schema: resolve(p["schema"] || %{}, document)
+          }
+
+    request_body = resolve(op["requestBody"], document)
 
     body_schema =
-      (get_in(op, ["requestBody", "content", "application/json", "schema"]) || %{})
+      (get_in(request_body, ["content", "application/json", "schema"]) || %{})
       |> resolve(document)
 
     body_slots =
@@ -66,7 +78,7 @@ defmodule Actuator.Authoring.Template do
             name: n,
             in: :body,
             required: true,
-            schema: get_in(body_schema, ["properties", n]) || %{}
+            schema: resolve(get_in(body_schema, ["properties", n]) || %{}, document)
           }
 
     %__MODULE__{
@@ -82,14 +94,14 @@ defmodule Actuator.Authoring.Template do
   end
 
   # A schema given by `$ref` into the document's components, one level deep.
-  defp resolve(%{"$ref" => "#/" <> path}, document) do
+  def resolve(%{"$ref" => "#/" <> path}, document) do
     case get_in(document, String.split(path, "/")) do
       %{} = schema -> schema
       _ -> %{}
     end
   end
 
-  defp resolve(schema, _document), do: schema
+  def resolve(schema, _document), do: schema
 
   @doc """
   Renders the request. `bindings` maps slot name to trigger field; `token`

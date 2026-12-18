@@ -18,6 +18,7 @@ defmodule Actuator.Authoring.Document do
   defstruct name: nil,
             prose: "",
             trigger: nil,
+            cpn: nil,
             terms: %{},
             actions: [],
             scenarios: [],
@@ -28,6 +29,7 @@ defmodule Actuator.Authoring.Document do
   @type t :: %__MODULE__{
           name: String.t() | nil,
           prose: String.t(),
+          cpn: String.t() | nil,
           trigger: [{String.t(), String.t()}] | nil,
           terms: %{String.t() => String.t()},
           actions: [Action.t()],
@@ -95,6 +97,9 @@ defmodule Actuator.Authoring.Document do
   end
 
   defp take_fence([{text, line} | rest], acc), do: take_fence(rest, [{text, line} | acc])
+
+  defp block(doc, "cpn", body, _line) when is_nil(doc.cpn),
+    do: %{doc | cpn: Enum.map_join(body, "\n", &elem(&1, 0)) <> "\n"}
 
   defp block(doc, "trigger", body, _line) when is_nil(doc.trigger) do
     fields = for {text, _} <- body, [f, t] <- [split_pair(text)], do: {f, t}
@@ -178,7 +183,8 @@ defmodule Actuator.Authoring.Document do
   # `snapshot OP`, `effect WORD`, or `slot: $field`
   defp action_line(text) do
     case String.split(String.trim(text)) do
-      ["snapshot", op] ->
+      ["snapshot" | [_ | _] = words] ->
+        op = Enum.join(words, " ")
         {:snapshot, op}
 
       ["effect", word] ->
@@ -186,15 +192,21 @@ defmodule Actuator.Authoring.Document do
 
       _ ->
         case Regex.run(~r/^\s*([\w-]+)\s*:\s*\$([\w-]+)\s*$/, text) do
-          [_, slot, field] -> {:slot, slot, field}
-          nil -> :error
+          [_, slot, field] ->
+            {:slot, slot, field}
+
+          nil ->
+            case Regex.run(~r/^([\w-]+):\s*("[^"]*")$/, text) do
+              [_, slot, literal] -> {:slot, slot, literal}
+              nil -> :error
+            end
         end
     end
   end
 
   defp action_source(text) do
     case String.split(String.trim(text)) do
-      ["fire", spec, op] -> {:ok, {:fire, spec, op}}
+      ["fire", spec | [_ | _] = words] -> {:ok, {:fire, spec, Enum.join(words, " ")}}
       ["use", catalog_action] -> {:ok, {:use, catalog_action}}
       _ -> :error
     end

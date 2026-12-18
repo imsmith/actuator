@@ -97,7 +97,13 @@ defmodule Actuator.Jobs.Gate do
     })
 
     job = set(job, status: "pending_approval", pending_transition: transition)
-    Telemetry.job(:approval_pending, %{transducer: job.transducer, transition: transition})
+
+    Telemetry.job(:approval_pending, %{
+      transducer: job.transducer,
+      job_id: job.id,
+      transition: transition
+    })
+
     loop(job, deadline)
   after
     Phoenix.PubSub.unsubscribe(Actuator.PubSub, topic(job_id))

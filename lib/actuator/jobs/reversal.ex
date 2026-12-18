@@ -54,6 +54,7 @@ defmodule Actuator.Jobs.Reversal do
       end)
 
     Telemetry.reversed(%{
+      job_id: job_id,
       transducer: name,
       transitions: length(outcome.reversed),
       left_in_effect: length(outcome.left_in_effect)

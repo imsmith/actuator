@@ -305,7 +305,7 @@ defmodule Actuator.Jobs do
           |> Ecto.Changeset.change(status: "restored", restored_by: by)
           |> Repo.update!()
 
-        Telemetry.restored(%{transducer: job.transducer, by: by})
+        Telemetry.restored(%{transducer: job.transducer, job_id: job.id, by: by})
         broadcast(job)
         {:ok, job}
 
@@ -343,7 +343,7 @@ defmodule Actuator.Jobs do
         %Job{status: "contained"} = job ->
           Journal.record!(%{topic: "run.confirmed", job_id: job.id, transducer: name, at: at})
           job = job |> Ecto.Changeset.change(confirmed_at: at) |> Repo.update!()
-          Telemetry.confirmed(%{transducer: name})
+          Telemetry.confirmed(%{transducer: name, job_id: job.id})
           broadcast(job)
           {:ok, job}
 
@@ -468,7 +468,7 @@ defmodule Actuator.Jobs do
     me = self()
 
     journal = fn event ->
-      Telemetry.journal(job.transducer, event)
+      Telemetry.journal(job, event)
       send(me, {:journal, job.id, event})
     end
 
@@ -646,7 +646,13 @@ defmodule Actuator.Jobs do
       |> Ecto.Changeset.change(status: status, code: code, result: result, finished_at: now())
       |> Repo.update!()
 
-    Telemetry.job(:finished, %{transducer: job.transducer, status: status, code: code})
+    Telemetry.job(:finished, %{
+      transducer: job.transducer,
+      job_id: job.id,
+      status: status,
+      code: code
+    })
+
     # With the journal down the version stays retiring; the next closing job retires it.
     try do
       _ = Versions.retire_if_quiescent(job.version_id)
